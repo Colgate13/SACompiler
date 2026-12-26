@@ -1,0 +1,6 @@
+// FLT_MAX + half an ulp (2^128 - 2^103) rounds to even, i.e. to infinity, in
+// single precision: the literal is out of range with double.bits = 32.
+// compile-flags: -C double.bits=32
+// expect-compile-error: double literal is out of range for a 32-bit double (double.bits = 32)
+var double d;
+d = 340282356779733661637539395458142568448.0;

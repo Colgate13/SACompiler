@@ -1,0 +1,7 @@
+// 128 is only allowed directly after a unary '-': inside parentheses it is a
+// plain literal that does not fit in an 8-bit int (SEM#018).
+// compile-flags: -C int.bits=8
+// expect-compile-error: integer literal does not fit in an 8-bit int (int.bits = 8, maximum 127)
+// expect-compile-error: Line 7, Column 7
+var int x;
+x = -(128);

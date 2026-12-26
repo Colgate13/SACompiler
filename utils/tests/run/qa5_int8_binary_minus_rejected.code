@@ -1,0 +1,6 @@
+// "0 - 128" is a subtraction: 128 is not an operand of a unary '-', so it does
+// not fit in an 8-bit int.
+// compile-flags: -C int.bits=8
+// expect-compile-error: integer literal does not fit in an 8-bit int (int.bits = 8, maximum 127)
+var int x;
+x = 0 - 128;
