@@ -3,6 +3,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char *typeName(Type type) {
+  switch (type) {
+  case TYPE_INT:
+    return "int";
+  case TYPE_DOUBLE:
+    return "double";
+  case TYPE_STRING:
+    return "string";
+  default:
+    return "unknown";
+  }
+}
+
+// Types filled in by the semantic analysis (G7); "unknown" if it did not run
+static void addType(cJSON *object, const char *key, Type type) {
+  cJSON_AddItemToObject(object, key, cJSON_CreateString(typeName(type)));
+}
+
 cJSON *checkLocation(Location *Location) {
   if (Location == NULL) {
     printf("Location without Location\n");
@@ -74,6 +92,7 @@ cJSON *AstConsumerFactor(Factor *factor) {
     exit(1);
   }
 
+  addType(jsonFactor, "InferredType", factor->inferred_type);
   cJSON_AddItemToObject(jsonFactor, "Location",
                         checkLocation(factor->location));
 
@@ -109,6 +128,9 @@ cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
   if (fc->argument_tail != NULL) {
     cJSON_AddItemToObject(jsonFc, "ArgumentTail", AstConsumerArgumentTail(fc->argument_tail));
   }
+  if (fc->declaration != NULL) {
+    addType(jsonFc, "ReturnType", fc->declaration->type);
+  }
   cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
 
   return jsonFc;
@@ -133,6 +155,7 @@ cJSON *AstConsumerTermTail(TermTail *tt) {
     cJSON_AddItemToObject(jsonTt, "TermTail", AstConsumerTermTail(tt->next));
   }
 
+  addType(jsonTt, "InferredType", tt->inferred_type);
   cJSON_AddItemToObject(jsonTt, "Location", checkLocation(tt->location));
 
   return jsonTt;
@@ -152,6 +175,7 @@ cJSON *AstConsumerTerm(Term *term) {
   if (term->term_tail != NULL)
     cJSON_AddItemToObject(jsonTerm, "TermTail",
                           AstConsumerTermTail(term->term_tail));
+  addType(jsonTerm, "InferredType", term->inferred_type);
   cJSON_AddItemToObject(jsonTerm, "Location", checkLocation(term->location));
 
   return jsonTerm;
@@ -186,6 +210,7 @@ cJSON *AstConsumerArithmeticExpressionTail(ArithmeticExpressionTail *aet) {
   if (aet->next != NULL)
     cJSON_AddItemToObject(jsonAet, "ArithmeticExpressionTail",
                           AstConsumerArithmeticExpressionTail(aet->next));
+  addType(jsonAet, "InferredType", aet->inferred_type);
   cJSON_AddItemToObject(jsonAet, "Location", checkLocation(aet->location));
 
   return jsonAet;
@@ -207,6 +232,7 @@ cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae) {
         AstConsumerArithmeticExpressionTail(ae->arithmetic_expression_tail));
   }
 
+  addType(jsonAe, "InferredType", ae->inferred_type);
   cJSON_AddItemToObject(jsonAe, "Location", checkLocation(ae->location));
 
   return jsonAe;
@@ -243,6 +269,7 @@ cJSON *AstConsumerExpression(Expression *expr) {
     cJSON_AddItemToObject(
         jsonExpr, "OperatorRelational",
         AstConsumerOperatorRelational(expr->operator_relational));
+  addType(jsonExpr, "InferredType", expr->inferred_type);
   cJSON_AddItemToObject(jsonExpr, "Location", checkLocation(expr->location));
 
   return jsonExpr;
@@ -288,6 +315,7 @@ cJSON *AstConsumerAssignmentStatement(Assignment *ag) {
                         AstConsumerIdentifier(ag->identifier));
   cJSON_AddItemToObject(jsonAg, "Expression",
                         AstConsumerExpression(ag->expression));
+  addType(jsonAg, "TargetType", ag->target_type);
   cJSON_AddItemToObject(jsonAg, "Location", checkLocation(ag->location));
 
   return jsonAg;
@@ -317,6 +345,7 @@ cJSON *AstConsumerReturnStatement(Return *rn) {
 
   cJSON *jsonRn = cJSON_CreateObject();
   cJSON_AddItemToObject(jsonRn, "Expression", AstConsumerExpression(rn->expression));
+  addType(jsonRn, "TargetType", rn->target_type);
   cJSON_AddItemToObject(jsonRn, "Location", checkLocation(rn->location));
 
   return jsonRn;

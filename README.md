@@ -135,13 +135,13 @@ git clone https://github.com/Colgate13/SACompiler.git
 cd SACompiler
 make
 
-./bin/SACompiler ./utils/exemples/general/exemple.code ./ast-output.json
+./bin/SACompiler ./utils/examples/example.code ./ast-output.json
 ```
 
 The first argument is the source file. The second (optional) is where the AST is written as JSON.
 A valid program prints nothing and exits with `0`; an error prints the message and its position and exits with `1`.
 Set `LOGS` to `1` in `src/Parser/includes/Parser.h` to print every token while debugging.
-More sample programs live in [`utils/exemples/general/`](utils/exemples/general/).
+More sample programs live in [`utils/examples/`](utils/examples/).
 
 ### Tests
 

@@ -20,7 +20,8 @@ enum EStatementsType {
   CALL_STATEMENT
 };
 
-typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING } Type;
+// TYPE_UNKNOWN: an expression node not yet typed by the semantic analysis
+typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING, TYPE_UNKNOWN } Type;
 
 // <add_operator> --> "+" | "-"
 typedef enum {
@@ -117,6 +118,7 @@ typedef struct ArgumentTail {
 typedef struct FunctionCall {
   Identifier *identifier;
   ArgumentTail *argument_tail; // NULL when called with no arguments
+  FunctionDeclarationStatement *declaration; // resolved callee (set by the semantic analysis)
   Location *location;
 } FunctionCall;
 
@@ -136,6 +138,7 @@ typedef struct Factor {
   // |
   FunctionCall *function_call;
 
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } Factor;
 
@@ -144,6 +147,7 @@ typedef struct TermTail {
   MultOperator mult_operator;
   Factor *factor;
   struct TermTail *next;
+  Type inferred_type; // type of the partial result up to this factor
   Location *location;
 } TermTail;
 
@@ -151,6 +155,7 @@ typedef struct TermTail {
 typedef struct Term {
   Factor *factor;
   TermTail *term_tail;
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } Term;
 
@@ -174,6 +179,7 @@ typedef struct ArithmeticExpressionTail {
   AddOperator add_operator;
   Term *term;
   struct ArithmeticExpressionTail *next;
+  Type inferred_type; // type of the partial result up to this term
   Location *location;
 } ArithmeticExpressionTail;
 
@@ -181,6 +187,7 @@ typedef struct ArithmeticExpressionTail {
 typedef struct ArithmeticExpression {
   Term *term;
   ArithmeticExpressionTail *arithmetic_expression_tail;
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } ArithmeticExpression;
 
@@ -195,6 +202,7 @@ typedef struct OperatorRelational {
 typedef struct Expression {
   ArithmeticExpression *arithmetic_expression;
   OperatorRelational *operator_relational;
+  Type inferred_type; // int for relational expressions
   Location *location;
 } Expression;
 
@@ -225,6 +233,7 @@ typedef struct VariableDeclaration {
 typedef struct Assignment {
   Identifier *identifier;
   Expression *expression;
+  Type target_type; // declared type of the variable (int -> double promotion when different)
   Location *location;
 } Assignment;
 
@@ -240,6 +249,7 @@ typedef struct FunctionDeclarationStatement {
 
 typedef struct Return {
   Expression *expression;
+  Type target_type; // return type of the enclosing function
   Location *location;
 } Return;
 

@@ -16,6 +16,8 @@ void logSemantic(const char *messageKey, const char *messageValue) {
  * position shown is line + 1 (same convention as lexical/parser errors).
  * `location` may be NULL for internal errors.
  */
+static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor);
+
 void semanticError(Location *location, const char *format, ...) {
   va_list args;
   va_start(args, format);
@@ -173,6 +175,8 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
   {
     Type expressionType = inferExpressionType(stack, assignment->expression);
 
+    assignment->target_type = symbol->type; // G7: codegen promotes when different
+
     if (!isAssignable(symbol->type, expressionType)) {
       semanticError(assignment->identifier->location,
                     "Type mismatch in assignment to '%s'. Expected '%s', got '%s'",
@@ -258,6 +262,7 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
   // SEM#011: Check if return expression type matches function return type
   if (returnStmt->expression != NULL) {
     Type returnExprType = inferExpressionType(stack, returnStmt->expression);
+    returnStmt->target_type = currentFunctionContext->returnType; // G7
 
     if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
       semanticError(returnStmt->location,
@@ -445,6 +450,7 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
 
   if (expr->operator_relational == NULL) {
     logSemantic("SEM#003 - Expression: type", typeToString(left));
+    expr->inferred_type = left;
     return left;
   }
 
@@ -460,7 +466,8 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   }
 
   logSemantic("SEM#004 - Relational expression: type", "int");
-  return TYPE_INT; // relational expressions are always int (there is no bool)
+  expr->inferred_type = TYPE_INT; // relational expressions are always int (there is no bool)
+  return TYPE_INT;
 }
 
 /**
@@ -493,9 +500,11 @@ Type inferArithmeticExpressionType(SymbolTable *stack,
       base = TYPE_INT;
     }
 
+    tail->inferred_type = base; // G7: partial result up to this term
     tail = tail->next;
   }
 
+  arithmeticExpression->inferred_type = base;
   return base;
 }
 
@@ -528,13 +537,24 @@ Type inferTermType(SymbolTable *stack, Term *term) {
       base = TYPE_INT;
     }
 
+    tail->inferred_type = base; // G7: partial result up to this factor
     tail = tail->next;
   }
 
+  term->inferred_type = base;
   return base;
 }
 
+/**
+ * SEM#006 - Factor. Stores the result in factor->inferred_type (G7).
+ */
 Type inferFactorType(SymbolTable *stack, Factor *factor) {
+  Type type = inferFactorTypeUncached(stack, factor);
+  factor->inferred_type = type;
+  return type;
+}
+
+static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   logSemantic("SEM#006 - Factor", "factor");
   if (!factor) {
     semanticError(NULL, "null factor");
@@ -574,8 +594,25 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
     return inferExpressionType(stack, factor->expression);
   }
 
+  // SEM#017 - Unary operators: + and - need a number; ! needs an int (result int)
   if (factor->unary_operator != NULL && factor->factor != NULL) {
-    return inferFactorType(stack, factor->factor);
+    Type operand = inferFactorType(stack, factor->factor);
+    char *op = factor->unary_operator;
+
+    if (strcmp(op, "!") == 0) {
+      if (operand != TYPE_INT) {
+        semanticError(factor->location,
+                      "unary '!' requires an 'int' operand, got '%s'",
+                      typeToString(operand));
+      }
+      return TYPE_INT;
+    }
+
+    if (operand == TYPE_STRING) {
+      semanticError(factor->location,
+                    "unary '%s' cannot be applied to 'string'", op);
+    }
+    return operand;
   }
 
   if (factor->function_call != NULL) {
@@ -665,6 +702,7 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   }
 
   symbol->isUsed = 1;
+  functionCall->declaration = symbol->function; // G7: codegen reaches the parameters
   logSemantic("SEM#012 - Function call: return type", typeToString(symbol->type));
   return symbol->type;
 }

@@ -1,0 +1,4 @@
+// expect-types: string string string
+print("a" + 1);
+print(1 + "a");
+print("a" + 1 + 2.5);

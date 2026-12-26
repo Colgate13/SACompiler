@@ -13,7 +13,7 @@ jobs:
         run: make
 
       - name: Run tests # Run the tests
-        run: ./bin/SACompiler utils/exemples/general/exemple.code ./test-out.json
+        run: ./bin/SACompiler utils/examples/example.code ./test-out.json
 
       - name: Test suite (valid + invalid cases)
         run: bash utils/tests/run.sh -v

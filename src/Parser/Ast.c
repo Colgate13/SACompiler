@@ -297,6 +297,7 @@ Return *createReturn(Location *location, Expression *expression) {
 
   rn->location = location;
   rn->expression = expression;
+  rn->target_type = TYPE_UNKNOWN;
 
   return rn;
 }
@@ -336,6 +337,7 @@ Assignment *createAssignment(Location *location, Identifier *identifier,
 
   a->identifier = identifier;
   a->expression = expression;
+  a->target_type = TYPE_UNKNOWN;
   return a;
 }
 
@@ -430,6 +432,7 @@ Expression *createExpression(Location *location,
   expr->location = location;
   expr->arithmetic_expression = arithmeticExpression;
   expr->operator_relational = operatorRelational;
+  expr->inferred_type = TYPE_UNKNOWN;
 
   return expr;
 }
@@ -486,6 +489,7 @@ createArithmeticExpression(Location *location, Term *term,
   ae->location = location;
   ae->term = term;
   ae->arithmetic_expression_tail = tail;
+  ae->inferred_type = TYPE_UNKNOWN;
   return ae;
 }
 
@@ -505,6 +509,7 @@ createArithmeticExpressionTail(Location *location, char *op, Term *term,
   aeTail->location = location;
   aeTail->term = term;
   aeTail->next = tail;
+  aeTail->inferred_type = TYPE_UNKNOWN;
 
   if (strcmp(op, "+") == 0) {
     aeTail->add_operator = ADD;
@@ -532,6 +537,7 @@ Term *createTerm(Location *location, Factor *factor, TermTail *tail) {
   term->location = location;
   term->factor = factor;
   term->term_tail = tail;
+  term->inferred_type = TYPE_UNKNOWN;
   return term;
 }
 
@@ -554,6 +560,7 @@ Factor *createFactor_Expression(Location *location, Expression *expression) {
   factor->unary_operator = NULL;
   factor->factor = NULL;
   factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -577,6 +584,7 @@ Factor *createFactor_Number(Location *location, Number *number) {
   factor->unary_operator = NULL;
   factor->factor = NULL;
   factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -600,6 +608,7 @@ Factor *createFactor_Identifier(Location *location, Identifier *identifier) {
   factor->unary_operator = NULL;
   factor->factor = NULL;
   factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -623,6 +632,7 @@ Factor *createFactor_String(Location *location, String *string) {
   factor->unary_operator = NULL;
   factor->factor = NULL;
   factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -644,6 +654,7 @@ Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Fac
   f->unary_operator = strdup(unary_operator);
   f->factor = factor;
   f->function_call = NULL;
+  f->inferred_type = TYPE_UNKNOWN;
 
   return f;
 }
@@ -667,6 +678,7 @@ Factor *createFactor_FunctionCall(Location *location, FunctionCall *functionCall
   factor->unary_operator = NULL;
   factor->factor = NULL;
   factor->function_call = functionCall;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -686,6 +698,7 @@ FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
   functionCall->location = location;
   functionCall->identifier = identifier;
   functionCall->argument_tail = argumentTail;
+  functionCall->declaration = NULL;
 
   return functionCall;
 }
@@ -724,6 +737,7 @@ TermTail *createTermTail(Location *location, char *op, Factor *factor,
   termTail->location = location;
   termTail->factor = factor;
   termTail->next = tail;
+  termTail->inferred_type = TYPE_UNKNOWN;
 
   if (strcmp(op, "*") == 0) {
     termTail->mult_operator = MULT;

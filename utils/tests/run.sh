@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# SACompiler: test runner
+# SACompiler test runner
 #
-#   bash utils/tests/run.sh              # usa ./bin/SACompiler (rode `make` antes)
-#   ASAN=1 bash utils/tests/run.sh       # compila uma versão com AddressSanitizer e usa ela
-#   bash utils/tests/run.sh -v           # mostra a saída de cada falha
+#   bash utils/tests/run.sh            # uses ./bin/SACompiler (run `make` first)
+#   ASAN=1 bash utils/tests/run.sh     # builds and uses an AddressSanitizer/UBSan binary
+#   bash utils/tests/run.sh -v         # prints the compiler output of failing cases
 #
-# Casos:
-#   utils/tests/valid/*.code         precisam sair com exit 0
-#   utils/exemples/general/*.code    idem (exemplos do projeto)
-#   utils/tests/invalid/*.code       precisam sair com exit 1 E a saída precisa conter
-#                                    o texto da 1ª linha:  // expect: <texto>
-#                                    (essa linha é removida antes de compilar)
-# Com ASAN=1, qualquer relatório do sanitizer reprova o caso (vazamentos são ignorados).
+# Cases:
+#   utils/tests/valid/*.code      must exit 0, and every expression node in the AST
+#   utils/examples/*.code         must have a type ("unknown" means the semantic
+#                                 analysis skipped it)
+#   utils/tests/invalid/*.code    must exit 1 and print the text given in the first line:
+#                                     // expect: <text>
+#   utils/tests/types/*.code      must exit 0 and the inferred type of each print(...)
+#                                 expression, in source order, must match the first line:
+#                                     // expect-types: int double string
+# The directive line is removed before compiling, so reported line numbers match the
+# rest of the file. With ASAN=1 any sanitizer report fails the case (leaks are ignored).
 
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -26,7 +30,7 @@ trap 'rm -rf "$TMP"' EXIT
 COMPILER="./bin/SACompiler"
 if [[ "${ASAN:-0}" == "1" ]]; then
   COMPILER="$TMP/SACompiler-asan"
-  echo "• compilando versão com AddressSanitizer..."
+  echo "• building with AddressSanitizer..."
   clang -g -fsanitize=address,undefined -fno-omit-frame-pointer -o "$COMPILER" \
     src/Error/Error.c src/Lexical/*.c src/Parser/*.c src/Semantic/Semantic.c \
     src/CodeGen/CodeGen.c src/main.c -Ilibs/includes -Llibs -lcjson || exit 1
@@ -35,78 +39,127 @@ if [[ "${ASAN:-0}" == "1" ]]; then
 fi
 
 if [[ ! -x "$COMPILER" ]]; then
-  echo "compilador não encontrado em $COMPILER (rode 'make')" >&2
+  echo "compiler not found at $COMPILER (run 'make')" >&2
   exit 1
 fi
 
 pass=0
 fail=0
-failed=()
 
 report_fail() { # name reason output_file
   fail=$((fail + 1))
-  failed+=("$1")
   printf '  \033[31mFAIL\033[0m %s: %s\n' "$1" "$2"
   if [[ $VERBOSE == 1 ]]; then
-    sed 's/^/        | /' "$3" | grep -v '| Token:' | tail -15
+    sed 's/^/        | /' "$3" | tail -15
   fi
 }
 
+first_error() { grep -a -m1 -E 'Error' "$1" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-100; }
 sanitizer_failed() { grep -qE 'ERROR: AddressSanitizer|runtime error:' "$1"; }
 
+# Reads the AST JSON. Mode "unknown": paths of nodes left untyped.
+# Mode "prints": the inferred type of every print expression, in source order.
+ast_types() { # mode json
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+mode, path = sys.argv[1], sys.argv[2]
+ast = json.load(open(path))
+out = []
+def walk(node, where):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if mode == "unknown" and key in ("InferredType", "TargetType", "ReturnType") and value == "unknown":
+                out.append(where + "/" + key)
+            if mode == "prints" and key == "PrintStatement":
+                out.append(value["Expression"]["InferredType"])
+            walk(value, where + "/" + key)
+walk(ast, "")
+print(" ".join(out))
+PY
+}
+
 run_valid() { # file
-  local f="$1" name out
-  name="${f#utils/}"
-  out="$TMP/out.txt"
-  "$COMPILER" "$f" "$TMP/ast.json" >"$out" 2>&1
+  local f="$1" name="${1#utils/}" out="$TMP/out.txt" json="$TMP/ast.json"
+  rm -f "$json"
+  "$COMPILER" "$f" "$json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 0 ]]; then
-    report_fail "$name" "esperado exit 0, obtido $code ($(grep -a -m1 -E 'Error' "$out" | tr -d '\033' | cut -c1-90))" "$out"
+    report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"
   elif sanitizer_failed "$out"; then
-    report_fail "$name" "erro do sanitizer" "$out"
+    report_fail "$name" "sanitizer report" "$out"
+  elif [[ -s "$json" && -n "$(ast_types unknown "$json")" ]]; then
+    report_fail "$name" "untyped AST nodes: $(ast_types unknown "$json" | cut -c1-120)" "$out"
   else
     pass=$((pass + 1))
   fi
 }
 
+directive() { head -n1 "$1" | sed -n "s|^// $2: *||p"; }
+
 run_invalid() { # file
-  local f="$1" name out expect src
-  name="${f#utils/}"
-  out="$TMP/out.txt"
-  src="$TMP/case.code"
-  expect="$(head -n1 "$f" | sed -n 's|^// expect: *||p')"
+  local f="$1" name="${1#utils/}" out="$TMP/out.txt" src="$TMP/case.code" expect
+  expect="$(directive "$f" expect)"
   if [[ -z "$expect" ]]; then
-    report_fail "$name" "falta a 1ª linha '// expect: <texto>'" /dev/null
+    report_fail "$name" "missing first line '// expect: <text>'" /dev/null
     return
   fi
   tail -n +2 "$f" >"$src"
   "$COMPILER" "$src" "$TMP/ast.json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 1 ]]; then
-    report_fail "$name" "esperado exit 1, obtido $code" "$out"
+    report_fail "$name" "expected exit 1, got $code" "$out"
   elif ! grep -aqF -- "$expect" "$out"; then
-    report_fail "$name" "mensagem esperada não encontrada: \"$expect\" (veio: $(grep -a -m1 -E 'Error' "$out" | tr -d '\033' | cut -c1-90))" "$out"
+    report_fail "$name" "expected message not found: \"$expect\" (got: $(first_error "$out"))" "$out"
   elif sanitizer_failed "$out"; then
-    report_fail "$name" "erro do sanitizer" "$out"
+    report_fail "$name" "sanitizer report" "$out"
   else
     pass=$((pass + 1))
   fi
 }
 
-echo "• válidos (exit 0)"
-for f in utils/tests/valid/*.code utils/exemples/general/*.code; do
+run_types() { # file
+  local f="$1" name="${1#utils/}" out="$TMP/out.txt" src="$TMP/case.code" json="$TMP/ast.json" expect got
+  expect="$(directive "$f" expect-types)"
+  if [[ -z "$expect" ]]; then
+    report_fail "$name" "missing first line '// expect-types: <types>'" /dev/null
+    return
+  fi
+  tail -n +2 "$f" >"$src"
+  "$COMPILER" "$src" "$json" >"$out" 2>&1
+  local code=$?
+  if [[ $code -ne 0 ]]; then
+    report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"
+    return
+  fi
+  got="$(ast_types prints "$json")"
+  if [[ "$got" != "$expect" ]]; then
+    report_fail "$name" "print types: expected \"$expect\", got \"$got\"" "$out"
+  elif sanitizer_failed "$out"; then
+    report_fail "$name" "sanitizer report" "$out"
+  else
+    pass=$((pass + 1))
+  fi
+}
+
+echo "• valid programs (exit 0, fully typed AST)"
+for f in utils/tests/valid/*.code utils/examples/*.code; do
   [[ -e "$f" ]] && run_valid "$f"
 done
 
-echo "• inválidos (exit 1 + mensagem)"
+echo "• invalid programs (exit 1 + message)"
 for f in utils/tests/invalid/*.code; do
   [[ -e "$f" ]] && run_invalid "$f"
 done
 
+echo "• inferred types"
+for f in utils/tests/types/*.code; do
+  [[ -e "$f" ]] && run_types "$f"
+done
+
 echo
 if [[ $fail -eq 0 ]]; then
-  printf '\033[32m✔ %d casos passaram\033[0m\n' "$pass"
+  printf '\033[32m✔ %d cases passed\033[0m\n' "$pass"
   exit 0
 fi
-printf '\033[31m✘ %d falharam\033[0m, %d passaram\n' "$fail" "$pass"
+printf '\033[31m✘ %d failed\033[0m, %d passed\n' "$fail" "$pass"
 exit 1
