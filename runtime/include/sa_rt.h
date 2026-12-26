@@ -45,6 +45,12 @@ char *sa_float_to_str(float value); /* double.bits = 32 */
 char *sa_str_concat(const char *left, const char *right);
 
 /*
+ * String comparison (< <= > >= == != on strings): compares the contents byte
+ * by byte as unsigned char, like strcmp. Returns -1, 0 or 1.
+ */
+int64_t sa_str_compare(const char *left, const char *right);
+
+/*
  * Runtime error: flushes stdout, prints "<file>:<line>: panic: <message>" to
  * stderr and exits with SA_RT_PANIC_EXIT. Without a file (NULL or "") the
  * location is left out ("panic: <message>"); with a line <= 0 only the file

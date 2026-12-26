@@ -160,6 +160,11 @@ char *sa_str_concat(const char *left, const char *right) {
   return result;
 }
 
+int64_t sa_str_compare(const char *left, const char *right) {
+  int order = strcmp(orEmpty(left), orEmpty(right));
+  return (order > 0) - (order < 0);
+}
+
 _Noreturn void sa_panic(const char *message, const char *file, int64_t line) {
   fflush(stdout);
   // The location is printed only when it is known: no file -> no location,

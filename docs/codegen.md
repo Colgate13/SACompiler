@@ -21,7 +21,7 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c` | 🟠 | compile unit, file and `sa_main` subprogram; per-statement locations come with the lowering |
 | LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMBackend.c` | ⬜ | every statement is rejected with a positioned `CodeGen` error (only empty programs compile) |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
-| Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_panic`, C `main` |
+| Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
 The C-emitting stub that used to live in `src/CodeGen/` was removed.
 
@@ -54,8 +54,12 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | Globals | top-level variables are LLVM globals, zero-initialized (`0`, `0.0`, `""`) |
 | Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers |
 | `int` → `double` | `sitofp`, guided by `target_type` (assignments, returns) and by the parameter type (arguments) |
+| Integer overflow | two's-complement wrapping in `int.bits`, like `-fwrapv`: `+`, `-`, `*` and unary `-` are emitted without `nsw` / `nuw`, so `-(-128)` with `int.bits = 8` is `-128` at run time, and the optimizer may not assume overflow away. Constant expressions follow the same rule (no compile error); only literals are range-checked (SEM#018) |
 | `/` on `int` | truncates toward zero (`sdiv`); `%` is `srem` (sign of the dividend) |
-| Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)` |
+| Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)`. With `checks.div_zero = false` the result is undefined (plain `sdiv` / `srem`) |
+| `INT_MIN / -1`, `INT_MIN % -1` | follow the wrapping rule: `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1` is `0`, never a trap. `sdiv` / `srem` on these operands are undefined in LLVM (and raise `SIGFPE` on x86), so the lowering guards them whatever `checks.div_zero` says: a divisor of `-1` is lowered as a wrapping negation (`/`) or `0` (`%`). A constant divisor other than `-1` and `0` needs no guard |
+| String comparisons | `<`, `<=`, `>`, `>=`, `==`, `!=` on two `string` operands compare the **contents** byte by byte (unsigned, like `strcmp`), never the pointers: `icmp <op> (sa_str_compare(a, b)), 0`, yielding `int` 0 / 1 like any comparison |
+| Nested functions | a function declared inside another may read and write the enclosing function's locals and parameters (the semantic analysis accepts it). It is lowered by lambda lifting: an `internal` LLVM function named `outer.inner`, with one hidden pointer parameter per captured variable (after the declared ones), so writes are shared with the enclosing frame in both directions. Functions are not values, so no closure outlives its frame and no heap environment is needed. Captures are passed through every call in scope, including recursive calls and calls from sibling nested functions |
 | `"a" + 1` | the number is converted to a string directly, `int` in decimal (`sa_int_to_str`) and `double` with the format below (`sa_double_to_str`), then `sa_str_concat` |
 | Comparisons | yield `int` 0 / 1 (`icmp` / `fcmp` + `zext`) |
 | `!x` | same as `x == 0` |
@@ -80,6 +84,7 @@ library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`
 | `sa_double_to_str(double)` | double format below (new heap string) |
 | `sa_float_to_str(float)` | same as `sa_double_to_str`, used with `double.bits = 32` |
 | `sa_str_concat(a, b)` | new heap string `a` followed by `b` |
+| `sa_str_compare(a, b)` | `int64_t` -1 / 0 / 1: byte-wise comparison of the contents (unsigned, like `strcmp`); used by the string comparison operators |
 | `sa_panic(msg, file, line)` | flushes stdout, prints `<file>:<line>: panic: <msg>` to stderr, exits with **101** |
 
 ABI: `int` values are passed as `int64_t` (narrower ints are sign-extended), `double` values as C `double`
@@ -126,8 +131,10 @@ SACompiler --config sacompiler.cfg --print-config             # effective config
 Unknown keys, malformed lines and out-of-range values are errors that name their origin
 (`sacompiler.cfg:3: unknown key 'foo'`, `-C int.bits=12: invalid value '12' for 'int.bits' (expected one of: 8, 16, 32, 64)`).
 Every error in a file is reported before the compiler stops. Values are spelled exactly as listed: numbers are plain
-decimal digits (`+32`, `032` are invalid), booleans are `true` / `false`. Config files may use LF or CRLF line ends,
-may start with a UTF-8 byte order mark and have no line length limit; a NUL byte or a directory is an error.
+decimal digits (`+32`, `032` are invalid), booleans are `true` / `false`. Config files may use LF, CRLF or CR-only line ends
+(the same line reader as source files), may start with a UTF-8 byte order mark and have no line length limit; a NUL
+byte (reading stops there) or a directory is an error. Control bytes in a key or value are shown as `\xHH` in
+diagnostics.
 Keys are rows of a table in `src/Driver/Config.c`: a new key (for example the future explicit types such as
 `int16`) is one field in `CompilerConfig` and one row in that table.
 
@@ -235,10 +242,13 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   uses `DW_LANG_C`; at `opt.level > 0` the verifier rejects inlinable calls without a debug location.
 - With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
   not from `double_value` converted to float, which rounds twice.
-- Integer overflow is not decided yet. The semantic analysis only checks that each literal fits `int.bits`
-  (SEM#018), so `-(-128)` with `int.bits = 8` is accepted and, lowered as a plain negation, wraps at run time. CG1
-  must choose and document the rule (two's-complement wrapping like `-fwrapv`, or a compile error for constant
-  expressions that overflow) and add execution tests for it.
+- Integer overflow wraps (see the semantics table). CG1 must add execution tests for it at every `int.bits`
+  (`-(-128)` with `int.bits = 8`, `INT_MAX + 1`, a product that overflows), at `opt.level = 0` and `3`, together
+  with division and modulo by zero (panic, exit 101, `file:line` on stderr) and `INT_MIN / -1`, `INT_MIN % -1`
+  (with a constant and with a run-time divisor, with `checks.div_zero` on and off).
+- String comparisons and nested functions with captures must each come with execution tests (equal prefixes, empty
+  strings, non-ASCII bytes; a nested function that writes a captured local, recursion inside a nested function, two
+  nesting levels).
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant

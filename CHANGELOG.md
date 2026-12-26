@@ -55,7 +55,19 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in
   `utils/tests/run/` (`make test-run`); `make test` runs them all, `make test-asan` runs them with sanitizers,
   `make check` is the full quality gate. CI installs LLVM 19 and runs the gate, including `make format-check`.
-- `docs/codegen.md`: code generation design, runtime ABI, configuration, CLI and observability.
+- `docs/codegen.md`: code generation design, runtime ABI, configuration, CLI and observability. The contract fixes
+  integer overflow (wrapping), `INT_MIN / -1` and `INT_MIN % -1` (no trap), string comparisons (contents, through
+  `sa_str_compare`) and nested functions that capture enclosing variables (lambda lifting).
+- Runtime: `sa_str_compare` (byte-wise comparison of string contents).
+- Fixed: an AST JSON path naming the runtime library (`--runtime`, `$SA_RUNTIME` or the default `libsa_rt.a`)
+  overwrote it before the link failed; it is now refused before anything is written.
+- Fixed: a source or config file with a NUL byte and no line end (`/dev/zero`) was read without bound; reading stops
+  at the first NUL byte.
+- Lexical errors: `Unterminated string` is reported at the opening quote (the column no longer depends on the line
+  end style), `Unterminated block comment` at the `/*` with its line as the excerpt; an invalid control or non-ASCII
+  byte is shown as `'\xHH'`. A source file may start with a UTF-8 byte order mark.
+- Config files accept CR-only line ends; control bytes in config diagnostics are shown as `\xHH`.
+- The execution test runner drops a trailing CR from directive values (case files with CRLF line ends).
 
 - Function calls inside expressions, nested and recursive, with arity and argument type checks (SEM#012 to SEM#015).
 - Function calls as statements (`f(x);`); only calls may stand alone.

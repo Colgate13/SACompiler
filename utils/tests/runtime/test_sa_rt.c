@@ -35,6 +35,19 @@ static void expectFloat(float value, const char *expected) {
   expectOwned(what, sa_float_to_str(value), expected);
 }
 
+static void expectCompare(const char *left, const char *right,
+                          int64_t expected) {
+  checks++;
+  int64_t got = sa_str_compare(left, right);
+  if (got != expected) {
+    failures++;
+    fprintf(stderr,
+            "FAIL sa_str_compare(\"%s\", \"%s\"): expected %lld, got %lld\n",
+            left != NULL ? left : "(null)", right != NULL ? right : "(null)",
+            (long long)expected, (long long)got);
+  }
+}
+
 // Runs sa_panic in a child process and checks its stderr and exit status
 static void expectPanic(const char *message, const char *file, int64_t line,
                         const char *expected) {
@@ -124,6 +137,16 @@ int main(void) {
   expectOwned("sa_str_concat", sa_str_concat("a = ", "5"), "a = 5");
   expectOwned("sa_str_concat empty", sa_str_concat("", ""), "");
   expectOwned("sa_str_concat NULL", sa_str_concat(NULL, "x"), "x");
+
+  expectCompare("a", "b", -1);
+  expectCompare("b", "a", 1);
+  expectCompare("abc", "abc", 0);
+  expectCompare("ab", "abc", -1);
+  expectCompare("", "", 0);
+  expectCompare(NULL, "", 0);
+  expectCompare("x", NULL, 1);
+  expectCompare("Z", "a", -1);
+  expectCompare("\xC3\xA9", "z", 1); // unsigned bytes: UTF-8 sorts after ASCII
 
   expectPanic("division by zero", "a.code", 3,
               "a.code:3: panic: division by zero\n");
