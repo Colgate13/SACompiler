@@ -885,8 +885,10 @@ void destroySymbolTable(SymbolTable *symbolTable) {
     next = current->next;
     if (current->name)
       free(current->name);
-    if (current->location)
+    if (current->location) {
+      free(current->location->fileName);
       free(current->location);
+    }
     free(current);
     current = next;
   }
