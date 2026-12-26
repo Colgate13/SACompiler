@@ -10,6 +10,9 @@ jobs:
 
     env:
       LLVM_CONFIG: llvm-config-19
+      # Build the compiler, the runtime and the tests with clang 19 (the
+      # runner's plain 'clang' is older); executables are linked with it too
+      CC: clang-19
       CLANG_FORMAT: clang-format-19
 
     steps:
@@ -20,8 +23,9 @@ jobs:
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm-19.list
           sudo apt-get update
-          sudo apt-get install -y clang clang-19 llvm-19-dev clang-format-19
+          sudo apt-get install -y clang-19 llvm-19-dev clang-format-19
           llvm-config-19 --version
+          clang-19 --version
 
       - name: Build (warnings are errors)
         run: make CFLAGS="-g -Wall -Wextra -Werror"

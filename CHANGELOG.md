@@ -13,11 +13,16 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   DWARF compile unit with `-g`. Statements are not lowered yet and are reported as `CodeGen` errors.
 - Runtime library `runtime/` (`bin/libsa_rt.a`): `sa_print_int`, `sa_print_double`, `sa_print_string`,
   `sa_int_to_str`, `sa_double_to_str`, `sa_str_concat`, `sa_panic` and the C `main`; replaceable with `--runtime`.
-- Linking of executables with the `clang` driver (`--linker` to change it).
+- Linking of executables with the C compiler the Makefile built SACompiler with (`CC`, `clang` by default; `SA_LINKER`
+  at build time or `--linker` at run time to change it).
 - Command line: `-o`, `--emit`, `--stop-after`, `--dump` (tokens, ast, typed-ast, llvm, asm), `--time-phases`, `-v`,
   `-g`, `--help`, `--version`.
 - Configuration: `--config <file>` and `-C key=value` with `int.bits`, `double.bits`, `checks.div_zero`, `opt.level`;
-  `-C help` and `--print-config`.
+  `-C help` and `--print-config`. `--config` may be repeated (files layered in order); config files accept CRLF, a
+  UTF-8 BOM and lines of any length.
+- Integer and double literals must fit the configured `int.bits` / `double.bits` (SEM#018).
+- Diagnostics are colored only when stderr is a terminal (`NO_COLOR`, `CLICOLOR_FORCE`).
+- `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by `utils/tests/lsan.supp`.
 - Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in
   `utils/tests/run/` (`make test-run`); `make test` runs them all, `make test-asan` runs them with sanitizers,
   `make check` is the full quality gate. CI installs LLVM 19 and runs the gate, including `make format-check`.
@@ -70,3 +75,13 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - Memory leaks in the lexer line buffers, token buffers and the AST JSON output.
 - Uninitialized lexer position and memory errors in AST locations and the symbol table.
 - The parser depended on the evaluation order of function arguments.
+- Parser crash (null `strcmp`) when the file ends after `var`, `fn` or a parameter type.
+- `if (...)` and `else` without a statement (at end of file or before `}`) were accepted.
+- A parameter type not followed by a name (`fn int f(int 5)`) was accepted.
+- Stack overflow on files with about 100k blank or comment lines (lexer recursion) or 100k statements (parser
+  recursion); both are loops now.
+- Error columns pointed at the end of the first token; positions are now the start of the token (also in
+  `--dump=tokens`).
+- `-o`, the default output name or the AST JSON path could overwrite the input file; they are refused.
+- `-C int.bits=+32` and `032` were accepted; a directory given to `--config` was accepted; a long comment line
+  in a config file was an error; only the last `--config` was applied.

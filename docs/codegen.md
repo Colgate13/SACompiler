@@ -20,7 +20,7 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c` | 🟠 | compile unit, file and `sa_main` subprogram; per-statement locations come with the lowering |
 | LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMBackend.c` | ⬜ | every statement is rejected with a positioned `CodeGen` error (only empty programs compile) |
-| Linking | `src/Driver/Link.c` | ✅ | `<linker> obj libsa_rt.a -o out`, linker = `clang` by default |
+| Linking | `src/Driver/Link.c` | ✅ | `<linker> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default) |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_panic`, C `main` |
 
 The C-emitting stub that used to live in `src/CodeGen/` was removed.
@@ -49,6 +49,7 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | Entry point | the program's top-level statements become `i32 @sa_main()`, returning 0; the runtime defines the C `main` |
 | `int` | signed integer of `int.bits` bits (default `i32`) |
 | `double` | IEEE `double` (`f64`), or `float` with `double.bits = 32` |
+| Literals | checked by the semantic analysis against the configuration (SEM#018): an `int` literal must be at most `2^(int.bits-1) - 1`, or `2^(int.bits-1)` directly after a unary `-` (so `-128` is valid with `int.bits = 8`); a `double` literal must be finite in `double.bits`. Out-of-range literals are compile errors, never silently wrapped |
 | `string` | pointer to a NUL-terminated byte string (`ptr`) |
 | Globals | top-level variables are LLVM globals, zero-initialized (`0`, `0.0`, `""`) |
 | Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers |
@@ -93,7 +94,8 @@ program that concatenates in a loop grows its memory. This is a known limitation
 ## Configuration
 
 Like `rustc -C`, every code generation choice is a configuration key. Priority, lowest first: built-in defaults,
-then a file given with `--config <file>`, then inline `-C key=value` settings (in any position on the command line).
+then the files given with `--config <file>` (repeatable: files are applied in command line order, so a later file
+overrides an earlier one), then inline `-C key=value` settings (in any position on the command line).
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
@@ -116,7 +118,9 @@ SACompiler --config sacompiler.cfg --print-config             # effective config
 
 Unknown keys, malformed lines and out-of-range values are errors that name their origin
 (`sacompiler.cfg:3: unknown key 'foo'`, `-C int.bits=12: invalid value '12' for 'int.bits' (expected one of: 8, 16, 32, 64)`).
-Every error in a file is reported before the compiler stops.
+Every error in a file is reported before the compiler stops. Values are spelled exactly as listed: numbers are plain
+decimal digits (`+32`, `032` are invalid), booleans are `true` / `false`. Config files may use LF or CRLF line ends,
+may start with a UTF-8 byte order mark and have no line length limit; a NUL byte or a directory is an error.
 Keys are rows of a table in `src/Driver/Config.c`: a new key (for example the future explicit types such as
 `int16`) is one field in `CompilerConfig` and one row in that table.
 
@@ -128,7 +132,7 @@ SACompiler [options] <file.code> [ast.json]
 
 | Option | Meaning |
 |---|---|
-| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout |
+| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names the input file (same file, also through `./`, a symlink or a hard link) is refused, like gcc's "input file is the same as output file" |
 | `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
 | `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written |
 | `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list, repeatable) |
@@ -137,11 +141,13 @@ SACompiler [options] <file.code> [ast.json]
 | `-g` | DWARF debug information |
 | `--config <file>`, `-C key=value`, `--print-config`, `-C help` | configuration (above) |
 | `--runtime=<path>` | runtime library; default `$SA_RUNTIME`, else `libsa_rt.a` next to the `SACompiler` binary |
-| `--linker=<command>` | linker driver (default `clang`) |
+| `--linker=<command>` | linker driver (default: the C compiler SACompiler was built with, `SA_LINKER` / `CC` in the Makefile) |
 | `-h`, `--help`, `--version` | usage and version |
 | 2nd positional argument | write the AST as JSON to that file (typed when sema ran); kept for compatibility |
 
 Every error exits with status 1. A successful compilation prints nothing on stdout unless a dump is requested.
+Diagnostics are colored only when stderr is a terminal; `NO_COLOR` disables colors, `CLICOLOR_FORCE=1` forces them.
+Positions are `Line L, Column C` with both counted from 1; the column is the **start** of the offending token.
 
 ## Observability
 
@@ -149,7 +155,7 @@ Each layer can be inspected on its own:
 
 | Layer | How |
 |---|---|
-| tokens | `--stop-after=lex --dump=tokens`: `line:column TYPE value`, column = position after the token (a separate lexer pass; during parsing the parser pulls tokens on demand) |
+| tokens | `--stop-after=lex --dump=tokens`: `line:column TYPE value`, the start of the token, both counted from 1 (a separate lexer pass; during parsing the parser pulls tokens on demand) |
 | AST | `--stop-after=parse --dump=ast` (JSON, `InferredType` is `unknown`) |
 | typed AST | `--stop-after=sema --dump=typed-ast` (JSON with `InferredType`, `TargetType`, `ReturnType`) |
 | LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm`; the IR printed is the verified (and optimized) module |
@@ -181,7 +187,7 @@ total            26.709
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
 | execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
-| all suites with an ASan + UBSan compiler | `make test-asan` |
+| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails) | `make test-asan` |
 | formatting | `make format-check` |
 | grammar | `make docs-check` |
 

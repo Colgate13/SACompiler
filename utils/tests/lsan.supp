@@ -1,0 +1,10 @@
+# LeakSanitizer suppressions for the sanitizer suites (make test-asan).
+#
+# The front-end (lexer, parser, AST, semantic analysis) never frees the AST
+# or the symbol tables: the process exits right after compiling. Those leaks
+# are suppressed by source directory, so a leak whose allocation stack goes
+# through the driver, the configuration, the back-end or the runtime is still
+# reported and fails the suite. Remove a line once that layer frees its memory.
+leak:src/Lexical/
+leak:src/Parser/
+leak:src/Semantic/

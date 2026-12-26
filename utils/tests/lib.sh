@@ -4,7 +4,8 @@
 #   SACOMPILER  compiler binary (default: bin/SACompiler, or bin/asan/SACompiler with ASAN=1)
 #   SA_RUNTIME  runtime library used to link executables (default: next to the binary;
 #               the ASan binary in bin/asan/ needs SA_RUNTIME=bin/libsa_rt.a)
-#   ASAN=1      fail a case on any AddressSanitizer / UBSan report (leaks are ignored)
+#   ASAN=1      fail a case on any AddressSanitizer / UBSan / LeakSanitizer report;
+#               front-end leaks are suppressed by utils/tests/lsan.supp
 
 # Prints the compiler path, or fails with a hint when it is missing.
 sacompiler_path() {
@@ -24,11 +25,12 @@ sacompiler_path() {
 }
 
 if [[ "${ASAN:-0}" == "1" ]]; then
-  export ASAN_OPTIONS="detect_leaks=0:abort_on_error=0"
+  export ASAN_OPTIONS="detect_leaks=1:abort_on_error=0"
+  export LSAN_OPTIONS="suppressions=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lsan.supp:print_suppressions=0"
   export UBSAN_OPTIONS="print_stacktrace=1"
   if [[ -z "${SA_RUNTIME:-}" ]]; then
     export SA_RUNTIME="$PWD/bin/libsa_rt.a"
   fi
 fi
 
-sanitizer_failed() { grep -qE 'ERROR: AddressSanitizer|runtime error:' "$1"; }
+sanitizer_failed() { grep -qE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' "$1"; }

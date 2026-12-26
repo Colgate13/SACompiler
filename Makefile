@@ -15,7 +15,13 @@
 #   make format-check  fail if they are not formatted
 #   make clean         remove build output
 
-CC           = clang
+# CC may come from the environment or the command line (CI uses clang-19);
+# make's built-in default 'cc' is replaced by clang
+ifeq ($(origin CC),default)
+CC = clang
+endif
+# Default linker driver of the compiler (--linker overrides it at run time)
+SA_LINKER   ?= $(CC)
 LLVM_CONFIG ?= llvm-config-19
 CLANG_FORMAT ?= clang-format
 WARNINGS     = -Wall -Wextra
@@ -29,8 +35,8 @@ LLVM_LIBDIR   = $(shell $(LLVM_CONFIG) --libdir)
 LLVM_CHECK    = @command -v $(LLVM_CONFIG) >/dev/null || { \
                   echo "$(LLVM_CONFIG) not found: install LLVM 19 (llvm-19-dev) or set LLVM_CONFIG" >&2; exit 1; }
 
-CPPFLAGS = -Ilibs/includes $(LLVM_CPPFLAGS)
-LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -Wl,-rpath,$(LLVM_LIBDIR)
+CPPFLAGS = -Ilibs/includes $(LLVM_CPPFLAGS) -DSA_DEFAULT_LINKER='"$(SA_LINKER)"'
+LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -lm -Wl,-rpath,$(LLVM_LIBDIR)
 
 BIN_DIR  = bin
 TARGET   = $(BIN_DIR)/SACompiler
@@ -60,11 +66,18 @@ FORMAT_FILES = $(SOURCES) $(HEADERS) $(RUNTIME_SOURCES) $(RUNTIME_HEADERS) $(RUN
 
 all: $(TARGET) $(RUNTIME_LIB)
 
-$(TARGET): $(SOURCES) $(HEADERS) | $(BIN_DIR)
+# Rebuild when the compiler or the default linker changes
+$(BIN_DIR)/build-flags: FORCE | $(BIN_DIR)
+	@echo '$(CC) $(SA_LINKER) $(LLVM_CONFIG)' | cmp -s - $@ || echo '$(CC) $(SA_LINKER) $(LLVM_CONFIG)' >$@
+
+.PHONY: FORCE
+FORCE:
+
+$(TARGET): $(SOURCES) $(HEADERS) $(BIN_DIR)/build-flags | $(BIN_DIR)
 	$(LLVM_CHECK)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
-$(ASAN_TARGET): $(SOURCES) $(HEADERS)
+$(ASAN_TARGET): $(SOURCES) $(HEADERS) $(BIN_DIR)/build-flags
 	$(LLVM_CHECK)
 	mkdir -p $(ASAN_DIR)
 	$(CC) -g $(WARNINGS) $(SANITIZE) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
