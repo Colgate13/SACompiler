@@ -794,6 +794,7 @@ Number *createNumber(Location *location, char *value) {
     number->type = TYPE_DOUBLE;
     number->double_value = strtod(value, NULL);
     number->out_of_range = !isfinite(number->double_value);
+    number->float_value = strtof(value, NULL);
   } else {
     number->type = TYPE_INT;
     number->int_value = strtoull(value, NULL, 10);

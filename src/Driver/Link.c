@@ -68,16 +68,67 @@ char *findRuntime(const CompilerOptions *options) {
 int linkExecutable(const char *linker, const char *objectPath,
                    const char *runtimePath, const char *outputPath,
                    const PhaseLog *log) {
-  char *argv[] = {copyOrDie(linker),      copyOrDie(objectPath),
-                  copyOrDie(runtimePath), copyOrDie("-o"),
-                  copyOrDie(outputPath),  NULL};
+  // The linker command is split into words on blanks (no shell quoting), so
+  // --linker='clang -fuse-ld=lld' passes extra arguments to the driver.
+  char *words = copyOrDie(linker);
+  size_t wordCount = 0;
+  for (char *p = words; *p != '\0';) {
+    while (*p == ' ' || *p == '\t') {
+      p++;
+    }
+    if (*p == '\0') {
+      break;
+    }
+    wordCount++;
+    while (*p != '\0' && *p != ' ' && *p != '\t') {
+      p++;
+    }
+  }
+  if (wordCount == 0) {
+    reportError(LINK_COMPONENT, "the linker command is empty (use --linker)");
+    free(words);
+    return -1;
+  }
 
-  phaseNote(log, "link command: %s %s %s %s %s", argv[0], argv[1], argv[2],
-            argv[3], argv[4]);
+  char **argv = malloc((wordCount + 5) * sizeof *argv);
+  if (argv == NULL) {
+    fatalError(LINK_COMPONENT, "out of memory");
+  }
+  size_t argc = 0;
+  for (char *word = strtok(words, " \t"); word != NULL;
+       word = strtok(NULL, " \t")) {
+    argv[argc++] = word;
+  }
+  argv[argc++] = (char *)objectPath;
+  argv[argc++] = (char *)runtimePath;
+  argv[argc++] = "-o";
+  argv[argc++] = (char *)outputPath;
+  argv[argc] = NULL;
 
+  if (log != NULL && log->verbose) {
+    size_t length = 1;
+    for (size_t i = 0; i < argc; i++) {
+      length += strlen(argv[i]) + 1;
+    }
+    char *command = malloc(length);
+    if (command == NULL) {
+      fatalError(LINK_COMPONENT, "out of memory");
+    }
+    command[0] = '\0';
+    for (size_t i = 0; i < argc; i++) {
+      strcat(command, argv[i]);
+      if (i + 1 < argc) {
+        strcat(command, " ");
+      }
+    }
+    phaseNote(log, "link command: %s", command);
+    free(command);
+  }
+
+  const char *program = argv[0];
   int status = -1;
   pid_t pid = 0;
-  int spawnError = posix_spawnp(&pid, linker, NULL, NULL, argv, environ);
+  int spawnError = posix_spawnp(&pid, program, NULL, NULL, argv, environ);
   if (spawnError != 0) {
     reportError(LINK_COMPONENT, "cannot run linker '%s': %s (use --linker)",
                 linker, strerror(spawnError));
@@ -102,8 +153,7 @@ int linkExecutable(const char *linker, const char *objectPath,
     }
   }
 
-  for (int i = 0; argv[i] != NULL; i++) {
-    free(argv[i]);
-  }
+  free(argv);
+  free(words);
   return status;
 }

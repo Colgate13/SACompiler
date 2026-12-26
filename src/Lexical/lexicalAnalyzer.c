@@ -244,7 +244,7 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
 Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
   if (lexicalAnalyzer->globalTokensCount == 0 && !lexicalAnalyzer->line &&
       !lexicalAnalyzer->isEOF) {
-    lexicalAnalyzer->line = readLine(lexicalAnalyzer->file, MAX_LINE_SIZE);
+    lexicalAnalyzer->line = readLine(lexicalAnalyzer->file);
 
     // Empty file: no line to scan
     if (lexicalAnalyzer->line == NULL) {
@@ -271,7 +271,7 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
       return token;
     }
 
-    char *line = readLine(lexicalAnalyzer->file, MAX_LINE_SIZE);
+    char *line = readLine(lexicalAnalyzer->file);
 
     if (line == NULL) {
       lexicalAnalyzer->isEOF = 1;

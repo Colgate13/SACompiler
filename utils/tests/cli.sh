@@ -362,7 +362,12 @@ echo "• QA: toolchain"
 run --runtime=empty.code empty.code;   expect "runtime that is not an archive" 1 "linker"
 SA_RUNTIME=/nonexistent/sa.a run empty.code
 expect "SA_RUNTIME is honoured" 1 "(from SA_RUNTIME)"
-run --linker="clang -fuse-ld=bogus" empty.code; expect "linker with arguments is not run through a shell" 1 "cannot run linker"
+run --linker="clang -fuse-ld=bogus" empty.code; expect "linker arguments are passed to the linker" 1 "failed"
+run --linker="  cc   -Wl,-O1  " -o lk.out empty.code; expect "linker command is split into words" 0
+check "the linker with arguments produced the executable" test -x "$W/lk.out"
+run --linker="cc;touch pwned" empty.code; expect "linker command is not run through a shell" 1 "cannot run linker"
+check "no shell injection through --linker" test ! -e "$W/pwned"
+run --linker="   " empty.code;            expect "an empty linker command is refused" 1 "linker command is empty"
 run -o 'x;touch pwned' empty.code;     expect "-o is not passed through a shell" 0
 check "no shell injection through -o" test ! -e "$W/pwned"
 (cd "$TMP/work" && TMPDIR=/nonexistent "$COMPILER" empty.code >"$STDOUT" 2>"$TMP/stderr.txt")
@@ -519,6 +524,78 @@ run --emit=llvm -C opt.level=3 -g -o - empty.code
 expect "-g at opt.level=3 marks the unit optimized" 0 "isOptimized: true" "DICompileUnit"
 run --emit=llvm -C opt.level=0 -g -o - empty.code
 expect "-g at opt.level=0 marks the unit not optimized" 0 "isOptimized: false"
+
+echo "• QA round 4: execution test runner (utils/tests/run_exec.sh)"
+# The runner itself: directives it must not ignore
+R="$W/runner"
+mkdir -p "$R/empty"
+runner() { # <files...>: runs the execution runner, sets $code and $OUT
+  SACOMPILER="$COMPILER" bash "$ROOT/utils/tests/run_exec.sh" "$@" >"$OUT" 2>&1
+  code=$?
+}
+printf '// expect-compile-error: Semantic\n// expect-compile-error: this text is not printed\nvar int a;\na = "x";\n' >"$R/two_errors.code"
+runner "$R/two_errors.code"
+expect "runner: every expect-compile-error line must match" 1 "not found (in order): this text is not printed"
+printf '// expect-compile-error: Semantic\n// expect-compile-error: Position\nvar int a;\na = "x";\n' >"$R/two_errors_ok.code"
+runner "$R/two_errors_ok.code"
+expect "runner: two matching expect-compile-error lines pass" 0 "1 execution cases passed"
+printf '// compile-flags: --stop-after=sema\n' >"$R/stop_after.code"
+runner "$R/stop_after.code"
+expect "runner: --stop-after in compile-flags of a run case is diagnosed" 1 "may not contain '--stop-after=sema'"
+printf '// compile-flags: --emit llvm\n' >"$R/emit.code"
+runner "$R/emit.code"
+expect "runner: --emit in compile-flags of a run case is diagnosed" 1 "may not contain '--emit'"
+printf '// expect-ouput: 1\n' >"$R/typo.code"
+runner "$R/typo.code"
+expect "runner: a misspelled directive is diagnosed" 1 "unknown directive(s): expect-ouput"
+printf 'opt.level = 2\n' >"$R/my config.cfg"
+printf '// compile-flags: --config "%s" -C int.bits=16\n' "$R/my config.cfg" >"$R/quoted.code"
+runner "$R/quoted.code"
+expect "runner: a quoted compile-flags value with spaces is one argument" 0 "1 execution cases passed"
+printf "// compile-flags: --config 'unterminated\n" >"$R/badquote.code"
+runner "$R/badquote.code"
+expect "runner: an unterminated quote in compile-flags is diagnosed" 1 "compile-flags: No closing quotation"
+SA_RUN_DIR="$R/empty" runner
+expect "runner: no case found fails the suite" 1 "no execution case found"
+runner "$R/does_not_exist.code"
+expect "runner: a missing case file fails" 1 "no such case file"
+
+# -o naming the --config file is refused before anything is written, also for
+# --emit kinds that are not executables
+run --config keep.cfg --emit=llvm -o keep.cfg empty.code
+expect "--emit=llvm -o naming the --config file is refused" 1 "is the same as the --config file"
+check "the --config file is still intact" cmp -s "$W/keep.cfg" "$W/keep.cfg.orig"
+run --config keep.cfg --stop-after=sema empty.code keep.cfg
+expect "an AST JSON path naming the --config file is refused" 1 "is the same as the --config file"
+check "the --config file survives the AST JSON check" cmp -s "$W/keep.cfg" "$W/keep.cfg.orig"
+# the runtime library found next to the compiler is protected as well
+run -o "$RT_LIB" empty.code
+expect "-o naming the default runtime library is refused" 1 "is the same as the runtime library"
+check "the default runtime library is intact" test -s "$RT_LIB"
+
+# Nesting limit: the deepest accepted level works, one more is an error
+python3 -c "open('$W/depth_max.code','w').write('print(' + '(' * 3990 + '1' + ')' * 3990 + ');\n')"
+run --stop-after=sema --dump=typed-ast depth_max.code
+expect "3990 nested parentheses are accepted" 0
+python3 -c "open('$W/depth_over.code','w').write('print(' + '(' * 4001 + '1' + ')' * 4001 + ');\n')"
+run --stop-after=sema depth_over.code
+expect "4001 nested parentheses exceed the nesting limit" 1 "Nesting is too deep (more than 4000 levels" "Line 1"
+python3 -c "open('$W/long_sum.code','w').write('print(1' + '+1' * 100000 + ');\n')"
+run --stop-after=sema long_sum.code
+expect "a 100000-term sum is diagnosed, not a crash" 1 "Nesting is too deep"
+python3 -c "open('$W/long_args.code','w').write('fn int f(int a) { return a; }\nprint(f(1' + ',1' * 100000 + '));\n')"
+run --stop-after=sema long_args.code
+expect "a 100000-argument call is diagnosed, not a crash" 1 "Nesting is too deep"
+python3 -c "open('$W/deep_if.code','w').write('if (1) ' * 3000 + 'print(1);\n')"
+run --stop-after=sema deep_if.code
+expect "3000 nested ifs without else parse" 0
+# A line longer than the old 1024-byte buffer: one line, one token
+python3 -c "open('$W/long_line.code','w').write('var int a;\na = 1' + ' + 1' * 2000 + ' $;\n')"
+run --stop-after=sema long_line.code
+expect "an error on a long line reports that line" 1 "Invalid character" "Line 2, Column 8007"
+python3 -c "open('$W/long_ident.code','w').write('var int ' + ' ' * 1015 + 'abcdef;\nabcdef = 1;\n')"
+run --stop-after=sema long_ident.code
+expect "an identifier across the old 1024-byte boundary is one token" 0
 
 echo
 if [[ $fail -eq 0 ]]; then

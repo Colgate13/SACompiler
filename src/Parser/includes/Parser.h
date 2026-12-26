@@ -100,6 +100,9 @@ typedef struct Number {
     unsigned long long int_value;
     double double_value;
   };
+  // double literals only: the text rounded once to a 32-bit float (strtof),
+  // for double.bits = 32. Converting double_value instead would round twice.
+  float float_value;
   int out_of_range; // int: does not fit 64 bits; double: not finite
   Location *location;
 } Number;
@@ -306,7 +309,15 @@ typedef struct Parser {
   Token token;
   Token savedToken;
   unsigned short int hasSavedToken;
+  int depth; // current nesting of recursive rules (see PARSER_MAX_DEPTH)
 } Parser;
+
+// Deepest nesting of recursive rules the parser accepts. Each nested
+// statement, parenthesis or unary operator, and each element of an operator
+// chain, argument list or parameter list counts one level. The limit keeps
+// the recursive phases (parser, semantic analysis, code generation, AST JSON)
+// within the default 8 MiB stack, also in sanitizer builds.
+#define PARSER_MAX_DEPTH 4000
 
 // FUNCTIONS DECLARATIONS
 void controlNextToken(Parser *parser);

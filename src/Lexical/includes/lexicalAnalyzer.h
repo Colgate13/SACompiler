@@ -5,7 +5,6 @@
 #include <stdio.h>
 
 #define INITIAL_STATE 0
-#define MAX_LINE_SIZE 1024
 #define MAX_TERM_SIZE 1000
 
 typedef struct {

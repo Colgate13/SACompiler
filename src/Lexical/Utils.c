@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -13,18 +15,19 @@ size_t charCount(FILE *attachFile) {
   return count;
 }
 
-char *readLine(FILE *file, size_t MAX_LINE_SIZE) {
-  char *line = (char *)malloc(MAX_LINE_SIZE * sizeof(char));
-
-  if (line == NULL) {
-    fprintf(stderr, "Error: Memory allocation failed\n");
-    exit(1);
-  }
-
-  if (fgets(line, MAX_LINE_SIZE, file) == NULL) {
+// Reads a whole line, whatever its length (a fixed buffer would split a long
+// line in two: wrong line numbers, and a token cut at the split)
+char *readLine(FILE *file) {
+  char *line = NULL;
+  size_t capacity = 0;
+  errno = 0;
+  if (getline(&line, &capacity, file) < 0) {
     free(line);
+    if (errno == ENOMEM) {
+      fprintf(stderr, "Error: Memory allocation failed\n");
+      exit(1);
+    }
     return NULL;
   }
-
   return line;
 }

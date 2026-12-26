@@ -26,6 +26,9 @@ LLVM_CONFIG ?= llvm-config-19
 CLANG_FORMAT ?= clang-format
 WARNINGS     = -Wall -Wextra
 CFLAGS      ?= -g $(WARNINGS)
+# Flags of the sanitizer compiler and of the runtime unit tests (make check
+# adds -Werror, like for the main build)
+ASAN_CFLAGS ?= -g $(WARNINGS)
 
 # Evaluated on use, so targets that do not build the compiler need no LLVM
 LLVM_CPPFLAGS = $(shell $(LLVM_CONFIG) --cppflags)
@@ -36,7 +39,7 @@ LLVM_CHECK    = @command -v $(LLVM_CONFIG) >/dev/null || { \
                   echo "$(LLVM_CONFIG) not found: install LLVM 19 (llvm-19-dev) or set LLVM_CONFIG" >&2; exit 1; }
 
 CPPFLAGS = -Ilibs/includes $(LLVM_CPPFLAGS) -DSA_DEFAULT_LINKER='"$(SA_LINKER)"'
-LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -lm -Wl,-rpath,$(LLVM_LIBDIR)
+LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -lm -pthread -Wl,-rpath,$(LLVM_LIBDIR)
 
 BIN_DIR  = bin
 TARGET   = $(BIN_DIR)/SACompiler
@@ -80,7 +83,7 @@ $(TARGET): $(SOURCES) $(HEADERS) $(BIN_DIR)/build-flags | $(BIN_DIR)
 $(ASAN_TARGET): $(SOURCES) $(HEADERS) $(BIN_DIR)/build-flags
 	$(LLVM_CHECK)
 	mkdir -p $(ASAN_DIR)
-	$(CC) -g $(WARNINGS) $(SANITIZE) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
+	$(CC) $(ASAN_CFLAGS) $(SANITIZE) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
 asan: $(ASAN_TARGET) $(RUNTIME_LIB)
 
@@ -103,7 +106,7 @@ test-cli: all
 	bash utils/tests/cli.sh
 
 test-runtime: $(BIN_DIR)
-	$(CC) -g -std=c11 $(WARNINGS) $(SANITIZE) -o $(BIN_DIR)/test_sa_rt \
+	$(CC) $(ASAN_CFLAGS) -std=c11 $(SANITIZE) -o $(BIN_DIR)/test_sa_rt \
 	  runtime/sa_rt.c $(RUNTIME_TEST)
 	$(BIN_DIR)/test_sa_rt
 
@@ -120,8 +123,8 @@ test-asan: asan
 check:
 	$(MAKE) clean
 	$(MAKE) all CFLAGS="-g $(WARNINGS) -Werror"
-	$(MAKE) test
-	$(MAKE) test-asan
+	$(MAKE) test CFLAGS="-g $(WARNINGS) -Werror" ASAN_CFLAGS="-g $(WARNINGS) -Werror"
+	$(MAKE) test-asan ASAN_CFLAGS="-g $(WARNINGS) -Werror"
 	$(MAKE) format-check
 	$(MAKE) docs-check
 

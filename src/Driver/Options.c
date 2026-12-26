@@ -218,7 +218,7 @@ static int checkInputPath(const char *path) {
 
 // 1 when `a` and `b` name the same file: same device and inode when both
 // exist (catches "./x.code", hard links and symlinks), same text otherwise.
-static int sameFile(const char *a, const char *b) {
+int pathsSameFile(const char *a, const char *b) {
   struct stat infoA;
   struct stat infoB;
   if (stat(a, &infoA) == 0 && stat(b, &infoB) == 0) {
@@ -234,26 +234,45 @@ static int checkOutputPaths(const CompilerOptions *options) {
   if (options->stopAfter == PHASE_LINK &&
       !(options->outputPath != NULL && strcmp(options->outputPath, "-") == 0)) {
     char *output = defaultOutputPath(options);
-    if (sameFile(output, options->inputPath)) {
+    if (pathsSameFile(output, options->inputPath)) {
       reportError(DRIVER_COMPONENT,
                   "output file '%s' is the same as the input file%s", output,
                   options->outputPath == NULL ? " (use -o)" : "");
       status = -1;
     } else if (options->astJsonPath != NULL &&
-               sameFile(output, options->astJsonPath)) {
+               pathsSameFile(output, options->astJsonPath)) {
       reportError(DRIVER_COMPONENT,
                   "the AST JSON file '%s' is the same as the output file",
                   options->astJsonPath);
       status = -1;
     }
+    // --config files are inputs too (the runtime library is checked once it
+    // is located, in the driver)
+    for (int i = 0; i < options->configCount; i++) {
+      if (pathsSameFile(output, options->configPaths[i])) {
+        reportError(DRIVER_COMPONENT,
+                    "output file '%s' is the same as the --config file '%s'",
+                    output, options->configPaths[i]);
+        status = -1;
+      }
+    }
     free(output);
   }
   if (options->astJsonPath != NULL &&
-      sameFile(options->astJsonPath, options->inputPath)) {
+      pathsSameFile(options->astJsonPath, options->inputPath)) {
     reportError(DRIVER_COMPONENT,
                 "the AST JSON file '%s' is the same as the input file",
                 options->astJsonPath);
     status = -1;
+  }
+  for (int i = 0; options->astJsonPath != NULL && i < options->configCount;
+       i++) {
+    if (pathsSameFile(options->astJsonPath, options->configPaths[i])) {
+      reportError(DRIVER_COMPONENT,
+                  "the AST JSON file '%s' is the same as the --config file",
+                  options->astJsonPath);
+      status = -1;
+    }
   }
   return status;
 }

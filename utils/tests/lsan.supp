@@ -15,3 +15,8 @@ leak:SemanticAnalysis
 leak:createSemantic
 # The file name copy outlives the lexer: every AST Location points to it.
 leak:createLexicalAnalyzer
+# Token values: the parser does not free the tokens it consumes. Matched at
+# the allocation site, since in deeply nested source (up to PARSER_MAX_DEPTH
+# levels) the allocation stack is longer than malloc_context_size and no
+# longer reaches ParserProgram. Only the lexer calls emitToken.
+leak:^emitToken$

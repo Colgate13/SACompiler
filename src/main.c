@@ -16,6 +16,7 @@
 #include "./Semantic/includes/Semantic.h"
 
 #include <errno.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,16 @@ static void lexOnly(const char *path, int print) {
   destroyLexicalAnalyzer(lexer);
 }
 
+// The temporary object file, removed at exit if a fatal error (which calls
+// exit) happens between its creation and the normal cleanup
+static char *pendingObjectPath = NULL;
+
+static void removePendingObject(void) {
+  if (pendingObjectPath != NULL) {
+    unlink(pendingObjectPath);
+  }
+}
+
 static char *temporaryObjectPath(void) {
   const char *directory = getenv("TMPDIR");
   if (directory == NULL || *directory == '\0') {
@@ -59,6 +70,12 @@ static char *temporaryObjectPath(void) {
                directory);
   }
   close(fd);
+  static int registered = 0;
+  if (!registered) {
+    atexit(removePendingObject);
+    registered = 1;
+  }
+  pendingObjectPath = path;
   return path;
 }
 
@@ -124,6 +141,18 @@ static int runBackEnd(const CompilerOptions *options, Program *program,
     return 1;
   }
 
+  // GNU ld deletes its output before it reports "input file is the same as
+  // output file": refuse it here so the runtime library survives
+  if (pathsSameFile(outputPath, runtimePath)) {
+    reportError(DRIVER_COMPONENT,
+                "output file '%s' is the same as the runtime library '%s'",
+                outputPath, runtimePath);
+    backend->destroy(state);
+    free(runtimePath);
+    free(outputPath);
+    return 1;
+  }
+
   char *objectPath = temporaryObjectPath();
   phaseBegin(log, "emit");
   phaseNote(log, "writing object file %s", objectPath);
@@ -142,6 +171,7 @@ static int runBackEnd(const CompilerOptions *options, Program *program,
   }
 
   unlink(objectPath);
+  pendingObjectPath = NULL;
   free(objectPath);
   free(runtimePath);
   free(outputPath);
@@ -245,8 +275,46 @@ static int finishStandardOutput(void) {
   return 0;
 }
 
+// The compiler runs on a thread with a large stack: the parser, the semantic
+// analysis and the back-end recurse over the tree, and PARSER_MAX_DEPTH
+// levels must fit with a wide margin, also in sanitizer builds (larger
+// frames). rustc does the same. Falls back to the main thread when the
+// thread cannot be created.
+#define COMPILER_STACK_SIZE ((size_t)256 << 20)
+
+typedef struct CompileJob {
+  int argc;
+  char **argv;
+  int status;
+} CompileJob;
+
+static void *compileThread(void *argument) {
+  CompileJob *job = argument;
+  job->status = compile(job->argc, job->argv);
+  return NULL;
+}
+
+static int compileOnLargeStack(int argc, char *argv[]) {
+  CompileJob job = {.argc = argc, .argv = argv, .status = 1};
+  pthread_attr_t attributes;
+  pthread_t thread;
+  if (pthread_attr_init(&attributes) == 0) {
+    int created =
+        pthread_attr_setstacksize(&attributes, COMPILER_STACK_SIZE) == 0 &&
+        pthread_create(&thread, &attributes, compileThread, &job) == 0;
+    pthread_attr_destroy(&attributes);
+    if (created && pthread_join(thread, NULL) == 0) {
+      return job.status;
+    }
+    if (created) {
+      fatalError(DRIVER_COMPONENT, "cannot wait for the compiler thread");
+    }
+  }
+  return compile(argc, argv);
+}
+
 int main(int argc, char *argv[]) {
-  int status = compile(argc, argv);
+  int status = compileOnLargeStack(argc, argv);
   if (status != 0) {
     fflush(stdout); // already failed and reported: no second message
     return status;

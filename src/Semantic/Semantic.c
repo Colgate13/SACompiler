@@ -17,7 +17,9 @@ static int literalDoubleBits = 64;
  * SEM#018 - A numeric literal must fit its type: an int literal at most
  * 2^(int.bits-1)-1, or 2^(int.bits-1) when it is the operand of a unary '-'
  * (so the minimum value is writable); a double literal must be finite in
- * double.bits.
+ * double.bits. With double.bits = 32 the text is rounded once to a float
+ * (strtof), like C's 'f' suffix: rounding through double first could land
+ * exactly halfway past FLT_MAX and then round to infinity.
  */
 static void checkNumberLiteral(Number *number, int negated) {
   logSemantic("SEM#018 - Number literal", "range");
@@ -41,7 +43,7 @@ static void checkNumberLiteral(Number *number, int negated) {
     return;
   }
   if (number->out_of_range ||
-      (literalDoubleBits == 32 && fabs(number->double_value) > FLT_MAX)) {
+      (literalDoubleBits == 32 && !isfinite(number->float_value))) {
     semanticError(number->location,
                   "double literal is out of range for a %d-bit double "
                   "(double.bits = %d)",

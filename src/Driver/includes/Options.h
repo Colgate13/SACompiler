@@ -55,6 +55,10 @@ typedef enum {
 OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options);
 void printUsage(FILE *out);
 
+// 1 when `a` and `b` name the same file: same device and inode when both
+// exist (catches "./x", hard links and symlinks), same text otherwise.
+int pathsSameFile(const char *a, const char *b);
+
 const char *stopPhaseName(StopPhase phase);
 const char *emitKindName(EmitKind kind);
 

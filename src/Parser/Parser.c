@@ -23,6 +23,7 @@ Parser *createParser(LexicalAnalyzer *lexicalAnalyzer) {
   parser->lexicalAnalyzer = lexicalAnalyzer;
   parser->ast = (Ast *)malloc(sizeof(Ast));
   parser->hasSavedToken = 0;
+  parser->depth = 0;
 
   if (parser->ast == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -96,6 +97,24 @@ static void missingStatement(Parser *parser, const char *after) {
 }
 
 /**
+ * Every recursive rule (statements, factors and the operator, argument and
+ * parameter lists) counts one level of nesting. Past PARSER_MAX_DEPTH the
+ * parser stops with an error instead of overflowing the stack; the later
+ * phases recurse over the same tree, so the limit protects them too.
+ */
+static void enterNesting(Parser *parser) {
+  if (++parser->depth > PARSER_MAX_DEPTH) {
+    static char message[200];
+    snprintf(message, sizeof(message),
+             "Nesting is too deep (more than %d levels of nested statements, "
+             "parentheses, unary operators or operator, argument and "
+             "parameter lists)\n",
+             PARSER_MAX_DEPTH);
+    parserError(parser, message);
+  }
+}
+
+/**
  * @details Implements <program>
  *
  * Rules -> Terminals initialize with lowercase
@@ -165,7 +184,8 @@ Block *ParserBlock(Parser *parser) {
 /**
  * @details Implements <statement>
  */
-Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
+static Statement *ParserStatementUnguarded(Parser *parser,
+                                           unsigned int notNextToken) {
   if (!notNextToken) {
     controlNextToken(parser);
     logToken(parser);
@@ -249,6 +269,13 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
         parser->token.value);
     parserError(parser, message);
   }
+}
+
+Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
+  enterNesting(parser);
+  Statement *result = ParserStatementUnguarded(parser, notNextToken);
+  parser->depth--;
+  return result;
 }
 
 /**
@@ -349,8 +376,12 @@ IfStatement *ParserIfStatement(Parser *parser) {
         missingStatement(parser, "if (...)");
       }
 
-      lookaheadNextToken(parser);
-      logToken(parser);
+      // Peek for "else". A nested if without else as the then-branch
+      // (`if (a) if (b) x;`) has already peeked: its token is current.
+      if (!parser->hasSavedToken) {
+        lookaheadNextToken(parser);
+        logToken(parser);
+      }
 
       if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0 &&
           tokenValueIs(parser, keywords[ELSE])) {
@@ -480,7 +511,8 @@ ArithmeticExpression *ParserArithmeticExpression(Parser *parser) {
   return createArithmeticExpression(location, term, tail);
 }
 
-ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser) {
+static ArithmeticExpressionTail *
+ParserArithmeticExpressionTailUnguarded(Parser *parser) {
   if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
       (tokenValueIs(parser, "+") || tokenValueIs(parser, "-"))) {
     char *operator= parser->token.value;
@@ -497,6 +529,14 @@ ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser) {
   return NULL;
 }
 
+ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser) {
+  enterNesting(parser);
+  ArithmeticExpressionTail *result =
+      ParserArithmeticExpressionTailUnguarded(parser);
+  parser->depth--;
+  return result;
+}
+
 Term *ParserTerm(Parser *parser) {
   Location *location = cl(parser);
   Factor *factor = ParserFactor(parser);
@@ -504,7 +544,7 @@ Term *ParserTerm(Parser *parser) {
   return createTerm(location, factor, tail);
 }
 
-Factor *ParserFactor(Parser *parser) {
+static Factor *ParserFactorUnguarded(Parser *parser) {
   // "(" <expression> ")"
   if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") == 0) {
     Expression *expr = ParserExpression(parser);
@@ -553,7 +593,8 @@ Factor *ParserFactor(Parser *parser) {
   } else if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
              (tokenValueIs(parser, "+") || tokenValueIs(parser, "-") ||
               tokenValueIs(parser, "!"))) {
-    char *unary_operator = strdup(parser->token.value);
+    // createFactor_UnaryOperator keeps its own copy
+    char *unary_operator = parser->token.value;
     controlNextToken(parser);
     logToken(parser);
 
@@ -567,7 +608,14 @@ Factor *ParserFactor(Parser *parser) {
   }
 }
 
-TermTail *ParserTermTail(Parser *parser) {
+Factor *ParserFactor(Parser *parser) {
+  enterNesting(parser);
+  Factor *result = ParserFactorUnguarded(parser);
+  parser->depth--;
+  return result;
+}
+
+static TermTail *ParserTermTailUnguarded(Parser *parser) {
   if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
       (tokenValueIs(parser, "*") || tokenValueIs(parser, "/") ||
        tokenValueIs(parser, "%"))) {
@@ -583,6 +631,13 @@ TermTail *ParserTermTail(Parser *parser) {
   }
 
   return NULL;
+}
+
+TermTail *ParserTermTail(Parser *parser) {
+  enterNesting(parser);
+  TermTail *result = ParserTermTailUnguarded(parser);
+  parser->depth--;
+  return result;
 }
 
 Parameter *ParserParameter(Parser *parser) {
@@ -609,7 +664,7 @@ Parameter *ParserParameter(Parser *parser) {
   return createParameter(cl(parser), type, identifier);
 }
 
-ParameterTail *ParserParameterTail(Parser *parser) {
+static ParameterTail *ParserParameterTailUnguarded(Parser *parser) {
   if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0) {
     Parameter *parameter = ParserParameter(parser);
 
@@ -629,6 +684,13 @@ ParameterTail *ParserParameterTail(Parser *parser) {
   }
 
   return NULL;
+}
+
+ParameterTail *ParserParameterTail(Parser *parser) {
+  enterNesting(parser);
+  ParameterTail *result = ParserParameterTailUnguarded(parser);
+  parser->depth--;
+  return result;
 }
 
 /**
@@ -674,7 +736,7 @@ FunctionCall *ParserFunctionCall(Parser *parser, Identifier *identifier) {
  * Each call parses one argument and, if a "," follows, recurses for the rest.
  * Leaves the current token on the token after the last argument (")" if valid).
  */
-ArgumentTail *ParserArgumentTail(Parser *parser) {
+static ArgumentTail *ParserArgumentTailUnguarded(Parser *parser) {
   Location *location = cl(parser);
   Expression *expression = ParserExpression(parser);
 
@@ -685,4 +747,11 @@ ArgumentTail *ParserArgumentTail(Parser *parser) {
   }
 
   return createArgumentTail(location, expression, NULL);
+}
+
+ArgumentTail *ParserArgumentTail(Parser *parser) {
+  enterNesting(parser);
+  ArgumentTail *result = ParserArgumentTailUnguarded(parser);
+  parser->depth--;
+  return result;
 }
