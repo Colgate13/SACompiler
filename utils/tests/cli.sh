@@ -186,6 +186,102 @@ expect "--time-phases" 0 "phase" "parse" "sema" "codegen" "emit" "link" "total"
 run -v empty.code
 expect "-v" 0 "[SACompiler] parse: start" "[SACompiler] configuration:" "int.bits = 32" "link command:" "back-end: llvm"
 run -v --stop-after=lex --dump=tokens empty.code; expect "-v lex only" 0 "[SACompiler] lex: done"
+run --time-phases --stop-after=lex empty.code; expect "--time-phases lex only" 0 "lex" "total"
+check "--time-phases lex only has no later phase" bash -c "! grep -qE '^(parse|sema|codegen|link) ' '$TMP/stderr.txt'"
+
+echo "• QA: configuration edge cases"
+for bits in 8 16 32 64; do
+  run -C int.bits=$bits --print-config; expect "int.bits=$bits accepted" 0 "int.bits = $bits"
+done
+for level in 0 1 2 3; do
+  run -C opt.level=$level -o "opt$level" empty.code; expect "opt.level=$level builds" 0
+  check "opt.level=$level executable runs" "$W/opt$level"
+done
+run -C double.bits=16 empty.code;      expect "double.bits=16" 1 "invalid value '16' for 'double.bits' (expected one of: 32, 64)"
+run -C double.bits=128 empty.code;     expect "double.bits=128" 1 "invalid value '128' for 'double.bits'"
+run -C int.bits=0 empty.code;          expect "int.bits=0" 1 "invalid value '0' for 'int.bits'"
+run -C int.bits=128 empty.code;        expect "int.bits=128" 1 "invalid value '128' for 'int.bits'"
+run -C int.bits=-32 empty.code;        expect "int.bits=-32" 1 "invalid value '-32' for 'int.bits'"
+run -C int.bits=32x empty.code;        expect "int.bits=32x" 1 "invalid value '32x' for 'int.bits'"
+run -C int.bits=99999999999999999999 empty.code; expect "int.bits overflow" 1 "invalid value '99999999999999999999'"
+run -C opt.level=-1 empty.code;        expect "opt.level=-1" 1 "invalid value '-1' for 'opt.level'"
+run -C checks.div_zero=TRUE empty.code; expect "bool is case sensitive" 1 "expected one of: true, false"
+run -C checks.div_zero=1 empty.code;   expect "bool is not numeric" 1 "expected one of: true, false"
+run -C INT.BITS=16 empty.code;         expect "keys are case sensitive" 1 "unknown key 'INT.BITS'"
+run -C int.bits= empty.code;           expect "empty value" 1 "-C int.bits=: expected 'key=value'"
+run -C;                                expect "-C without value" 1 "option '-C' needs a value"
+run --config;                          expect "--config without value" 1 "option '--config' needs a value"
+run -C int.bits=16 -C int.bits=8 --print-config; expect "last -C wins" 0 "int.bits = 8"
+run -C bad=1 --print-config;           expect "--print-config still validates" 1 "unknown key 'bad'"
+# Lenient integer parsing: '+32' and '032' are not in the documented value list
+run -C int.bits=+32 empty.code;        expect "int.bits=+32 rejected" 1 "invalid value '+32' for 'int.bits'"
+run -C int.bits=032 empty.code;        expect "int.bits=032 rejected" 1 "invalid value '032' for 'int.bits'"
+printf 'int.bits = 16\r\nopt.level = 1\r\n' >"$W/crlf.cfg"
+run --config crlf.cfg --print-config;  expect "CRLF config file" 0 "int.bits = 16" "opt.level = 1"
+printf 'opt.level = 3' >"$W/nonl.cfg"
+run --config nonl.cfg --print-config;  expect "config without final newline" 0 "opt.level = 3"
+printf 'int.bits = 16\nint.bits = 64\n' >"$W/dup.cfg"
+run --config dup.cfg --print-config;   expect "repeated key in a file: last wins" 0 "int.bits = 64"
+: >"$W/empty.cfg"
+run --config empty.cfg --print-config; expect "empty config file keeps defaults" 0 "int.bits = 32" "opt.level = 0"
+printf '= 3\n' >"$W/nokey.cfg"
+run --config nokey.cfg empty.code;     expect "config line without key" 1 "nokey.cfg:1: expected 'key = value'"
+printf 'checks.div_zero = maybe\n' >"$W/badbool.cfg"
+run --config badbool.cfg empty.code;   expect "config bad bool" 1 "badbool.cfg:1: invalid value 'maybe' for 'checks.div_zero'"
+mkdir -p "$W/cfgdir"
+run --config cfgdir empty.code;        expect "--config on a directory is an error" 1 "cfgdir"
+printf '# %s\nint.bits = 8\n' "$(head -c 2000 /dev/zero | tr '\0' x)" >"$W/longcomment.cfg"
+run --config longcomment.cfg --print-config; expect "long comment line in config" 0 "int.bits = 8"
+
+echo "• QA: output paths"
+printf '// keep me\n' >"$W/keep.code"
+run -o keep.code keep.code;            expect "-o equal to the input is refused" 1 "keep.code"
+check "-o equal to the input keeps the source" grep -q "keep me" "$W/keep.code"
+printf '// keep me\n' >"$W/keep.code"
+run --emit=llvm -o ./keep.code keep.code; expect "--emit=llvm -o input is refused" 1 "keep.code"
+check "--emit=llvm -o input keeps the source" grep -q "keep me" "$W/keep.code"
+printf '// keep me\n' >"$W/keep.code"
+run --stop-after=sema keep.code keep.code; expect "AST JSON path equal to the input is refused" 1 "keep.code"
+check "AST JSON path equal to the input keeps the source" grep -q "keep me" "$W/keep.code"
+printf '// keep me\n' >"$W/keep.code"
+run --emit=exe -o - empty.code;        expect "-o - with exe" 1 "only allowed with --emit=llvm or asm"
+run --emit=asm -o - empty.code;        expect "-o - with asm" 0 "sa_main:"
+run --emit=obj empty.code;             expect "default .o name" 0
+check "empty.o written" test -s "$W/empty.o"
+run --emit=asm empty.code;             expect "default .s name" 0
+check "empty.s written" test -s "$W/empty.s"
+mkdir -p "$W/sub"
+cp "$W/empty.code" "$W/sub/nested.code"
+run sub/nested.code;                   expect "input in a subdirectory" 0
+check "executable named after the input" test -x "$W/nested" -o -x "$W/sub/nested"
+cp "$W/empty.code" "$W/a.b.code"
+run a.b.code;                          expect "only the last extension is dropped" 0
+check "a.b executable" test -x "$W/a.b"
+run -o "with space" empty.code;        expect "-o with a space" 0
+check "executable with a space runs" "$W/with space"
+run -o /nonexistent/dir/prog empty.code; expect "-o in a missing directory" 1 "linker"
+run --emit=llvm -o /nonexistent/dir/prog.ll empty.code; expect "--emit=llvm into a missing directory" 1
+run --stop-after=codegen empty.code;   expect "--stop-after=codegen" 0
+check "--stop-after=codegen writes no object" test ! -e "$W/empty.o.tmp"
+run --stop-after=codegen --emit=llvm empty.code; expect "--emit with stop-after=codegen" 1 "produce no output with --stop-after=codegen"
+run --dump=tokens, --stop-after=lex empty.code; expect "trailing comma in --dump" 0 "TOKEN_TYPE_END"
+run --dump=llvm,asm --stop-after=codegen empty.code; expect "llvm and asm dumps together" 0 "define i32 @sa_main()" "sa_main:"
+run --dump=asm --emit=obj -o dump.o empty.code; expect "--dump with --emit" 0 "sa_main:"
+check "--dump with --emit still writes the object" test -s "$W/dump.o"
+run -g --emit=obj -o g.o empty.code;   expect "-g object" 0
+check "-g object has DWARF sections" bash -c "readelf -S '$W/g.o' | grep -q debug_info"
+
+echo "• QA: toolchain"
+run --runtime=empty.code empty.code;   expect "runtime that is not an archive" 1 "linker"
+SA_RUNTIME=/nonexistent/sa.a run empty.code
+expect "SA_RUNTIME is honoured" 1 "(from SA_RUNTIME)"
+run --linker="clang -fuse-ld=bogus" empty.code; expect "linker with arguments is not run through a shell" 1 "cannot run linker"
+run -o 'x;touch pwned' empty.code;     expect "-o is not passed through a shell" 0
+check "no shell injection through -o" test ! -e "$W/pwned"
+(cd "$TMP/work" && TMPDIR=/nonexistent "$COMPILER" empty.code >"$STDOUT" 2>"$TMP/stderr.txt")
+code=$?
+cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+expect "unusable TMPDIR" 1 "temporary file"
 
 echo
 if [[ $fail -eq 0 ]]; then
