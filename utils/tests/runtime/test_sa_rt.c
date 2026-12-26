@@ -48,6 +48,16 @@ int main(void) {
   expectDouble(1.5e-7, "1.5e-07");
   expectDouble(1e16, "10000000000000000.0");
   expectDouble(1e20, "1e+20");
+  // QA: boundaries of the double format
+  expectDouble(5e-324, "5e-324");
+  expectDouble(1.7976931348623157e308, "1.7976931348623157e+308");
+  expectDouble(9.999999999999999e-6, "9.999999999999999e-06");
+  expectDouble(123456.789, "123456.789");
+  expectDouble(1e17, "1e+17");
+  // QA (fails today): decimal exponent 16 is printed in fixed notation with
+  // all 17 integer digits of the binary value, not the shortest decimal
+  // (16 significant digits suffice: 2.296050312770239e16)
+  expectDouble(2.296050312770239e16, "22960503127702390.0");
   expectDouble(1.0 / 0.0, "inf");
   expectDouble(-1.0 / 0.0, "-inf");
 
