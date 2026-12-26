@@ -972,13 +972,16 @@ check "qa8: stdout on /dev/full makes the program fail" test "$?" != 0
 echo "• CG2: variables, blocks, doubles"
 # 99997 nested blocks (the parser limit with an assignment inside), each with
 # its own local, compile to an executable and run: the block lowering stays
-# within the stack budget
+# within the stack budget. The sanitizer compiler takes about a minute on the
+# full depth, so ASAN=1 uses 20000 blocks (still deep enough for its larger
+# frames to matter); the plain build always checks the limit itself.
+if [[ "${ASAN:-0}" == "1" ]]; then CG2_DEPTH=20000; else CG2_DEPTH=99997; fi
 python3 -c "
-n = 99997
+n = $CG2_DEPTH
 open('$W/cg2_blocks_max.code', 'w').write('var int g;\ng = 1;\n' + ''.join('{var int v%d;' % i for i in range(n)) + 'v%d = g + 41;print(v%d);' % (n - 1, n - 1) + '}' * n + '\n')
 "
 trun 300 -o cg2_blocks_max cg2_blocks_max.code
-expect "cg2: 99997 nested blocks with a local each compile" 0
+expect "cg2: $CG2_DEPTH nested blocks with a local each compile" 0
 check "cg2: and the executable prints 42" test "$( (cd "$W" && ./cg2_blocks_max) 2>&1)" = 42
 
 # Many globals and many sibling locals with one name: the scope table grows
