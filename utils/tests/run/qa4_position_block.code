@@ -1,0 +1,7 @@
+// QA: the position of a block is its opening brace.
+// expect-compile-error: Line 5, Column 5
+
+
+    {
+  print(1);
+}

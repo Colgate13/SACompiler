@@ -1,0 +1,5 @@
+// QA: a declaration split over lines is reported at 'var'.
+// expect-compile-error: Line 3, Column 1
+var
+  int
+  x;
