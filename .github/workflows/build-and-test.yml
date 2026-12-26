@@ -6,25 +6,46 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+
+    env:
+      LLVM_CONFIG: llvm-config-19
+      CLANG_FORMAT: clang-format-19
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install clang
-        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install clang and LLVM 19
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm-19.list
+          sudo apt-get update
+          sudo apt-get install -y clang clang-19 llvm-19-dev clang-format-19
+          llvm-config-19 --version
 
       - name: Build (warnings are errors)
         run: make CFLAGS="-g -Wall -Wextra -Werror"
 
-      - name: Compile the main example
-        run: ./bin/SACompiler utils/examples/example.code ./ast.json
+      - name: Compile the main example to a typed AST
+        run: ./bin/SACompiler --stop-after=sema --time-phases utils/examples/example.code ./ast.json
 
-      - name: Test suite
-        run: make test
+      - name: Front-end suite
+        run: make test-frontend
 
-      - name: Test suite with AddressSanitizer and UBSan
+      - name: Command line suite
+        run: make test-cli
+
+      - name: Runtime unit tests (ASan + UBSan)
+        run: make test-runtime
+
+      - name: Execution suite (compile, run, compare)
+        run: make test-run
+
+      - name: Every suite with AddressSanitizer and UBSan
         run: make test-asan
+
+      - name: Formatting
+        run: make format-check
 
       - name: Validate the grammar
         run: make docs-check
