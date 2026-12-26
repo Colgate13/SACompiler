@@ -1,0 +1,2 @@
+// expect: expected a statement
+if (1)
