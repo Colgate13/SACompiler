@@ -1,0 +1,4 @@
+// String comparisons of variables are not lowered yet.
+// expect-compile-error: a comparison of type 'string' is not supported by the LLVM back-end yet
+var string s;
+print(s == s);

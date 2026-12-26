@@ -1,0 +1,14 @@
+// Division by a zero held in a variable panics at run time (int.bits = 64,
+// opt.level = 0): stdout is flushed, file:line on stderr, exit 101.
+// compile-flags: -C int.bits=64 -C opt.level=0
+// expect-output: 4
+// expect-exit: 101
+// expect-stderr: cg2_runtime_div_zero_panic_i64_o0.code:13: panic: division by zero
+var int n;
+var int z;
+n = 7;
+z = 2;
+print(n / z + n % z + n / z - 3);
+z = z - 2;
+print(n % z);
+print(n);

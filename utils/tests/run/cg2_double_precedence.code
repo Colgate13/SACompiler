@@ -1,0 +1,11 @@
+// Precedence and associativity of double operators match int ones.
+// expect-output: 7.0
+// expect-output: 9.0
+// expect-output: 0.5
+// expect-output: 2.0
+// expect-output: -1.0
+print(1.0 + 2.0 * 3.0);
+print((1.0 + 2.0) * 3.0);
+print(8.0 / 4.0 / 4.0);
+print(8.0 / (16.0 / 4.0));
+print(1.0 - 1.0 - 1.0);

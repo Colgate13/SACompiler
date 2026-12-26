@@ -1,0 +1,17 @@
+// Unary operators on variables: - and + on int and double, ! on int.
+// expect-output: -5
+// expect-output: 5
+// expect-output: 0
+// expect-output: 1
+// expect-output: -2.5
+// expect-output: 1
+var int i;
+var double d;
+i = 5;
+d = 2.5;
+print(-i);
+print(+i);
+print(!i);
+print(!(i - 5));
+print(-d);
+print(!(d < 0.0));

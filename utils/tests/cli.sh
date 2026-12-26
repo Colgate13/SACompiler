@@ -968,6 +968,55 @@ run -o qa8_full qa8_emit.code
 (cd "$W" && ./qa8_full >/dev/full 2>/dev/null)
 check "qa8: stdout on /dev/full makes the program fail" test "$?" != 0
 
+# CG2: variables and doubles
+echo "• CG2: variables, blocks, doubles"
+# 99997 nested blocks (the parser limit with an assignment inside), each with
+# its own local, compile to an executable and run: the block lowering stays
+# within the stack budget
+python3 -c "
+n = 99997
+open('$W/cg2_blocks_max.code', 'w').write('var int g;\ng = 1;\n' + ''.join('{var int v%d;' % i for i in range(n)) + 'v%d = g + 41;print(v%d);' % (n - 1, n - 1) + '}' * n + '\n')
+"
+trun 300 -o cg2_blocks_max cg2_blocks_max.code
+expect "cg2: 99997 nested blocks with a local each compile" 0
+check "cg2: and the executable prints 42" test "$( (cd "$W" && ./cg2_blocks_max) 2>&1)" = 42
+
+# Many globals and many sibling locals with one name: the scope table grows
+python3 -c "
+n = 30000
+src = ''.join('var int g%d;\n' % i for i in range(n))
+src += ''.join('g%d = %d;\n' % (i, i) for i in range(0, n, 997))
+src += 'print(g29910 + g997);\n'
+src += ''.join('{ var double t; t = %d.5; }\n' % i for i in range(2000))
+src += '{ var double t; print(t); }\n'
+open('$W/cg2_many_vars.code', 'w').write(src)
+"
+trun 300 -o cg2_many_vars cg2_many_vars.code
+expect "cg2: 30000 globals and 2000 sibling locals compile" 0
+check "cg2: and every variable has its own storage" test "$( (cd "$W" && ./cg2_many_vars) 2>&1 | tr '\n' ' ')" = "30907 0.0 "
+
+# mem2reg (opt.level >= 1) promotes the locals: no alloca is left
+printf 'var int g;\ng = 3;\n{\n  var int a;\n  var double d;\n  a = g * 2;\n  d = a;\n  print(d);\n}\n' >"$W/cg2_mem2reg.code"
+run -C opt.level=1 --emit=llvm -o - cg2_mem2reg.code
+expect "cg2: --emit=llvm at opt.level=1" 0 "sa_print_double"
+check "cg2: mem2reg removes every alloca at opt.level=1" bash -c "! grep -q alloca '$STDOUT'"
+run -C opt.level=0 --emit=llvm -o - cg2_mem2reg.code
+expect "cg2: opt.level=0 keeps the allocas" 0 "alloca i32" "alloca double"
+
+# Generated code still only calls sa_* runtime symbols
+run --emit=llvm -o - cg2_mem2reg.code
+check "cg2: only sa_* functions are declared" bash -c "! grep '^declare' '$STDOUT' | grep -v '@sa_'"
+
+# gdb sees globals and block locals with -g (skipped when gdb is missing)
+printf 'var int count;\nvar double ratio;\ncount = 7;\nratio = 0.5;\n{\n  var int inner;\n  inner = count * 2;\n  print(inner);\n}\n' >"$W/cg2_gdb.code"
+run -g -o cg2_gdb cg2_gdb.code
+expect "cg2: -g executable" 0
+if command -v gdb >/dev/null; then
+  (cd "$W" && timeout 60 gdb -nx -batch -ex 'break cg2_gdb.code:8' -ex run -ex 'print count' -ex 'print ratio' -ex 'print inner' ./cg2_gdb) >"$OUT" 2>&1
+  code=0
+  expect "cg2: gdb prints globals and locals" 0 "\$1 = 7" "\$2 = 0.5" "\$3 = 14"
+fi
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

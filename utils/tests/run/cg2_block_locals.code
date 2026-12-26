@@ -1,0 +1,24 @@
+// Variables declared in a block are allocas in the entry block of sa_main;
+// they see globals and the locals of enclosing blocks.
+// expect-output: 10
+// expect-output: 30
+// expect-output: 60
+// expect-output: 10
+// check-ir: define i32 @sa_main()
+// check-ir: entry:
+// check-ir: %inner = alloca i32
+// check-ir: %deeper = alloca i32
+var int g;
+g = 10;
+{
+  var int inner;
+  inner = g * 3;
+  print(g);
+  print(inner);
+  {
+    var int deeper;
+    deeper = inner + inner;
+    print(deeper);
+  }
+}
+print(g);

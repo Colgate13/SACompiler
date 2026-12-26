@@ -1,0 +1,35 @@
+// Double comparisons yield int 0 / 1, with C's NaN rules: every ordered
+// comparison with NaN is false, != is true.
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// check-ir: fcmp oeq double
+// check-ir: fcmp une double
+var double a;
+var double b;
+var double nan;
+a = 1.5;
+b = 2.5;
+print(a < b);
+print(a > b);
+print(a <= 1.5);
+print(b >= 2.5);
+print(a == b);
+print(a != b);
+nan = a - a;
+nan = nan / nan;
+print(nan == nan);
+print(nan < 1.0);
+print(nan >= nan);
+print(nan != nan);
+print(!(a < b));
+print(!(nan == nan));

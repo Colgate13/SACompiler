@@ -1,0 +1,16 @@
+// Variable debug information survives the optimizer (opt.level = 2, -g):
+// the verifier accepts the module after mem2reg rewrites the declares.
+// compile-flags: -g -C opt.level=2 -C int.bits=16 -C double.bits=32
+// expect-output: 6
+// expect-output: 1.5
+// check-ir: !DIBasicType(name: "int", size: 16, encoding: DW_ATE_signed)
+var int a;
+a = 2;
+{
+  var int b;
+  var double f;
+  b = a * 3;
+  f = 1.5;
+  print(b);
+  print(f);
+}

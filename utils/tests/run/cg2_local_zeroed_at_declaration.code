@@ -1,0 +1,19 @@
+// A local starts at its zero value where it is declared, even when the same
+// stack slot held another value before (sibling blocks).
+// expect-output: 0
+// expect-output: 0.0
+// expect-output: 0
+{
+  var int a;
+  print(a);
+  a = 99;
+}
+{
+  var double b;
+  print(b);
+  b = 1.5;
+}
+{
+  var int c;
+  print(c);
+}

@@ -1,0 +1,31 @@
+// INT_MIN / -1 and INT_MIN % -1 with run-time operands (variables): the -1
+// guard, not constant folding, gives INT_MIN and 0 (int.bits = 16,
+// opt.level = 3, checks.div_zero = true).
+// compile-flags: -C int.bits=16 -C opt.level=3 -C checks.div_zero=true
+// expect-output: -32768
+// expect-output: 0
+// expect-output: -32767
+// expect-output: -5
+// expect-output: 0
+// expect-output: -32768
+// expect-output: 2
+// expect-output: -1
+var int n;
+var int d;
+n = -32768;
+d = -1;
+print(n / d);
+print(n % d);
+n = 32767;
+print(-n / -d);
+n = 5;
+print(n / d);
+print(n % d);
+n = -32768;
+d = 1;
+print(n / d);
+n = 7;
+d = 3;
+print(n / d);
+d = -4;
+print(n / d);

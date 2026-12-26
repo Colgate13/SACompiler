@@ -1,0 +1,9 @@
+// A string variable can be declared and copied (the pointer is stored); it
+// starts as "".
+// expect-output: 1
+// check-ir: %s = load ptr, ptr @g.s
+// check-ir: store ptr %s, ptr @g.t
+var string s;
+var string t;
+t = s;
+print(1);

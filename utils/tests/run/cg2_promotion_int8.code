@@ -1,0 +1,17 @@
+// int.bits = 8: the promoted value is the signed 8-bit one.
+// compile-flags: -C int.bits=8
+// expect-output: -128.0
+// expect-output: 127.0
+// expect-output: -128.0
+// check-ir: sitofp i8
+var int i;
+var double d;
+i = -128;
+d = i;
+print(d);
+i = 127;
+d = i;
+print(d);
+i = i + 1;
+d = i;
+print(d);

@@ -1,0 +1,22 @@
+// Sibling blocks may declare the same name with different types: each
+// declaration is its own storage.
+// expect-output: 7
+// expect-output: 2.5
+// expect-output: 0
+// check-ir: %v = alloca i32
+// check-ir: alloca double
+// check-ir: alloca i32
+{
+  var int v;
+  v = 7;
+  print(v);
+}
+{
+  var double v;
+  v = 2.5;
+  print(v);
+}
+{
+  var int v;
+  print(v);
+}

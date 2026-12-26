@@ -1,0 +1,20 @@
+// With -g, globals are DIGlobalVariables, locals DILocalVariables declared
+// with #dbg_declare, blocks DILexicalBlocks with their own line.
+// compile-flags: -g
+// expect-output: 3
+// check-ir: @g.count = internal global i32 0, !dbg
+// check-ir: %local = alloca double
+// check-ir: #dbg_declare(ptr %local,
+// check-ir: !DIGlobalVariable(name: "count"
+// check-ir: !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+// check-ir: !DILocalVariable(name: "local"
+// check-ir: !DILexicalBlock(
+// check-ir: line: 16, column: 1)
+// check-ir: !DIBasicType(name: "double", size: 64, encoding: DW_ATE_float)
+var int count;
+count = 3;
+{
+  var double local;
+  local = 1.5;
+  print(count);
+}

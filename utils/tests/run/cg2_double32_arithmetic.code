@@ -1,0 +1,23 @@
+// double.bits = 32: variables and arithmetic are IEEE single; print shows the
+// shortest digits of the float.
+// compile-flags: -C double.bits=32
+// expect-output: 0.1
+// expect-output: 0.3
+// expect-output: 3.3333333
+// expect-output: 16777216.0
+// expect-output: 0.1
+// check-ir: @g.d = internal global float 0.000000e+00
+// check-ir: fadd float
+// check-ir: sitofp i32 %i to float
+// check-ir: call void @sa_print_float(float
+var double d;
+var int i;
+d = 0.1;
+print(d);
+d = d + 0.2;
+print(d);
+print(10.0 / 3.0);
+i = 16777217;
+d = i;
+print(d);
+print(0.1);

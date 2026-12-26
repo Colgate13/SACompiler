@@ -1,0 +1,12 @@
+// double division by zero follows IEEE 754 (no panic): inf, -inf, nan.
+// expect-output: inf
+// expect-output: -inf
+// expect-output: nan
+// expect-output: 1
+var double zero;
+var double one;
+one = 1.0;
+print(one / zero);
+print(-one / zero);
+print(zero / zero);
+print(one / zero > 1000000.0);
