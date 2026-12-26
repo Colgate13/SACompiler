@@ -1,0 +1,2 @@
+fn double half(int x) { return x; }
+var double h; h = half(4); print(h);

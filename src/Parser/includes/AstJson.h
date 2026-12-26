@@ -8,19 +8,25 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Declaração das funções de conversão
+// AST to JSON conversion functions
 cJSON *AstConsumerTerm(Term *term);
 cJSON *AstConsumerIdentifier(Identifier *identifier);
 cJSON *AstConsumerExpression(Expression *expr);
 cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae);
 cJSON *AstConsumerOperatorRelational(OperatorRelational * or);
 cJSON *AstConsumerFactor(Factor *factor);
+cJSON *AstConsumerFunctionCall(FunctionCall *fc);
+cJSON *AstConsumerArgumentTail(ArgumentTail *at);
 cJSON *AstConsumerTermTail(TermTail *tt);
 cJSON *AstConsumerArithmeticExpressionTail(ArithmeticExpressionTail *aet);
+cJSON *AstConsumerParameter(Parameter *param);
+cJSON *AstConsumerParameterTail(ParameterTail *pt);
 cJSON *AstConsumerPrintStatement(PrintStatement *ps);
 cJSON *AstConsumerVariableDeclarationStatement(VariableDeclaration *vd);
 cJSON *AstConsumerAssignmentStatement(Assignment *ag);
 cJSON *AstConsumerIfStatement(IfStatement *is);
+cJSON *AstConsumerReturnStatement(Return *rn);
+cJSON *AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn);
 cJSON *AstConsumerBlock(Block *block);
 cJSON *AstConsumerStatement(Statement *st);
 void AstJsonConsumer(Program program, char *fileOutputAst);

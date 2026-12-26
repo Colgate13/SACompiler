@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum ECodeGenEstrategies { CODE_GEN_STRATEGY_C = 1 };
+enum ECodeGenStrategies { CODE_GEN_STRATEGY_C = 1 };
 
 void CodeGen(Ast *ast, const char *outputFileName, unsigned short int strategy);
 

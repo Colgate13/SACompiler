@@ -1,0 +1,128 @@
+# Semantic rules
+
+> Mirrors `src/Semantic/Semantic.c`. The `SEM#xxx` IDs are **the same** ones passed to `logSemantic()` in the code.
+> Diagram: [`semantic.svg`](images/semantic.svg).
+> Syntax rules: [`grammar.md`](grammar.md).
+
+![semantic analysis](images/semantic.svg)
+
+**Status legend:** ✅ implemented · 🟠 partial · ⬜ not implemented
+
+## Overview
+
+`SemanticAnalysis()` creates the global scope and calls `analyzeStatement()` for every statement in the program.
+Each statement type has its own `analyze*` function. Expressions are typed by
+`inferExpressionType → inferArithmeticExpressionType → inferTermType → inferFactorType` (the same hierarchy as the grammar),
+and every node visited records its type in the AST (see [Typed AST](#typed-ast)).
+
+Every semantic error goes through `semanticError(location, format, ...)`, which prints the message and the position and calls `exit(1)`:
+
+```
+<SACompiler::Semantic> Error: Variable 'b' not declared
+Position: example.code, Line 4, Column 1
+```
+
+Lines are printed 1-based (the lexer counts from 0), like lexical and syntax errors.
+
+## Rules
+
+| ID | Construct | Check | Status |
+|---|---|---|---|
+| SEM#001 | `var T x;` | ❌ `x` already exists in **any** visible scope. ➕ inserts `x` (VARIABLE, `T`) in the current scope | ✅ |
+| SEM#002 | `x = expr;` | ❌ `x` not declared. ❌ `x` is a function. ❌ the expression type does not fit `x` (`isAssignable`: same type, or int → double). Marks `x` as used | ✅ |
+| SEM#003 | `if (cond) S [else S]` | ❌ `cond` is not `int`. Opens a new scope for `then` and another for `else` | ✅ |
+| SEM#003 | expression | the left side (and the right side, when there is a relational operator) is inferred **entirely** by `inferArithmeticExpressionType` | ✅ |
+| SEM#004 | relational operator | ❌ string compared with a non-string. Result: `int`. Applies everywhere (if, assignment, print, return, arguments) | ✅ |
+| SEM#005 | arithmetic operators | tables below. ❌ string with `- * / %`. ❌ `%` with double | ✅ |
+| SEM#006 | identifier in an expression | ❌ not declared. Yields the symbol type and marks it as used | ✅ |
+| SEM#007 | `print(expr);` | infers the expression type (any type is accepted) | ✅ |
+| SEM#008 | `fn T f(...) {...}` | ❌ `f` already exists. ➕ inserts `f` (FUNCTION, return type `T`) | ✅ |
+| SEM#009 | parameters | ❌ duplicate parameter name. Parameters enter the function scope | ✅ |
+| SEM#010 | function body | analyzes the statements in their own scope (with the parameters) | ✅ |
+| SEM#011 | `return expr;` | ❌ outside a function. ❌ without an expression. ❌ type does not fit the function return type (`isAssignable`, int → double ok) | ✅ |
+| SEM#012 | `f(...)` | ❌ `f` not declared. ❌ `f` is not a function (`x(1)` with `x` a variable) | ✅ |
+| SEM#013 | `f(...)` | ❌ number of arguments ≠ number of parameters | ✅ |
+| SEM#014 | `f(...)` | ❌ an argument does not fit its parameter (`isAssignable`, int → double ok). The call has the return type of `f` | ✅ |
+| SEM#015 | `f` used as a value | ❌ `r = f;` (function not called) | ✅ |
+| SEM#016 | function body | ❌ some path ends without `return` (`blockAlwaysReturns`): `return` returns; a block returns if any of its statements returns; an `if` returns only with an `else` and both branches returning | ✅ |
+| SEM#017 | unary `-x`, `+x`, `!x` | ❌ `-` / `+` on a string. ❌ `!` on anything but `int`. `-` / `+` keep the operand type, `!` yields `int` | ✅ |
+| (call statement) | `f(...);` | same rules as SEM#012 to #014; the return value is discarded | ✅ |
+| (block) | `{ ... }` | opens a scope, analyzes every statement of the block and closes the scope | ✅ |
+| ⬜ | unused variable | the `isUsed` field exists, but no warning is emitted | ⬜ |
+
+## Type tables
+
+**`+` and `-`** (`inferArithmeticExpressionType`)
+
+| | int | double | string |
+|---|---|---|---|
+| **int** | int | double | string *(`+` only)* |
+| **double** | double | double | string *(`+` only)* |
+| **string** | string *(`+` only)* | string *(`+` only)* | string *(`+` only)* |
+
+**`*`, `/` and `%`** (`inferTermType`)
+
+| | int | double | string |
+|---|---|---|---|
+| **int** | int | double *(❌ `%`)* | ❌ |
+| **double** | double *(❌ `%`)* | double *(❌ `%`)* | ❌ |
+| **string** | ❌ | ❌ | ❌ |
+
+**Relational** `== != < <= > >=` (`inferExpressionType`, SEM#004): int and double can be mixed,
+string only with string, and the result is always `int` (there is no bool type).
+
+**Unary** (SEM#017): `-` and `+` accept `int` and `double` and keep the type; `!` accepts only `int` and yields `int`.
+
+**Literals:** a number with `.` is `double`, without `.` is `int`. `"..."` is `string`.
+
+**Assignment, `return` and arguments** (`isAssignable`): the type must match the expected one, with one exception:
+`int` is promoted to `double` (`var double d; d = 1;`, `multiply(3, 2.0)`). The reverse (`double` → `int`) is an error.
+
+## Scopes
+
+- Linked stack of `SymbolTable` (`next` points to the enclosing scope). The global scope has `scopeLevel 0`.
+- `pushScope` happens for: `then` and `else` of an if, a `{}` block and a function body.
+- `lookupSymbol` walks **every** scope. As a consequence:
+  - **shadowing is not allowed**: redeclaring in an inner scope a name from an outer scope is an error;
+  - variables and functions share one namespace (`fn int f` + `var int f` is an error).
+- **Exception:** a parameter may have the name of a global (`fn int max(int a, int b)` with globals `a`/`b`).
+  Parameters enter the function scope without a check against the outer scopes, and inside the function the parameter hides the global.
+- Functions must be declared **before** they are called. Recursion works because the symbol is inserted before the body is analyzed.
+- Variables with the same name in **sibling** scopes are allowed (e.g. `test` in the three branches of an if in `example.code`).
+
+## Typed AST
+
+The semantic analysis writes its results into the AST, so code generation never has to infer types again:
+
+| Node | Field | Value |
+|---|---|---|
+| `Expression` | `inferred_type` | type of the expression (`int` for relational expressions) |
+| `ArithmeticExpression`, `Term` | `inferred_type` | type of the whole sum / product |
+| `ArithmeticExpressionTail`, `TermTail` | `inferred_type` | type of the **partial** result up to that node, e.g. `"a" + 1 + 2.5` is `string` from the first `+` on |
+| `Factor` | `inferred_type` | type of the factor (literal, variable, call, parenthesized expression, unary) |
+| `Assignment` | `target_type` | declared type of the variable |
+| `Return` | `target_type` | return type of the enclosing function |
+| `FunctionCall` | `declaration` | the `FunctionDeclarationStatement` called (parameter types, return type) |
+
+Every field starts as `TYPE_UNKNOWN` (or `NULL`) and is filled in by the analysis. An `int` expression in a place whose
+target is `double` (`target_type`, or the parameter type through `declaration`) is where the generator inserts the
+int → double promotion. The AST JSON written by the compiler shows the same information as `InferredType`, `TargetType`
+and `ReturnType`, and the test suite fails if any of them is left `unknown` in a valid program.
+
+## Known gaps
+
+| # | Gap | Effect | Where |
+|---|---|---|---|
+| — | none open | | |
+
+<!-- When a gap is found: add a row (next free ID is G10), set the Status column and add a note in utils/docgen/diagrams/semantic.dot -->
+
+## For code generation
+
+What is ready and what is still to be decided:
+
+1. ✅ every expression node is typed (see [Typed AST](#typed-ast)): print format, int → double promotion and number-to-string
+   conversion in `"str" + n` can be decided from the AST alone;
+2. names: shadowing is forbidden, but sibling scopes may reuse a name with different types (the three `test` in `example.code`),
+   so the target needs block scoping or unique names;
+3. to define: the result of `/` between ints, the value of `!`, and truthiness in `if (int)` (non-zero?).

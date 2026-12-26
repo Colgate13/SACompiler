@@ -1,0 +1,6 @@
+// expect: Function 'zero' expects 0 argument(s), got 1
+fn int add(int x, int y) { return x + y; }
+fn double multiply(double x, double y) { return x * y; }
+fn string greet(string name) { return "Hello, " + name; }
+fn int zero() { return 0; }
+var int r; r = zero(1);

@@ -1,0 +1,131 @@
+(* =====================================================================
+   SACompiler: the grammar actually implemented by src/Parser/Parser.c
+
+   This file is the SOURCE OF TRUTH for the grammar. After editing it, run:
+       python3 utils/docgen/build.py
+   which regenerates docs/grammar.md and docs/images/ (at the repository root).
+
+   Notation (EBNF):
+     rule = ... ;         definition (ends with ";")
+     "x"                  literal terminal (keyword / symbol)
+     rule                 non-terminal (lowercase)
+     TOKEN                lexer token class (UPPERCASE)
+     a | b                alternative
+     [ x ]                optional (0 or 1)
+     { x }                repetition (0 or more)
+     ( x )                grouping
+   Documentation lines (outside standard EBNF):
+     ## Title             starts a section in grammar.md
+     # text               description of the next rule
+     # @planned           marks the rule as NOT implemented (gray / dashed)
+     # @ast Name          AST struct produced by the rule (Parser.h)
+   ===================================================================== *)
+
+## Program
+
+# Sequence of statements up to EOF (an empty file is a valid program).
+# "program" and "end" are not keywords. A "}" with no open block is an error.
+# @ast Program -> StatementTail (linked list)
+program = { statement } EOF ;
+
+# The parser decides on the first token: a keyword ("fn", "if", "print",
+# "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means
+# assignment and "(" means a call. Comments are removed by the lexer.
+# Statements ending in ";" require it ("Expected ; after ...").
+# @ast Statement (field type = EStatementsType)
+statement = variable_declaration
+          | assignment
+          | call_statement
+          | print_statement
+          | if_statement
+          | block
+          | function_declaration
+          | return_statement ;
+
+# @ast Block
+block = "{" { statement } "}" ;
+
+## Statements
+
+# @ast VariableDeclaration
+variable_declaration = "var" type IDENTIFIER ";" ;
+
+# @ast Assignment
+assignment = IDENTIFIER "=" expression ";" ;
+
+# A call used as a statement: the return value is discarded. Only calls can
+# stand alone: "1 + 2;" or "a;" are syntax errors.
+# @ast Statement.function_call (type = CALL_STATEMENT)
+call_statement = function_call ";" ;
+
+# @ast PrintStatement
+print_statement = "print" "(" expression ")" ";" ;
+
+# then/else can be any statement (inline or block).
+# "else if" works because the else branch takes an if_statement.
+# @ast IfStatement (then_statement / else_statement)
+if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
+
+# Must be declared before it is called (recursion works).
+# Every path through the body must end in a return (SEM#016).
+# @ast FunctionDeclarationStatement
+function_declaration = "fn" type IDENTIFIER "(" [ parameter_list ] ")" block ;
+
+# @ast ParameterTail (linked list)
+parameter_list = parameter { "," parameter } ;
+
+# @ast Parameter
+parameter = type IDENTIFIER ;
+
+# @ast Return
+return_statement = "return" expression ";" ;
+
+## Expressions
+
+# At most ONE relational operator per expression (no && / ||).
+# @ast Expression (arithmetic_expression + operator_relational?)
+expression = arithmetic_expression [ relational_operator arithmetic_expression ] ;
+
+# + and - (lowest precedence, left-associative).
+# @ast ArithmeticExpression -> ArithmeticExpressionTail (linked list)
+arithmetic_expression = term { add_operator term } ;
+
+# *, / and % (higher precedence).
+# @ast Term -> TermTail (linked list)
+term = factor { mult_operator factor } ;
+
+# IDENTIFIER followed by "(" is a function call; without "(" it is a variable.
+# @ast Factor (number | identifier | string | expression | unary_operator+factor | function_call)
+factor = NUMBER
+       | function_call
+       | IDENTIFIER
+       | STRING
+       | "(" expression ")"
+       | unary_operator factor ;
+
+# Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...).
+# Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(".
+# Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value).
+# @ast FunctionCall
+function_call = IDENTIFIER "(" [ argument_list ] ")" ;
+
+# @ast ArgumentTail (linked list, one node per argument)
+argument_list = expression { "," expression } ;
+
+## Operators and types
+
+# @ast RelationalOperators (enum)
+relational_operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+
+# @ast AddOperator (enum)
+add_operator = "+" | "-" ;
+
+# @ast MultOperator (enum)
+mult_operator = "*" | "/" | "%" ;
+
+# + and - need a number, ! needs an int (SEM#017).
+# @ast Factor.unary_operator (char*)
+unary_operator = "+" | "-" | "!" ;
+
+# @ast Type (enum)
+type = "int" | "double" | "string" ;

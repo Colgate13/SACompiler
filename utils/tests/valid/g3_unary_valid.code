@@ -1,0 +1,2 @@
+var double d; d = -1.5; var int i; i = -(2 + 3); print(-d); print(+i);
+var int a; a = !0; a = !(1 > 2); a = !!a; print(a);

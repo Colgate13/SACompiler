@@ -1,0 +1,2 @@
+// expect: Function 'naoExiste' not declared
+naoExiste(1);

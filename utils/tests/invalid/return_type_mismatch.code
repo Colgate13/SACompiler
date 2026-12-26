@@ -1,0 +1,2 @@
+// expect: Return type mismatch in function 'f'
+fn int f() { return "x"; }

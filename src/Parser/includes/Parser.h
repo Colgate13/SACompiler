@@ -4,19 +4,25 @@
 #pragma once
 
 #include "../../Lexical/includes/lexicalAnalyzer.h"
-#define LOGS 1
+// 1 = debug logs on stdout (every token, file names). The AST JSON does not
+// depend on it.
+#define LOGS 0
 
-enum EKeywords { PROGRAM = 0, END, VAR, PRINT, IF, INT, DOUBLE, STRING, ELSE };
+enum EKeywords { VAR = 0, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
 
 enum EStatementsType {
   PRINT_STATEMENT = 0,
   ASSIGNMENT_STATEMENT,
   VARIABLE_DECLARATION_STATEMENT,
   IF_STATEMENT,
-  BLOCK
+  BLOCK,
+  FUNCTION_DECLARATION_STATEMENT,
+  RETURN_STATEMENT,
+  CALL_STATEMENT
 };
 
-typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING } Type;
+// TYPE_UNKNOWN: an expression node not yet typed by the semantic analysis
+typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING, TYPE_UNKNOWN } Type;
 
 // <add_operator> --> "+" | "-"
 typedef enum {
@@ -51,11 +57,15 @@ typedef struct ArithmeticExpressionTail ArithmeticExpressionTail;
 typedef struct Term Term;
 typedef struct TermTail TermTail;
 typedef struct Factor Factor;
+typedef struct ParameterTail ParameterTail;
+typedef struct Parameter Parameter;
 typedef struct Block Block;
 typedef struct IfStatement IfStatement;
 typedef struct PrintStatement PrintStatement;
 typedef struct VariableDeclaration VariableDeclaration;
 typedef struct Assignment Assignment;
+typedef struct FunctionDeclarationStatement FunctionDeclarationStatement;
+typedef struct Return Return;
 typedef struct Program Program;
 typedef struct Ast Ast;
 typedef struct Parser Parser;
@@ -97,7 +107,25 @@ typedef struct String {
   Location *location;
 } String;
 
+// <argument_list> --> <expression> { "," <expression> }
+// Linked list: one node per argument, in call order
+typedef struct ArgumentTail {
+  Expression *expression;
+  struct ArgumentTail *next;
+  Location *location;
+} ArgumentTail;
+
+// <function_call> --> <identifier> "(" [ <argument_list> ] ")"
+typedef struct FunctionCall {
+  Identifier *identifier;
+  ArgumentTail *argument_tail; // NULL when called with no arguments
+  FunctionDeclarationStatement
+      *declaration; // resolved callee (set by the semantic analysis)
+  Location *location;
+} FunctionCall;
+
 // Factor = "(" <expression> ")" | <number> | <identifier> | <string>
+//        | <unary_operator> <factor> | <function_call>
 typedef struct Factor {
   Expression *expression;
   // |
@@ -109,7 +137,10 @@ typedef struct Factor {
   // |
   char *unary_operator;
   Factor *factor;
+  // |
+  FunctionCall *function_call;
 
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } Factor;
 
@@ -118,6 +149,7 @@ typedef struct TermTail {
   MultOperator mult_operator;
   Factor *factor;
   struct TermTail *next;
+  Type inferred_type; // type of the partial result up to this factor
   Location *location;
 } TermTail;
 
@@ -125,8 +157,23 @@ typedef struct TermTail {
 typedef struct Term {
   Factor *factor;
   TermTail *term_tail;
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } Term;
+
+// <parameter>         --> <type> <identifier>
+typedef struct Parameter {
+  Type type;
+  Identifier *identifier;
+  Location *location;
+} Parameter;
+
+// <parameter_tail>    --> <parameter> | <parameter_tail> "," <parameter> | ε
+typedef struct ParameterTail {
+  Parameter *parameter;
+  struct ParameterTail *next;
+  Location *location;
+} ParameterTail;
 
 // <arithmetic_expression_tail> --> <add_operator> <term>
 // <arithmetic_expression_tail> | ε
@@ -134,6 +181,7 @@ typedef struct ArithmeticExpressionTail {
   AddOperator add_operator;
   Term *term;
   struct ArithmeticExpressionTail *next;
+  Type inferred_type; // type of the partial result up to this term
   Location *location;
 } ArithmeticExpressionTail;
 
@@ -141,6 +189,7 @@ typedef struct ArithmeticExpressionTail {
 typedef struct ArithmeticExpression {
   Term *term;
   ArithmeticExpressionTail *arithmetic_expression_tail;
+  Type inferred_type; // set by the semantic analysis (TYPE_UNKNOWN before it)
   Location *location;
 } ArithmeticExpression;
 
@@ -155,10 +204,12 @@ typedef struct OperatorRelational {
 typedef struct Expression {
   ArithmeticExpression *arithmetic_expression;
   OperatorRelational *operator_relational;
+  Type inferred_type; // int for relational expressions
   Location *location;
 } Expression;
 
-// <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "(" <expression> ")" <statement> "else" <statement>
+// <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "("
+// <expression> ")" <statement> "else" <statement>
 typedef struct IfStatement {
   Expression *expression;
   Statement *then_statement;
@@ -166,7 +217,6 @@ typedef struct IfStatement {
 
   Location *location;
 } IfStatement;
-
 
 // <print_statement> --> "print(" <expression> ");"
 typedef struct PrintStatement {
@@ -185,8 +235,26 @@ typedef struct VariableDeclaration {
 typedef struct Assignment {
   Identifier *identifier;
   Expression *expression;
+  Type target_type; // declared type of the variable (int -> double promotion
+                    // when different)
   Location *location;
 } Assignment;
+
+typedef struct FunctionDeclarationStatement {
+  Type type;
+  Identifier *identifier;
+  ParameterTail *parameter_tail;
+
+  Block *block;
+
+  Location *location;
+} FunctionStatement;
+
+typedef struct Return {
+  Expression *expression;
+  Type target_type; // return type of the enclosing function
+  Location *location;
+} Return;
 
 // <statement> -> <assignment> | <variable_declaration> | <print_statement> |
 // <if_statement>
@@ -200,6 +268,12 @@ typedef struct Statement {
   IfStatement *if_statement;
   // |
   Block *block;
+  // |
+  FunctionDeclarationStatement *function_declaration;
+  // |
+  Return *return_statement;
+  // |
+  FunctionCall *function_call; // call used as a statement: f(1);
 
   struct Statement *next;
   Location *location;
@@ -242,10 +316,15 @@ Block *ParserBlock(Parser *parser);
 StatementTail *ParserStatementTail(Parser *parser);
 Statement *ParserStatement(Parser *parser, unsigned int notNextToken);
 IfStatement *ParserIfStatement(Parser *parser);
+FunctionDeclarationStatement *
+ParserFunctionDeclarationStatement(Parser *parser);
 PrintStatement *ParserPrintStatement(Parser *parser);
 VariableDeclaration *ParserVariableDeclaration(Parser *parser);
-Assignment *ParserAssignment(Parser *parser);
+Assignment *ParserAssignment(Parser *parser, Identifier *identifier);
 
+Parameter *ParserParameter(Parser *parser);
+Return *ParserReturnStatement(Parser *parser);
+ParameterTail *ParserParameterTail(Parser *parser);
 Expression *ParserExpression(Parser *parser);
 ArithmeticExpression *ParserArithmeticExpression(Parser *parser);
 Term *ParserTerm(Parser *parser);
@@ -253,6 +332,8 @@ Factor *ParserFactor(Parser *parser);
 TermTail *ParserTermTail(Parser *parser);
 ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser);
 OperatorRelational *ParserOperatorRelational(Parser *parser);
+FunctionCall *ParserFunctionCall(Parser *parser, Identifier *identifier);
+ArgumentTail *ParserArgumentTail(Parser *parser);
 
 Location *cl(Parser *parser);
 // void ParserParenthesis(Parser *parser); !TODO!

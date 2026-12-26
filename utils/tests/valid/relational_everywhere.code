@@ -1,0 +1,1 @@
+var int x; x = 2 > 1; print(1 == 1); if (2 * 3 > 1 + 1) { print(x); }

@@ -14,6 +14,13 @@ unsigned short int isLetter(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
+// Identifiers: [a-zA-Z_][a-zA-Z0-9_]*
+unsigned short int isIdentifierStart(char c) { return isLetter(c) || c == '_'; }
+
+unsigned short int isIdentifierPart(char c) {
+  return isIdentifierStart(c) || isDigit(c);
+}
+
 unsigned short int isLetterLowCase(char c) { return c >= 'a' && c <= 'z'; }
 
 unsigned short int isLetterUpperCase(char c) { return c >= 'A' && c <= 'Z'; }
@@ -30,5 +37,6 @@ unsigned short int isOperator(char c) {
 }
 
 unsigned short int isSemicolon(char c) { return c == ';'; }
+unsigned short int isComma(char c) { return c == ','; }
 
 unsigned short int isEOF(char c) { return c == '\0'; }

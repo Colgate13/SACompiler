@@ -1,0 +1,2 @@
+// expect: Invalid type for if statement
+if ("abc") { print(1); }

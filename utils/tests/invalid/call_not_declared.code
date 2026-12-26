@@ -1,0 +1,2 @@
+// expect: Function 'naoExiste' not declared
+var int r; r = naoExiste(1);

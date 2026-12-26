@@ -1,0 +1,36 @@
+name: Bug report
+description: The compiler accepts an invalid program, rejects a valid one, crashes or prints a wrong message.
+labels: [bug]
+body:
+  - type: textarea
+    id: program
+    attributes:
+      label: Program
+      description: The smallest source file that shows the problem.
+      render: c
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Compiler output and exit code.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and `clang --version`.

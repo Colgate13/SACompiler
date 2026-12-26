@@ -1,0 +1,2 @@
+// expect: Unexpected '1': expected a statement
+1 + 2;

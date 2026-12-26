@@ -1,0 +1,6 @@
+// expect-types: int double string
+var int i; var double d; var string s;
+i = 1; d = 2.0; s = "x";
+print(i);
+print(d);
+print(s);

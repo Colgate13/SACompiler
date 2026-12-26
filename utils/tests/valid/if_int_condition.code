@@ -1,0 +1,1 @@
+var int c; c = 1; if (c) { print(c); }

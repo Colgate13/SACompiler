@@ -1,0 +1,2 @@
+// expect: unary '-' cannot be applied to 'string'
+var string s; s = "a"; print(-s);

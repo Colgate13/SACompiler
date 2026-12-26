@@ -1,0 +1,5 @@
+fn int add(int x, int y) { return x + y; }
+fn double multiply(double x, double y) { return x * y; }
+fn string greet(string name) { return "Hello, " + name; }
+fn int zero() { return 0; }
+var double d; d = multiply(3, 2.0); print(d);

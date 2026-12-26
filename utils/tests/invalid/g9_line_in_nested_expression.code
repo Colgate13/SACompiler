@@ -1,0 +1,4 @@
+// expect: Line 3,
+var int a;
+a = 1;
+if (a == 1 + zz) { print(a); }

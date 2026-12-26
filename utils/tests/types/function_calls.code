@@ -1,0 +1,8 @@
+// expect-types: int double string double
+fn int add(int x, int y) { return x + y; }
+fn double half(int x) { return x / 2.0; }
+fn string name() { return "n"; }
+print(add(1, 2));
+print(half(3));
+print(name());
+print(add(1, 2) * 1.5);

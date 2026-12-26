@@ -1,202 +1,205 @@
 <h1 align="center">SACompiler</h1>
 
 <p align="center">
-   <img src="https://raw.githubusercontent.com/Colgate13/SACompiler/main/utils/parsing-overview.png" alt="SACompiler" width="800"/>
+  A compiler front-end for a small statically typed language, written in C.
 </p>
 
-<p align="center">	
-  <img alt="Repository size" src="https://img.shields.io/github/repo-size/Colgate13/SACompiler?color=774DD6">
+<p align="center">
+  <img src="utils/parsing-overview.png" alt="SACompiler" width="800"/>
+</p>
 
+<p align="center">
+  <a href="https://github.com/Colgate13/SACompiler/actions/workflows/build-and-test.yml">
+    <img alt="CI" src="https://github.com/Colgate13/SACompiler/actions/workflows/build-and-test.yml/badge.svg">
+  </a>
+  <a href="LICENSE">
+    <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8257E5">
+  </a>
+  <img alt="Language: C" src="https://img.shields.io/badge/language-C-774DD6">
   <a href="https://github.com/Colgate13/SACompiler/commits">
-    <img alt="GitHub last commit" src="https://img.shields.io/github/last-commit/Colgate13/SACompiler?color=774DD6">
-  </a> 
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-8257E5">
-  <a href="https://github.com/Colgate13/SACompiler/stargazers">
-    <img alt="Stargazers" src="https://img.shields.io/github/stars/Colgate13/SACompiler?color=8257E5&logo=github">
+    <img alt="Last commit" src="https://img.shields.io/github/last-commit/Colgate13/SACompiler?color=774DD6">
   </a>
 </p>
 
 <p align="center">
-    <a href="README.md">English</a>
- </p>
-
-  <p align="center">
-  <a href="#about">About</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
-  <a href="#technologies">Technologies</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
-  <a href="#features">Features</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
-  <a href="#docs">Docs</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
-  <a href="#todo">TODO</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+  <a href="#overview">Overview</a> ·
+  <a href="#language">Language</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a> ·
   <a href="#license">License</a>
 </p>
 
-## :notebook: About
+## Overview
 
-<div id="about"></div>
+SACompiler implements the front-end of a compiler from scratch, with no parser generators:
 
-This project is an my implementation of a basic a Syntactic and lexical SACompiler developed in C using the Clang compiler, designed to construct Abstract Syntax Trees (AST). This project is ideal for students, educators, and developers interested in understanding and applying fundamental concepts of syntactic analysis in compilers.
+- a **lexical analyzer** driven by a hand-written state machine;
+- a **recursive-descent parser** with one token of lookahead that builds an abstract syntax tree;
+- a **semantic analyzer** with nested scopes, type inference and type checking, which annotates the AST with the type of every expression.
 
-Implements this automata/state machine for lexical
+Every error, lexical, syntactic or semantic, is reported with its position, and the compiler exits with `1`.
+Code generation is the next phase. The project is meant as a readable, tested reference for how a compiler front-end works.
+
 <p align="center">
-   <img src="https://raw.githubusercontent.com/Colgate13/SACompiler/main/utils/Lexical/LexicalAnalizerMachine.png" alt="lexial" width="400"/>
+  <img src="docs/images/pipeline.svg" alt="SACompiler pipeline" width="900"/>
 </p>
 
-For Parser using this [grammar](https://github.com/Colgate13/SACompiler/blob/main/utils/Parser/gram.txt):
+## Language
 
-```
-<program>            --> "program" <statement_tail> "end;"
+```c
+var int a;
+var double pi;
+var string msg;
 
-<statement_tail>    --> <statement> <statement_tail>
-                     | ε
+a = 5;
+pi = 3.14;
+msg = "a = " + a;      // string + int -> string
+print(msg);
 
-<statement>          --> <print_statement>
-                    | <variable_declaration>
-                    | <assignment>
-                    | <if_statement>
+if (a > 3) {
+  print("a is greater than 3");
+} else print("a is small");
 
-<block>             --> "{" <statement_tail> "}"
-
-// Statements Grammar
-<variable_declaration> --> "var" <type> <identifier> ";"
-<assignment>         --> <identifier> "=" <expression> ";"
-<print_statement>    --> "print(" <expression> ");"
-<if_statement>      --> "if" "(" <expression> ")" <block>
-
-// Expression Grammar (Contais the arithmetic operations and the relational operators)
-<expression>         --> <arithmetic_expression> <operator_relational>
-
-// Relational Operator Grammar
-<operator_relational> --> <relational_operator> <arithmetic_expression>
-                    | ε
-
-// Relational Operator Tokens
-<relational_operator> --> "==" | "!=" | "<" | "<=" | ">" | ">="
-
-// Arithmetic Expression Grammar
-<arithmetic_expression> --> <term> <arithmetic_expression_tail>
-<arithmetic_expression_tail> --> <add_operator> <term> <arithmetic_expression_tail>
-                    | ε
-
-// Arithmetic Operator Tokens
-<add_operator>       --> "+" | "-" // Addition and Subtraction
-<mult_operator>      --> "*" | "/" | "%" // Multiplication, Division and Modulus
-
-<term>               --> <factor> <term_tail>
-<term_tail>          --> <mult_operator> <factor> <term_tail>
-                    | ε
-
-<factor>             --> <number>
-                    | <identifier>
-                    | <string>
-                    | "(" <expression> ")"
-
-// Basic Tokens
-<number>             --> [0-9]+
-<string>             --> '"' [a-zA-Z0-9_]* '"'
-<identifier>         --> [a-zA-Z_][a-zA-Z0-9_]*
-<type>               --> "int"
-                    | "double"
-                    | "string"
-
-
-// Exemples of code that can be parsed by this grammar
-if (identifier1 == identifier2) {
-  print("They are equal");
+fn int square(int n) {
+  return n * n;
 }
 
-// if (<expression>) { <block> }
-  // -> if ({<arithmetic_expression>} {<operator_relational>}) { <block> }
-    // -> if ({<term> <arithmetic_expression_tail>} {<relational_operator> <arithmetic_expression>}) { <block> }
-      // -> if ({<factor> <term_tail>} {"=" <arithmetic_expression>}) { <block> }
-        // -> if ({<identifier>} {"=" {<term> <arithmetic_expression_tail>}}) { <block> }
-          // -> if ({<identifier>} {"=" {<factor> <term_tail>}}) { <block> }
-            // -> if ({<identifier>} {"=" {<identifier>}}) { <block> }
-              // -> if (<identifier> "=" <identifier>) { <block> } // This is a valid statement
+var double area;
+area = square(a) * pi;  // function call; int is promoted to double
+print(area);
+
+square(2);              /* a call can also stand alone; the value is discarded */
 ```
 
-## Technologies 🐱‍🏍🎂
+| Area | Supported |
+|---|---|
+| Types | `int`, `double`, `string`; static checking, `int` → `double` promotion, string concatenation with `+` |
+| Statements | `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
+| Expressions | `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses, function calls |
+| Functions | typed parameters, nested and recursive calls, a return required on every path |
+| Lexical | identifiers `[a-zA-Z_][a-zA-Z0-9_]*`, `//` and multi-line `/* */` comments |
 
-<div id="technologies"></div>
+The full grammar, with a syntax diagram for every rule, is in [`docs/grammar.md`](docs/grammar.md).
+The type rules are in [`docs/semantic.md`](docs/semantic.md).
 
-- [C](https://www.gnu.org/software/gnu-c-manual/) - C
-- [Clang](https://clang.llvm.org/) - C/C++ Compiler
-- [Make | Makefile](https://www.gnu.org/software/make/) - Make and Makefile
+### Error reporting
 
-### Features
+```c
+fn string greet(string name) {
+  return "Hello, " + name;
+}
 
-<div id="features"></div>
-
-- [x] Lexical Analyzer
-- [x] Construct Abstract Syntax Trees (AST)
-- [x] Error handling
-- [x] Output AST in JSON format
-- [x] Output AST in file
-
-## Docs
-
-<div id="docs"></div>
-
-### Required
-
-```sh
-clang
+var string s;
+s = greet(42);
 ```
 
-### Build and Run
+```
+$ ./bin/SACompiler greet.code
+<SACompiler::Semantic> Error: Argument 1 of 'greet' ('name') expects 'string', got 'int'
+Position: greet.code, Line 6, Column 12
+```
+
+## Getting started
+
+### Requirements
+
+- `clang` and `make`
+- `bash` and `python3` for the test suite
+- optional: `graphviz` and `imagemagick` to regenerate the documentation images
+
+### Build and run
 
 ```sh
 git clone https://github.com/Colgate13/SACompiler.git
 cd SACompiler
 make
 
-./bin/SACompiler ./utils/Parser/exemples/general/exemple.code ./ast-output.json
+./bin/SACompiler utils/examples/example.code ast.json
 ```
 
-## 🚧 TODO - Funcionalidades e Bugs Encontrados
+| Argument | Meaning |
+|---|---|
+| 1st | source file |
+| 2nd (optional) | path where the typed AST is written as JSON |
 
-<div id="todo"></div>
+A valid program prints nothing and exits with `0`. An invalid program prints the error with its position and exits with `1`.
+Set `LOGS` to `1` in `src/Parser/includes/Parser.h` to print every token while debugging.
 
-Durante o desenvolvimento e testes do SACompiler, foram identificadas várias limitações e bugs que precisam ser corrigidos ou implementados. Esta seção documenta todos os problemas encontrados e funcionalidades que precisam ser desenvolvidas.
+### Tests
 
-### 🛠️ Funcionalidades em Falta
+```sh
+make test         # valid, invalid and type-inference cases
+make test-asan    # the same suite with AddressSanitizer and UBSan
+```
 
-#### **Mensagens de Erro Mais Detalhadas**
-- **Problema**: Mensagens de erro são genéricas
-- **Melhoria**: Fornecer contexto mais específico sobre o erro. Principalmente no semantico esta bem ruim
-- **Prioridade**: Baixa
+The suite checks exit codes, error messages and the inferred type of expressions. See [`utils/README.md`](utils/README.md#tests) to add a case.
 
-#### **Otimização do AST**
-- **Problema**: AST pode ser otimizado para melhor performance
-- **Melhoria**: Implementar folding de constantes e outras otimizações
-- **Prioridade**: Baixa
+### Make targets
 
-#### **Loops (for, while)**
-- **Funcionalidade**: Implementar estruturas de repetição
-- **Gramática Necessária**: 
-  - `<while_statement> --> "while" "(" <expression> ")" <block>`
-  - `<for_statement> --> "for" "(" <assignment> ";" <expression> ";" <assignment> ")" <block>`
-- **Prioridade**: Baixa
+| Target | Description |
+|---|---|
+| `make` | build `bin/SACompiler` |
+| `make test` / `make test-asan` | run the test suite |
+| `make docs` / `make docs-check` | regenerate the documentation / validate the grammar |
+| `make format` / `make format-check` | format `src/` with `clang-format` / check the formatting |
+| `make clean` | remove the build output |
 
-#### **Funções Definidas pelo Usuário**
-- **Funcionalidade**: Permitir definição e chamada de funções.
-- **Gramática Necessária**: `<function> --> "function" <identifier> "(" [<parameters>] ")" <block>`
-- **Prioridade**: Baixa
+## Documentation
 
-#### **Transformar printf em uma funcao invez de statement**
-- **Funcionalidade**: Printf como funcao
-- **Prioridade**: Baixa
+| Phase | Document | Diagram |
+|---|---|---|
+| Lexical analysis | [`docs/lexical.md`](docs/lexical.md) | [lexer automaton](docs/images/lexer.svg) |
+| Grammar / parser | [`docs/grammar.md`](docs/grammar.md) | [all rules](docs/images/grammar.png) |
+| AST | [`docs/grammar.md`](docs/grammar.md) | [AST structs](docs/images/ast.svg) |
+| Semantic analysis | [`docs/semantic.md`](docs/semantic.md) | [rules and types](docs/images/semantic.svg) |
 
-#### **Arrays/Vetores**
-- **Funcionalidade**: Suporte a estruturas de dados indexadas
-- **Gramática Necessária**: `<array_declaration> --> "var" <type> <identifier> "[" <number> "]"`
-- **Prioridade**: Baixa
+Everything on one page: [`docs/images/overview.png`](docs/images/overview.png).
+The documentation is generated from [`utils/docgen/`](utils/docgen/) and kept in sync with the code in every change.
 
-#### **Variable declaration with assignment**
-- **Funcionalidade**: Suporte a declaração de variáveis com atribuição inicial
-- **Gramática Necessária**: `<variable_declaration> --> "var" <type> <identifier> ";" | "var" <type> <identifier> "=" <expression> ";"`
-- **Prioridade**: Baixa
+### Project structure
+
+```
+src/
+  Lexical/      state-machine lexer
+  Parser/       recursive-descent parser, AST, AST-to-JSON
+  Semantic/     scopes, type inference and checks
+  CodeGen/      code generation (in progress)
+  Error/        error reporting
+libs/           cJSON (third-party, MIT)
+docs/           rendered documentation
+utils/
+  docgen/       documentation sources and generator
+  tests/        test suite
+  examples/     sample programs
+  proposals/    design notes for future features
+```
+
+## Roadmap
+
+- [x] Lexer, parser and AST
+- [x] Semantic analysis with scopes and static types
+- [x] Functions: declarations, calls, recursion, return-path checking
+- [x] Typed AST, ready for code generation
+- [x] Test suite in CI, with sanitizers
+- [ ] Code generation
+- [ ] Loops: `while` and `for`
+- [ ] Variable declaration with an initializer: `var int x = 1;`
+- [ ] Arrays
+- [ ] Logical operators `&&` and `||`
+- [ ] Source line and caret in semantic error messages
+- [ ] Constant folding and other AST optimizations
+
+Design notes for upcoming features are in [`utils/proposals/`](utils/proposals/).
+
+## Contributing
+
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow, tests and code style,
+and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: see [`SECURITY.md`](SECURITY.md).
+Changes are recorded in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 
-<div id="license"></div>
-
-MIT [LICENSE](LICENSE.md)
+SACompiler is released under the [MIT License](LICENSE).
+Bundled third-party software is listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,2 @@
+// expect: Expected variable name after type
+var int ;

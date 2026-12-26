@@ -1,0 +1,3 @@
+// expect-types: int string
+fn int f(int x) { print(x); return x; }
+print("after");

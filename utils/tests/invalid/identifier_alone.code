@@ -1,0 +1,2 @@
+// expect: Expected = or ( after 'a'
+var int a; a;

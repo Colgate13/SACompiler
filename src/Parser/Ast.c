@@ -24,17 +24,17 @@ Program *createProgram(Location *location) {
  * @Location
  */
 Location *createLocation(char *fileName, size_t line, size_t column) {
-  Location *Location = malloc(sizeof(Location));
+  Location *location = malloc(sizeof(Location));
 
-  if (Location == NULL) {
+  if (location == NULL) {
     fprintf(stderr, "Memory allocation error\n");
     exit(1);
   }
 
-  Location->fileName = strdup(fileName);
-  Location->line = line;
-  Location->column = column;
-  return Location;
+  location->fileName = strdup(fileName);
+  location->line = line;
+  location->column = column;
+  return location;
 }
 
 StatementTail *createStatementTail(Location *location, Statement *statement) {
@@ -87,6 +87,10 @@ Statement *createStatement_Assignment(Location *location,
   s->print_statement = NULL;
   s->if_statement = NULL;
   s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
   s->next = NULL;
   return s;
 }
@@ -111,6 +115,10 @@ Statement *createStatement_VariableDeclaration(Location *Location,
   s->print_statement = NULL;
   s->if_statement = NULL;
   s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
   s->next = NULL;
   return s;
 }
@@ -135,6 +143,10 @@ Statement *createStatement_PrintStatement(Location *location,
   s->print_statement = ps;
   s->if_statement = NULL;
   s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
   s->next = NULL;
   return s;
 }
@@ -158,6 +170,10 @@ Statement *createStatement_IfStatement(Location *location, IfStatement *is) {
   s->print_statement = NULL;
   s->if_statement = is;
   s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
   s->next = NULL;
   return s;
 }
@@ -181,8 +197,111 @@ Statement *createStatement_BlockStatement(Location *location, Block *block) {
   s->print_statement = NULL;
   s->if_statement = NULL;
   s->block = block;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
   s->next = NULL;
   return s;
+}
+
+/**
+ * @Statement
+ */
+Statement *createStatement_FunctionDeclarationStatement(Location *location,
+                                                        FunctionStatement *fn) {
+  Statement *s = malloc(sizeof(Statement));
+
+  if (s == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  s->location = location;
+  s->type = FUNCTION_DECLARATION_STATEMENT;
+
+  s->assignment = NULL;
+  s->variable_declaration = NULL;
+  s->print_statement = NULL;
+  s->if_statement = NULL;
+  s->block = NULL;
+  s->function_declaration = fn;
+  s->return_statement = NULL;
+  s->function_call = NULL;
+
+  s->next = NULL;
+
+  return s;
+}
+
+/**
+ * @Statement
+ */
+Statement *createStatement_ReturnStatement(Location *location, Return *rn) {
+  Statement *s = malloc(sizeof(Statement));
+
+  if (rn == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  s->location = location;
+  s->type = RETURN_STATEMENT;
+
+  s->assignment = NULL;
+  s->variable_declaration = NULL;
+  s->print_statement = NULL;
+  s->if_statement = NULL;
+  s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = rn;
+  s->function_call = NULL;
+
+  s->next = NULL;
+
+  return s;
+}
+
+/**
+ * @FunctionDeclaration
+ */
+FunctionDeclarationStatement *
+createFunctionDeclaration(Location *location, Type type, Identifier *identifier,
+                          ParameterTail *parameterTail, Block *block) {
+  FunctionDeclarationStatement *fn =
+      malloc(sizeof(FunctionDeclarationStatement));
+
+  if (fn == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  fn->location = location;
+
+  fn->type = type;
+  fn->identifier = identifier;
+  fn->parameter_tail = parameterTail;
+  fn->block = block;
+
+  return fn;
+}
+
+/**
+ * @Return
+ */
+Return *createReturn(Location *location, Expression *expression) {
+  Return *rn = malloc(sizeof(Return));
+
+  if (rn == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  rn->location = location;
+  rn->expression = expression;
+  rn->target_type = TYPE_UNKNOWN;
+
+  return rn;
 }
 
 /**
@@ -220,6 +339,7 @@ Assignment *createAssignment(Location *location, Identifier *identifier,
 
   a->identifier = identifier;
   a->expression = expression;
+  a->target_type = TYPE_UNKNOWN;
   return a;
 }
 
@@ -261,6 +381,44 @@ PrintStatement *createPrintStatement(Location *location,
 }
 
 /**
+ * @Parameter
+ */
+Parameter *createParameter(Location *location, Type type,
+                           Identifier *identifier) {
+  Parameter *parameter = malloc(sizeof(Parameter));
+
+  if (parameter == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  parameter->location = location;
+  parameter->type = type;
+  parameter->identifier = identifier;
+
+  return parameter;
+}
+
+/**
+ * @ParameterTail
+ */
+ParameterTail *createParameterTail(Location *location, Parameter *parameter,
+                                   ParameterTail *tail) {
+  ParameterTail *parameterTail = malloc(sizeof(ParameterTail));
+
+  if (parameterTail == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  parameterTail->location = location;
+  parameterTail->parameter = parameter;
+  parameterTail->next = tail;
+
+  return parameterTail;
+}
+
+/**
  * @Expression
  */
 Expression *createExpression(Location *location,
@@ -276,6 +434,7 @@ Expression *createExpression(Location *location,
   expr->location = location;
   expr->arithmetic_expression = arithmeticExpression;
   expr->operator_relational = operatorRelational;
+  expr->inferred_type = TYPE_UNKNOWN;
 
   return expr;
 }
@@ -283,9 +442,9 @@ Expression *createExpression(Location *location,
 /**
  * @OperatorRelational
  */
-OperatorRelational *
-createOperatorRelational(Location *location, char *operator,
-                         ArithmeticExpression *arithmeticExpression) {
+OperatorRelational *createOperatorRelational(Location *location, char *operator,
+                                             ArithmeticExpression *
+                                             arithmeticExpression) {
   OperatorRelational *or = malloc(sizeof(OperatorRelational));
 
   if (or == NULL) {
@@ -313,7 +472,7 @@ createOperatorRelational(Location *location, char *operator,
     exit(1);
   }
 
-  return or;
+  return or ;
 }
 
 /**
@@ -332,6 +491,7 @@ createArithmeticExpression(Location *location, Term *term,
   ae->location = location;
   ae->term = term;
   ae->arithmetic_expression_tail = tail;
+  ae->inferred_type = TYPE_UNKNOWN;
   return ae;
 }
 
@@ -351,6 +511,7 @@ createArithmeticExpressionTail(Location *location, char *op, Term *term,
   aeTail->location = location;
   aeTail->term = term;
   aeTail->next = tail;
+  aeTail->inferred_type = TYPE_UNKNOWN;
 
   if (strcmp(op, "+") == 0) {
     aeTail->add_operator = ADD;
@@ -378,6 +539,7 @@ Term *createTerm(Location *location, Factor *factor, TermTail *tail) {
   term->location = location;
   term->factor = factor;
   term->term_tail = tail;
+  term->inferred_type = TYPE_UNKNOWN;
   return term;
 }
 
@@ -399,6 +561,8 @@ Factor *createFactor_Expression(Location *location, Expression *expression) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -421,6 +585,8 @@ Factor *createFactor_Number(Location *location, Number *number) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -443,6 +609,8 @@ Factor *createFactor_Identifier(Location *location, Identifier *identifier) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
@@ -465,18 +633,20 @@ Factor *createFactor_String(Location *location, String *string) {
   factor->string = string;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
+  factor->inferred_type = TYPE_UNKNOWN;
 
   return factor;
 }
 
-Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Factor *factor) {
+Factor *createFactor_UnaryOperator(Location *location, char *unary_operator,
+                                   Factor *factor) {
   Factor *f = malloc(sizeof(Factor));
 
   if (f == NULL) {
     fprintf(stderr, "Memory allocation error\n");
     exit(1);
   }
-
 
   f->location = location;
   f->expression = NULL;
@@ -485,8 +655,74 @@ Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Fac
   f->string = NULL;
   f->unary_operator = strdup(unary_operator);
   f->factor = factor;
+  f->function_call = NULL;
+  f->inferred_type = TYPE_UNKNOWN;
 
   return f;
+}
+
+/**
+ * @Factor (function call)
+ */
+Factor *createFactor_FunctionCall(Location *location,
+                                  FunctionCall *functionCall) {
+  Factor *factor = malloc(sizeof(Factor));
+
+  if (factor == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  factor->location = location;
+  factor->expression = NULL;
+  factor->number = NULL;
+  factor->identifier = NULL;
+  factor->string = NULL;
+  factor->unary_operator = NULL;
+  factor->factor = NULL;
+  factor->function_call = functionCall;
+  factor->inferred_type = TYPE_UNKNOWN;
+
+  return factor;
+}
+
+/**
+ * @FunctionCall
+ */
+FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
+                                 ArgumentTail *argumentTail) {
+  FunctionCall *functionCall = malloc(sizeof(FunctionCall));
+
+  if (functionCall == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  functionCall->location = location;
+  functionCall->identifier = identifier;
+  functionCall->argument_tail = argumentTail;
+  functionCall->declaration = NULL;
+
+  return functionCall;
+}
+
+/**
+ * @ArgumentTail
+ */
+ArgumentTail *createArgumentTail(Location *location, Expression *expression,
+                                 ArgumentTail *next) {
+  ArgumentTail *argumentTail = malloc(sizeof(ArgumentTail));
+
+  if (argumentTail == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  argumentTail->location = location;
+  argumentTail->expression = expression;
+  argumentTail->next = next;
+
+  return argumentTail;
 }
 
 /**
@@ -504,6 +740,7 @@ TermTail *createTermTail(Location *location, char *op, Factor *factor,
   termTail->location = location;
   termTail->factor = factor;
   termTail->next = tail;
+  termTail->inferred_type = TYPE_UNKNOWN;
 
   if (strcmp(op, "*") == 0) {
     termTail->mult_operator = MULT;
@@ -591,4 +828,33 @@ Type getLiteralType(char *searchType) {
     printf("Type unknow: %s\n", searchType);
     exit(1);
   }
+}
+
+/**
+ * @Statement  <call_statement> --> <function_call> ";"
+ */
+Statement *createStatement_CallStatement(Location *location,
+                                         FunctionCall *call) {
+  Statement *s = malloc(sizeof(Statement));
+
+  if (s == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  s->location = location;
+  s->type = CALL_STATEMENT;
+
+  s->assignment = NULL;
+  s->variable_declaration = NULL;
+  s->print_statement = NULL;
+  s->if_statement = NULL;
+  s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = call;
+
+  s->next = NULL;
+
+  return s;
 }

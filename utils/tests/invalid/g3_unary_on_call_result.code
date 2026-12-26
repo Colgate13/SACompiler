@@ -1,0 +1,3 @@
+// expect: unary '-' cannot be applied to 'string'
+fn string g() { return "x"; }
+print(-g());

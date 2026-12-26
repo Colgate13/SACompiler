@@ -1,0 +1,5 @@
+var int a; // end of line
+a = 4 / 2; /* inline */ print(a);
+/* spans
+   lines */
+print(a); // a / b is not a comment

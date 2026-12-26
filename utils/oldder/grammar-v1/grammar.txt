@@ -1,0 +1,79 @@
+<program> --> <statement_tail>
+
+<statement_tail>    --> <statement> <statement_tail>
+                     | ε
+
+<statement>          --> <print_statement>
+                    | <variable_declaration>
+                    | <assignment>
+                    | <if_statement>
+                    | <block>
+                    | <function_declaration>
+                    | <return>
+
+<block>             --> "{" <statement_tail> "}"
+
+// Statements Grammar
+<variable_declaration> --> "var" <type> <identifier> ";"
+<assignment>         --> <identifier> "=" <expression> ";"
+<print_statement>    --> "print(" <expression> ");"
+<function_declaration> --> "fn" <type> <identifier> "(" <parameter_tail> ")" <block>
+<if_statement>      --> "if" "(" <expression> ")" <statement>
+                        | "if" "(" <expression> ")" <statement> "else" <statement>
+<return>            --> "return" <expression> ";"
+
+<parameter_tail>    --> <parameter> 
+                        | <parameter_tail> "," <parameter>
+                        | ε
+
+<parameter>         --> <type> <identifier>
+
+
+// Expression Grammar (Contais the arithmetic operations and the relational operators)
+<expression>         --> <arithmetic_expression> <operator_relational>
+                          | <function_call>
+
+<function_call>      --> <identifier> "(" <argument_tail> ")"
+<argument_tail>     --> <argument>
+                    | <argument_tail> "," <argument>
+                    | ε
+<argument>          --> <expression>
+
+// Relational Operator Grammar
+<operator_relational> --> <relational_operator> <arithmetic_expression>
+                    | ε
+
+// Relational Operator Tokens
+<relational_operator> --> "==" | "!=" | "<" | "<=" | ">" | ">="
+
+// Arithmetic Expression Grammar
+<arithmetic_expression> --> <term> <arithmetic_expression_tail>
+<arithmetic_expression_tail> --> <add_operator> <term> <arithmetic_expression_tail>
+                    | ε
+
+// Arithmetic Operator Tokens
+<add_operator>       --> "+" | "-" // Addition and Subtraction
+<mult_operator>      --> "*" | "/" | "%" // Multiplication, Division and Modulus
+
+<term>               --> <factor> <term_tail>
+<term_tail>          --> <mult_operator> <factor> <term_tail>
+                    | ε
+
+<factor>             --> <number>
+                    | <identifier>
+                    | <string>
+                    | "(" <expression> ")"
+                    | <unary_operator> <factor> 
+
+<unary_operator>     --> "+" | "-"
+
+// Basic Tokens
+<number>   --> <int_literal> | <double_literal>
+
+<int_literal>   --> [0-9]+
+<double_literal> --> [0-9]+ "." [0-9]+
+<string>             --> '"' [a-zA-Z0-9_]* '"'
+<identifier>         --> [a-zA-Z_][a-zA-Z0-9_]*
+<type>               --> "int"
+                    | "double"
+                    | "string"

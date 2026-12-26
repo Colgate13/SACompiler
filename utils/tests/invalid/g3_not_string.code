@@ -1,0 +1,2 @@
+// expect: unary '!' requires an 'int' operand, got 'string'
+print(!"x");

@@ -3,6 +3,8 @@
 
 unsigned short int isDigit(char c);
 unsigned short int isLetter(char c);
+unsigned short int isIdentifierStart(char c);
+unsigned short int isIdentifierPart(char c);
 unsigned short int isLetterLowCase(char c);
 unsigned short int isLetterUpperCase(char c);
 unsigned short int isSpace(char c);
@@ -14,6 +16,7 @@ unsigned short int isLeftBrace(char c);
 unsigned short int isRightBrace(char c);
 unsigned short int isOperator(char c);
 unsigned short int isSemicolon(char c);
+unsigned short int isComma(char c);
 unsigned short int isEOF(char c);
 
 #endif

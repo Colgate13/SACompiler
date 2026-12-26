@@ -1,0 +1,2 @@
+// expect: Expected ; after variable declaration, found ','
+var int a , print(1);

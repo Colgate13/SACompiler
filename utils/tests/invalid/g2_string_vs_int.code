@@ -1,0 +1,2 @@
+// expect: incompatible types in relational operation
+var string s; s = "x"; if (1 == 1 + s) { print(1); }

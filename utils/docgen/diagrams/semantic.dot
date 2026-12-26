@@ -1,0 +1,92 @@
+// Semantic analysis: mirrors src/Semantic/Semantic.c
+// SEM#xxx IDs = the same as logSemantic() in the code and docs/semantic.md
+// Update when: a rule or type table changes, or a gap is found or fixed (orange nodes).
+digraph semantic {
+  rankdir=LR; bgcolor="white"; pad=0.3; nodesep=0.22; ranksep=0.5; compound=true;
+  node [fontname="DejaVu Sans" fontsize=11 shape=box style="rounded,filled" fillcolor="#F7FAFC" color="#4A5568" penwidth=1.1];
+  edge [color="#4A5568" arrowsize=0.6 fontname="DejaVu Sans" fontsize=9];
+
+  entry [label=<<b>SemanticAnalysis</b><br/><font point-size="9">pushScope(global)<br/>walks program.statement_tail</font>> fillcolor="#DCEBFF"];
+  dispatch [label=<<b>analyzeStatement</b><br/><font point-size="9">switch (statement-&gt;type)</font>> fillcolor="#DCEBFF"];
+  entry -> dispatch [label=" each statement"];
+
+  // ---- rules per statement ----
+  node [fillcolor="#C6F6D5"];
+  vd  [label=<<b>SEM#001 var</b><br/><font point-size="9">❌ name exists in ANY visible scope<br/>➕ inserts symbol (VARIABLE, type)</font>>];
+  asg [label=<<b>SEM#002 assignment</b><br/><font point-size="9">❌ variable not declared<br/>❌ type does not fit the variable (int → double ok)<br/>❌ target is a function<br/>✔ marks isUsed · sets target_type</font>>];
+  ifs [label=<<b>SEM#003 if</b><br/><font point-size="9">❌ condition is not int<br/>📥 new scope for then and for else</font>>];
+  prt [label=<<b>SEM#007 print</b><br/><font point-size="9">infers the expression type<br/>(any type is accepted)</font>>];
+  fn  [label=<<b>SEM#008–010, 016 fn</b><br/><font point-size="9">❌ name exists · ➕ FUNCTION symbol<br/>SEM#009 ❌ duplicate parameter<br/>📥 function scope with the parameters<br/>SEM#016 ❌ a path without return</font>>];
+  ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ outside a function<br/>❌ without an expression<br/>❌ type does not fit the return type (int → double ok)<br/>sets target_type</font>>];
+  blk [label=<<b>BLOCK</b><br/><font point-size="9">📥 pushScope · analyzes every statement · popScope</font>>];
+  cst [label=<<b>CALL f(...);</b><br/><font point-size="9">SEM#012–014 · value discarded</font>>];
+
+  dispatch -> vd  [label="VARIABLE_DECLARATION"];
+  dispatch -> asg [label="ASSIGNMENT"];
+  dispatch -> ifs [label="IF"];
+  dispatch -> prt [label="PRINT"];
+  dispatch -> fn  [label="FUNCTION_DECLARATION"];
+  dispatch -> ret [label="RETURN"];
+  dispatch -> blk [label="BLOCK"];
+  dispatch -> cst [label="CALL"];
+  ifs -> dispatch [style=dashed color="#718096" constraint=false label="then / else"];
+  fn  -> dispatch [style=dashed color="#718096" constraint=false label="body"];
+
+  // ---- type inference ----
+  subgraph cluster_infer {
+    label=<<b>Type inference</b> (recursive, follows the grammar; every node stores its inferred_type)>; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,filled"; fillcolor="#F0FFF4"; color="#9AE6B4"; margin=12;
+    node [fillcolor="white"];
+    iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#003: arithmetic [ relop arithmetic ]<br/>SEM#004: ❌ string vs non-string · relational → int</font>>];
+    iarit [label=<<b>inferArithmeticExpressionType</b><br/><font point-size="9">SEM#005: term { +|- term } (whole list)</font>>];
+    iterm [label=<<b>inferTermType</b><br/><font point-size="9">SEM#005: factor { *|/|% factor }</font>>];
+    ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)<br/>( expr ) → recursion<br/>SEM#017: -x +x need a number · !x needs int → int</font>>];
+    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">SEM#012 ❌ not declared / not a function<br/>SEM#013 ❌ argument count ≠ parameter count<br/>SEM#014 ❌ argument does not fit its parameter<br/>type = return type · sets declaration</font>>];
+    iexp -> iarit [label=" left / right"];
+    iarit -> iterm -> ifac;
+    ifac -> iexp [style=dashed constraint=false label="( expr )"];
+    ifac -> icall [label=" f(...)"];
+    icall -> iexp [style=dashed constraint=false label="each argument"];
+  }
+  asg -> iexp; prt -> iexp; ret -> iexp; ifs -> iexp; cst -> icall;
+
+  // ---- type tables ----
+  types [shape=plaintext style="" label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="5" color="#A0AEC0">
+      <tr><td colspan="4" bgcolor="#EDF2F7"><b>a + b  /  a - b</b></td></tr>
+      <tr><td bgcolor="#F7FAFC"></td><td bgcolor="#F7FAFC"><b>int</b></td><td bgcolor="#F7FAFC"><b>double</b></td><td bgcolor="#F7FAFC"><b>string</b></td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>int</b></td><td>int</td><td>double</td><td>string (+ only)</td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>double</b></td><td>double</td><td>double</td><td>string (+ only)</td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>string</b></td><td>string (+ only)</td><td>string (+ only)</td><td>string (+ only)</td></tr>
+      <tr><td colspan="4" border="0"> </td></tr>
+      <tr><td colspan="4" bgcolor="#EDF2F7"><b>a * b  /  a / b  /  a % b</b></td></tr>
+      <tr><td bgcolor="#F7FAFC"></td><td bgcolor="#F7FAFC"><b>int</b></td><td bgcolor="#F7FAFC"><b>double</b></td><td bgcolor="#F7FAFC"><b>string</b></td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>int</b></td><td>int</td><td>double (❌ %)</td><td bgcolor="#FED7D7">❌</td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>double</b></td><td>double (❌ %)</td><td>double (❌ %)</td><td bgcolor="#FED7D7">❌</td></tr>
+      <tr><td bgcolor="#F7FAFC"><b>string</b></td><td bgcolor="#FED7D7">❌</td><td bgcolor="#FED7D7">❌</td><td bgcolor="#FED7D7">❌</td></tr>
+      <tr><td colspan="4" border="0"> </td></tr>
+      <tr><td colspan="4" bgcolor="#EDF2F7"><b>relational  (== != &lt; &lt;= &gt; &gt;=)</b></td></tr>
+      <tr><td colspan="4" align="left">int/double mixed ✔ · string only with string · result = <b>int</b></td></tr>
+      <tr><td colspan="4" border="0"> </td></tr>
+      <tr><td colspan="4" bgcolor="#EDF2F7"><b>unary  (- + !)</b></td></tr>
+      <tr><td colspan="4" align="left">- + on int/double keep the type · ! on int → int · anything else ❌</td></tr>
+    </table>>];
+
+  // ---- scopes ----
+  scopes [shape=plaintext style="" label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#A0AEC0">
+      <tr><td bgcolor="#EDF2F7"><b>Scope stack (SymbolTable → next)</b></td></tr>
+      <tr><td align="left">top: innermost scope</td></tr>
+      <tr><td align="left">…</td></tr>
+      <tr><td align="left">global (scopeLevel 0)</td></tr>
+      <tr><td align="left" bgcolor="#FFFBEA"><font point-size="9">lookupSymbol walks EVERY scope:<br/>shadowing is not allowed (redeclaration error),<br/>except parameters, which may reuse a global name<br/>variables and functions share one namespace</font></td></tr>
+    </table>>];
+  iexp -> types [style=invis]; vd -> scopes [style=invis];
+
+  // ---- known gaps ----
+  gaps [shape=note fillcolor="#F0FFF4" color="#38A169" fontsize=10 label=<<table border="0" cellpadding="2" cellspacing="0">
+    <tr><td align="left"><b>Known gaps</b> (add a line when one is found)</td></tr>
+    <tr><td align="left">• none open</td></tr>
+  </table>>];
+  blk -> gaps [style=invis];
+}

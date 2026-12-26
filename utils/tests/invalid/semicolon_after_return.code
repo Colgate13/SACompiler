@@ -1,0 +1,2 @@
+// expect: Expected ; after return, found '}'
+fn int f() { return 1 }

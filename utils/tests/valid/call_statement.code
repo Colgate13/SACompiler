@@ -1,0 +1,3 @@
+fn int add(int x, int y) { return x + y; }
+add(1, 2);
+print(add(1, 2));

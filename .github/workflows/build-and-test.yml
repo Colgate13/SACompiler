@@ -1,22 +1,36 @@
-name: Build and Test
+name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 
 jobs:
-  build_and_test:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
-      - name: Compile the project # Compile the project
-        run: make
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang
 
-      - name: Run tests # Run the tests
-        run: ./bin/SACompiler utils/exemples/general/exemple.code ./test-out.json
+      - name: Build (warnings are errors)
+        run: make CFLAGS="-g -Wall -Wextra -Werror"
 
-      - name: Upload test results # Upload the test results
+      - name: Compile the main example
+        run: ./bin/SACompiler utils/examples/example.code ./ast.json
+
+      - name: Test suite
+        run: make test
+
+      - name: Test suite with AddressSanitizer and UBSan
+        run: make test-asan
+
+      - name: Validate the grammar
+        run: make docs-check
+
+      - name: Upload the AST of the main example
         uses: actions/upload-artifact@v4
         with:
-          path: test-out.json
-          name: test-results
+          name: example-ast
+          path: ast.json

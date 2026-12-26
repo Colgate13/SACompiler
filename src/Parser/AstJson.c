@@ -3,6 +3,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char *typeName(Type type) {
+  switch (type) {
+  case TYPE_INT:
+    return "int";
+  case TYPE_DOUBLE:
+    return "double";
+  case TYPE_STRING:
+    return "string";
+  default:
+    return "unknown";
+  }
+}
+
+// Types filled in by the semantic analysis (G7); "unknown" if it did not run
+static void addType(cJSON *object, const char *key, Type type) {
+  cJSON_AddItemToObject(object, key, cJSON_CreateString(typeName(type)));
+}
+
 cJSON *checkLocation(Location *Location) {
   if (Location == NULL) {
     printf("Location without Location\n");
@@ -48,8 +66,12 @@ cJSON *AstConsumerFactor(Factor *factor) {
     cJSON_AddItemToObject(jsonFactor, "Expression",
                           AstConsumerExpression(factor->expression));
   } else if (factor->number != NULL) {
-    if (factor->number->type == TYPE_INT) cJSON_AddItemToObject(jsonFactor, "Number", cJSON_CreateNumber(factor->number->int_value));
-    else if (factor->number->type == TYPE_DOUBLE) cJSON_AddItemToObject(jsonFactor, "Number", cJSON_CreateNumber(factor->number->double_value));
+    if (factor->number->type == TYPE_INT)
+      cJSON_AddItemToObject(jsonFactor, "Number",
+                            cJSON_CreateNumber(factor->number->int_value));
+    else if (factor->number->type == TYPE_DOUBLE)
+      cJSON_AddItemToObject(jsonFactor, "Number",
+                            cJSON_CreateNumber(factor->number->double_value));
     else {
       printf("Factor with number of unknown type\n");
       exit(1);
@@ -65,16 +87,60 @@ cJSON *AstConsumerFactor(Factor *factor) {
                           cJSON_CreateString(factor->unary_operator));
     cJSON_AddItemToObject(jsonFactor, "Factor",
                           AstConsumerFactor(factor->factor));
-  }
-   else {
+  } else if (factor->function_call != NULL) {
+    cJSON_AddItemToObject(jsonFactor, "FunctionCall",
+                          AstConsumerFunctionCall(factor->function_call));
+  } else {
     printf("Factor without factor\n");
     exit(1);
   }
 
+  addType(jsonFactor, "InferredType", factor->inferred_type);
   cJSON_AddItemToObject(jsonFactor, "Location",
                         checkLocation(factor->location));
 
   return jsonFactor;
+}
+
+cJSON *AstConsumerArgumentTail(ArgumentTail *at) {
+  if (at == NULL) {
+    printf("ArgumentTail without argument_tail\n");
+    exit(1);
+  }
+
+  cJSON *jsonAt = cJSON_CreateObject();
+
+  cJSON_AddItemToObject(jsonAt, "Expression",
+                        AstConsumerExpression(at->expression));
+  if (at->next != NULL) {
+    cJSON_AddItemToObject(jsonAt, "ArgumentTail",
+                          AstConsumerArgumentTail(at->next));
+  }
+  cJSON_AddItemToObject(jsonAt, "Location", checkLocation(at->location));
+
+  return jsonAt;
+}
+
+cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
+  if (fc == NULL) {
+    printf("FunctionCall without function_call\n");
+    exit(1);
+  }
+
+  cJSON *jsonFc = cJSON_CreateObject();
+
+  cJSON_AddItemToObject(jsonFc, "Identifier",
+                        AstConsumerIdentifier(fc->identifier));
+  if (fc->argument_tail != NULL) {
+    cJSON_AddItemToObject(jsonFc, "ArgumentTail",
+                          AstConsumerArgumentTail(fc->argument_tail));
+  }
+  if (fc->declaration != NULL) {
+    addType(jsonFc, "ReturnType", fc->declaration->type);
+  }
+  cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
+
+  return jsonFc;
 }
 
 cJSON *AstConsumerTermTail(TermTail *tt) {
@@ -90,12 +156,14 @@ cJSON *AstConsumerTermTail(TermTail *tt) {
     exit(1);
   }
 
-  cJSON_AddItemToObject(jsonTt, "MultOperator", cJSON_CreateNumber(tt->mult_operator));
+  cJSON_AddItemToObject(jsonTt, "MultOperator",
+                        cJSON_CreateNumber(tt->mult_operator));
   cJSON_AddItemToObject(jsonTt, "Factor", AstConsumerFactor(tt->factor));
   if (tt->next != NULL) {
     cJSON_AddItemToObject(jsonTt, "TermTail", AstConsumerTermTail(tt->next));
   }
 
+  addType(jsonTt, "InferredType", tt->inferred_type);
   cJSON_AddItemToObject(jsonTt, "Location", checkLocation(tt->location));
 
   return jsonTt;
@@ -115,6 +183,7 @@ cJSON *AstConsumerTerm(Term *term) {
   if (term->term_tail != NULL)
     cJSON_AddItemToObject(jsonTerm, "TermTail",
                           AstConsumerTermTail(term->term_tail));
+  addType(jsonTerm, "InferredType", term->inferred_type);
   cJSON_AddItemToObject(jsonTerm, "Location", checkLocation(term->location));
 
   return jsonTerm;
@@ -149,6 +218,7 @@ cJSON *AstConsumerArithmeticExpressionTail(ArithmeticExpressionTail *aet) {
   if (aet->next != NULL)
     cJSON_AddItemToObject(jsonAet, "ArithmeticExpressionTail",
                           AstConsumerArithmeticExpressionTail(aet->next));
+  addType(jsonAet, "InferredType", aet->inferred_type);
   cJSON_AddItemToObject(jsonAet, "Location", checkLocation(aet->location));
 
   return jsonAet;
@@ -163,19 +233,20 @@ cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae) {
   cJSON *jsonAe = cJSON_CreateObject();
 
   cJSON_AddItemToObject(jsonAe, "Term", AstConsumerTerm(ae->term));
-  
+
   if (ae->arithmetic_expression_tail != NULL) {
     cJSON_AddItemToObject(
         jsonAe, "ArithmeticExpressionTail",
         AstConsumerArithmeticExpressionTail(ae->arithmetic_expression_tail));
   }
 
+  addType(jsonAe, "InferredType", ae->inferred_type);
   cJSON_AddItemToObject(jsonAe, "Location", checkLocation(ae->location));
 
   return jsonAe;
 }
 
-cJSON *AstConsumerOperatorRelational(OperatorRelational *or) {
+cJSON *AstConsumerOperatorRelational(OperatorRelational * or) {
   if (or == NULL) {
     printf("OperatorRelational without operator_relational\n");
     exit(1);
@@ -206,6 +277,7 @@ cJSON *AstConsumerExpression(Expression *expr) {
     cJSON_AddItemToObject(
         jsonExpr, "OperatorRelational",
         AstConsumerOperatorRelational(expr->operator_relational));
+  addType(jsonExpr, "InferredType", expr->inferred_type);
   cJSON_AddItemToObject(jsonExpr, "Location", checkLocation(expr->location));
 
   return jsonExpr;
@@ -251,6 +323,7 @@ cJSON *AstConsumerAssignmentStatement(Assignment *ag) {
                         AstConsumerIdentifier(ag->identifier));
   cJSON_AddItemToObject(jsonAg, "Expression",
                         AstConsumerExpression(ag->expression));
+  addType(jsonAg, "TargetType", ag->target_type);
   cJSON_AddItemToObject(jsonAg, "Location", checkLocation(ag->location));
 
   return jsonAg;
@@ -265,11 +338,51 @@ cJSON *AstConsumerIfStatement(IfStatement *is) {
   cJSON *jsonIs = cJSON_CreateObject();
   cJSON_AddItemToObject(jsonIs, "Expression",
                         AstConsumerExpression(is->expression));
-  cJSON_AddItemToObject(jsonIs, "ThenStatement", AstConsumerStatement(is->then_statement));
-  cJSON_AddItemToObject(jsonIs, "ElseStatement", AstConsumerStatement(is->else_statement));
+  cJSON_AddItemToObject(jsonIs, "ThenStatement",
+                        AstConsumerStatement(is->then_statement));
+  cJSON_AddItemToObject(jsonIs, "ElseStatement",
+                        AstConsumerStatement(is->else_statement));
   cJSON_AddItemToObject(jsonIs, "Location", checkLocation(is->location));
 
   return jsonIs;
+}
+
+cJSON *AstConsumerReturnStatement(Return *rn) {
+  if (rn == NULL) {
+    printf("AstConsumerReturnStatement without return\n");
+    exit(1);
+  }
+
+  cJSON *jsonRn = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonRn, "Expression",
+                        AstConsumerExpression(rn->expression));
+  addType(jsonRn, "TargetType", rn->target_type);
+  cJSON_AddItemToObject(jsonRn, "Location", checkLocation(rn->location));
+
+  return jsonRn;
+}
+
+cJSON *
+AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn) {
+  if (fn == NULL) {
+    printf("AstConsumeFunctionDeclarationStatement without function\n");
+    exit(1);
+  }
+
+  cJSON *jsonFn = cJSON_CreateObject();
+  cJSON_AddNumberToObject(jsonFn, "Type", fn->type);
+  cJSON_AddItemToObject(jsonFn, "Identifier",
+                        AstConsumerIdentifier(fn->identifier));
+
+  if (fn->parameter_tail != NULL) {
+    cJSON_AddItemToObject(jsonFn, "ParameterTail",
+                          AstConsumerParameterTail(fn->parameter_tail));
+  }
+
+  cJSON_AddItemToObject(jsonFn, "Block", AstConsumerBlock(fn->block));
+  cJSON_AddItemToObject(jsonFn, "Location", checkLocation(fn->location));
+
+  return jsonFn;
 }
 
 cJSON *AstConsumerStatement(Statement *st) {
@@ -330,6 +443,31 @@ cJSON *AstConsumerStatement(Statement *st) {
     cJSON *jsonBlock = AstConsumerBlock(st->block);
     cJSON_AddItemToObject(jsonSt, "Block", jsonBlock);
     break;
+  case FUNCTION_DECLARATION_STATEMENT:
+    if (st->function_declaration == NULL) {
+      printf("FunctionDeclarationStatement without function_declaration\n");
+      exit(1);
+    }
+
+    cJSON *jsonFunctionDeclaration =
+        AstConsumeFunctionDeclarationStatement(st->function_declaration);
+    cJSON_AddItemToObject(jsonSt, "FunctionDeclarationStatement",
+                          jsonFunctionDeclaration);
+    break;
+  case RETURN_STATEMENT:
+    if (st->return_statement == NULL) {
+      printf("ReturnStatement without return_statement\n");
+      exit(1);
+    }
+
+    cJSON *jsonReturnStatement =
+        AstConsumerReturnStatement(st->return_statement);
+    cJSON_AddItemToObject(jsonSt, "ReturnStatement", jsonReturnStatement);
+    break;
+  case CALL_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "CallStatement",
+                          AstConsumerFunctionCall(st->function_call));
+    break;
   default:
     printf("Statement type unknow: %d\n", st->type);
     exit(1);
@@ -366,6 +504,40 @@ cJSON *AstConsumerStatementTail(StatementTail *st) {
   return jsonSt;
 }
 
+cJSON *AstConsumerParameter(Parameter *param) {
+  if (param == NULL) {
+    printf("Parameter without parameter\n");
+    exit(1);
+  }
+
+  cJSON *jsonParam = cJSON_CreateObject();
+  cJSON_AddNumberToObject(jsonParam, "Type", param->type);
+  cJSON_AddItemToObject(jsonParam, "Identifier",
+                        AstConsumerIdentifier(param->identifier));
+  cJSON_AddItemToObject(jsonParam, "Location", checkLocation(param->location));
+
+  return jsonParam;
+}
+
+cJSON *AstConsumerParameterTail(ParameterTail *pt) {
+  if (pt == NULL) {
+    printf("ParameterTail without parameter_tail\n");
+    exit(1);
+  }
+
+  cJSON *jsonPt = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonPt, "Parameter",
+                        AstConsumerParameter(pt->parameter));
+  if (pt->next != NULL) {
+    cJSON_AddItemToObject(jsonPt, "ParameterTail",
+                          AstConsumerParameterTail(pt->next));
+  }
+
+  cJSON_AddItemToObject(jsonPt, "Location", checkLocation(pt->location));
+
+  return jsonPt;
+}
+
 cJSON *AstConsumerBlock(Block *block) {
   if (block == NULL) {
     printf("Block without block\n");
@@ -387,21 +559,23 @@ void createOutputFile(cJSON *json, char *fileOutputAst) {
     exit(1);
   }
 
-  fprintf(file, "%s", cJSON_Print(json));
+  char *text = cJSON_Print(json);
+  fprintf(file, "%s", text);
+  cJSON_free(text);
   fclose(file);
-  printf("File output: %s\n", fileOutputAst);
+  if (LOGS == 1) {
+    printf("File output: %s\n", fileOutputAst);
+  }
 }
 
 void AstJsonConsumer(Program program, char *fileOutputAst) {
   cJSON *jsonProgram = cJSON_CreateObject();
   cJSON *jsonStatementTail = AstConsumerStatementTail(program.statement_tail);
 
-  if (jsonStatementTail == NULL) {
-    printf("StatementTail without statement_tail\n");
-    exit(1);
+  // An empty program (empty file or only comments) has no statements
+  if (jsonStatementTail != NULL) {
+    cJSON_AddItemToObject(jsonProgram, "StatementTail", jsonStatementTail);
   }
-
-  cJSON_AddItemToObject(jsonProgram, "StatementTail", jsonStatementTail);
   cJSON *jsonLocation = checkLocation(program.location);
   cJSON_AddItemToObject(jsonProgram, "Location", jsonLocation);
   createOutputFile(jsonProgram, fileOutputAst);

@@ -1,0 +1,4 @@
+# C style for src/ (run `make format`). libs/ is third-party and is not formatted.
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 80

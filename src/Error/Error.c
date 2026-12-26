@@ -8,6 +8,9 @@
 #define ANSI_COLOR_RESET "\x1b[0m"
 
 void removeNewline(char *str) {
+  if (str == NULL) {
+    return;
+  }
   unsigned long length = strlen(str);
   if (length > 0 && str[length - 1] == '\n') {
     str[length - 1] = '\0';
@@ -43,7 +46,7 @@ void throwParserError(int code, char *message, int line, int column,
           Error.code, Error.message);
   fprintf(stderr, ANSI_COLOR_RESET "Position: Line %d, Column %d\n",
           Error.metadata.line + 1, Error.metadata.column + 1);
-  fprintf(stderr, "%s\n", contentLine);
+  fprintf(stderr, "%s\n", contentLine ? contentLine : "<end of file>");
   printArrow(Error.metadata.column - 1);
 
   exit(Error.code);
@@ -62,7 +65,7 @@ void throwLexicalError(int code, char *message, int line, int column,
           Error.code, Error.message);
   fprintf(stderr, ANSI_COLOR_RESET "Position: Line %d, Column %d\n",
           Error.metadata.line + 1, Error.metadata.column + 1);
-  fprintf(stderr, "%s\n", contentLine);
+  fprintf(stderr, "%s\n", contentLine ? contentLine : "<end of file>");
   printArrow(Error.metadata.column);
 
   exit(Error.code);

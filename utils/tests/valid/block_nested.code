@@ -1,0 +1,1 @@
+{ var int a; { var int b; b = a; } a = 2; }

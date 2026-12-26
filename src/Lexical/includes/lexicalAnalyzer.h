@@ -17,6 +17,7 @@ typedef struct {
   unsigned short int positionCount;
   unsigned int lineCount;
   unsigned short int isEOF;
+  unsigned short int inBlockComment; // inside /* ... */ (may span lines)
 } LexicalAnalyzer;
 
 LexicalAnalyzer *createLexicalAnalyzer(const char *filePath);

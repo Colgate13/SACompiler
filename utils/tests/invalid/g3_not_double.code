@@ -1,0 +1,2 @@
+// expect: unary '!' requires an 'int' operand, got 'double'
+print(!5.0);

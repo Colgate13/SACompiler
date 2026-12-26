@@ -1,0 +1,2 @@
+// expect: Invalid character '.'
+var double d; d = 1.2.3;

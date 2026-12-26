@@ -1,0 +1,2 @@
+// expect: Variable 'a' not declared
+{ var int a; } a = 1;

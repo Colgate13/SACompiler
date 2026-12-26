@@ -1,4 +1,13 @@
-bin
-lib
-output.json
-out.json
+# Build output
+bin/
+lib/
+*.o
+
+# AST JSON written by the compiler (second argument)
+*.json
+!.vscode/*.json
+
+# Editors and OS
+.idea/
+*.swp
+.DS_Store
