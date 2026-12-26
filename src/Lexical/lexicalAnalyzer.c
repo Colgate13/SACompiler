@@ -223,6 +223,7 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   lexicalAnalyzer->line = NULL;
   lexicalAnalyzer->isEOF = 0;
   lexicalAnalyzer->lineCount = 0;
+  lexicalAnalyzer->positionCount = 0;
 
   return lexicalAnalyzer;
 }

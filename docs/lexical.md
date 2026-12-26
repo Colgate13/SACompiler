@@ -57,6 +57,5 @@ Também ficam a cargo do parser (`ParserStatement`):
 | L1 | `_` não é aceito em identificadores (`isLetter` não inclui `_`) | `Scanners.c` |
 | L2 | O estado 3 aceita vários pontos: `1.2.3` vira NUMBER e o valor sai de `atof` | estado 3 |
 | L3 | 5→7 junta **quaisquer** dois operadores: `a=-5` vira `=-` (use `a = -5`) | estado 5 |
-| L5 | `lineCount` não é inicializado em `createLexicalAnalyzer`, então as linhas nos erros e na AST saem com lixo | `lexicalAnalyzer.c` |
 
 <!-- Ao corrigir uma limitação: remova a linha aqui E a nota em utils/docgen/diagrams/lexer.dot -->

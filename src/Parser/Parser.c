@@ -358,7 +358,7 @@ IfStatement *ParserIfStatement(Parser *parser) {
 /**
  * @details Implements <function_declaration>
  */
-IfStatement *ParserFunctionDeclarationStatement(Parser *parser) {
+FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
@@ -419,6 +419,11 @@ IfStatement *ParserFunctionDeclarationStatement(Parser *parser) {
       exit(1);
     }
   }
+
+  throwParserError(1, "Expected identifier on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
+                    parser->lexicalAnalyzer->positionCount,
+                    parser->lexicalAnalyzer->line);
+  exit(1);
 }
 
 Return *ParserReturnStatement(Parser *parser) {
