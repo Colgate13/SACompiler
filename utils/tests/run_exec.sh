@@ -56,15 +56,16 @@ report_fail() { # name reason [detail_file]
   fi
 }
 
-# Values of a directive, one per line, in source order
+# Values of a directive, one per line, in source order. A trailing CR (a case
+# file with CRLF line ends, from a Windows or autocrlf checkout) is dropped.
 directives() { # file name
-  sed -n "s|^[[:space:]]*// $2: \{0,1\}||p" "$1" | grep -v '^$' || true
+  sed -e 's/\r$//' "$1" | sed -n "s|^[[:space:]]*// $2: \{0,1\}||p" | grep -v '^$' || true
 }
 has_directive() { grep -qE "^[[:space:]]*// $2:" "$1"; }
 
 # Expected stdout: every expect-output line, keeping empty ones
 expected_output() { # file
-  sed -n -E 's|^[[:space:]]*// expect-output:( (.*))?$|\2|p' "$1"
+  sed -e 's/\r$//' "$1" | sed -n -E 's|^[[:space:]]*// expect-output:( (.*))?$|\2|p'
 }
 
 # Checks that every pattern of $2 (one per line) occurs in $1 in order
