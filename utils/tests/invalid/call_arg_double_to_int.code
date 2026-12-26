@@ -1,0 +1,6 @@
+// expect: Argument 1 of 'add' ('x') expects 'int', got 'double'
+fn int add(int x, int y) { return x + y; }
+fn double multiply(double x, double y) { return x * y; }
+fn string greet(string name) { return "Hello, " + name; }
+fn int zero() { return 0; }
+var int r; r = add(1.5, 2);

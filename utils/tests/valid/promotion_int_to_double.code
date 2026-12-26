@@ -1,0 +1,1 @@
+var double d; d = 1; d = 2 + 3; print(d);

@@ -1,0 +1,2 @@
+// expect: Duplicate parameter name 'x'
+fn int f(int x, int x) { return x; }

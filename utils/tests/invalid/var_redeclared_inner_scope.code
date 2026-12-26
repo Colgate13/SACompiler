@@ -1,0 +1,2 @@
+// expect: already declared
+var int a; { var int a; }

@@ -17,6 +17,10 @@ utils/
 │       ├── lexer.dot       autômato léxico
 │       ├── ast.dot         structs da AST
 │       └── semantic.dot    regras semânticas e inferência de tipos
+├── tests/                  suíte de testes (rodada no CI)
+│   ├── run.sh              runner: bash utils/tests/run.sh [-v]  ·  ASAN=1 para AddressSanitizer
+│   ├── valid/              programas que precisam compilar (exit 0)
+│   └── invalid/            programas que precisam falhar com a mensagem da 1ª linha "// expect: ..."
 ├── proposals/              rascunhos de features futuras
 │   ├── grammar-next.txt
 │   └── memory-management.md
@@ -37,6 +41,18 @@ docs/                       📄 resultado final, sem código
 ```
 
 ✏️ = edite · 🤖 = gerado pelo `build.py` (não edite à mão)
+
+## Testes
+
+```bash
+make && bash utils/tests/run.sh        # todos os casos
+ASAN=1 bash utils/tests/run.sh -v      # com AddressSanitizer, mostrando a saída das falhas
+```
+
+- **Caso válido:** um arquivo `.code` em `utils/tests/valid/`. Os exemplos de `utils/exemples/general/` também entram.
+- **Caso inválido:** um arquivo `.code` em `utils/tests/invalid/` cuja 1ª linha é `// expect: <trecho da mensagem de erro>`.
+  O runner remove essa linha, compila e exige exit 1 com o trecho na saída.
+- Todo bug corrigido ganha um caso (o nome do arquivo diz o ticket, ex.: `g1_if_body.code`).
 
 ## Como atualizar
 

@@ -1,0 +1,6 @@
+// expect: Type mismatch in assignment to 'r'
+fn int add(int x, int y) { return x + y; }
+fn double multiply(double x, double y) { return x * y; }
+fn string greet(string name) { return "Hello, " + name; }
+fn int zero() { return 0; }
+var int r; r = greet("x");

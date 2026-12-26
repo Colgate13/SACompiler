@@ -1,0 +1,2 @@
+// expect: Expected identifier on ParserFunctionDeclarationStatement
+fn int 5(int x) { return x; }

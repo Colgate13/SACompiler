@@ -1,0 +1,2 @@
+// expect: Variable 'b' not declared
+if (1) { print(1); } else { var int a; b = 1; }

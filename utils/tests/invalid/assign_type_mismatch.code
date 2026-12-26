@@ -1,0 +1,2 @@
+// expect: Type mismatch in assignment to 'i'
+var int i; i = 1.5;

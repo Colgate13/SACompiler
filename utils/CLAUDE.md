@@ -61,8 +61,14 @@ Depois, **abra os PNGs gerados** (`docs/images/*.png`) e confira se o layout fic
   Quando uma proposta for implementada, passe o conteúdo para `utils/docgen/grammar.ebnf` / `docs/semantic.md` e mova o rascunho para `oldder/`.
 - `oldder/`: material histórico. Não atualize, só consulte. Novos itens obsoletos vão para lá, na subpasta temática.
 
+## Testes
+
+`utils/tests/run.sh` roda no CI (normal + `ASAN=1`). Toda correção ou feature ganha casos em
+`utils/tests/valid/` ou `utils/tests/invalid/` (1ª linha `// expect: <trecho da mensagem>`), e a suíte precisa passar antes do commit.
+
 ## Checklist rápido
 
+0. [ ] `make && bash utils/tests/run.sh` e `ASAN=1 bash utils/tests/run.sh` passam, com casos novos para a mudança
 1. [ ] Editei a fonte certa (mapa acima)
 2. [ ] `python3 utils/docgen/build.py` rodou sem erro
 3. [ ] Conferi os PNGs gerados

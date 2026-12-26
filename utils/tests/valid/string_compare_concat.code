@@ -1,0 +1,1 @@
+var string s; s = "a" + 1; if (s == "a1") { print(s); }

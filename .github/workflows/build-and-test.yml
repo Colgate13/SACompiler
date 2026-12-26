@@ -15,6 +15,12 @@ jobs:
       - name: Run tests # Run the tests
         run: ./bin/SACompiler utils/exemples/general/exemple.code ./test-out.json
 
+      - name: Test suite (valid + invalid cases)
+        run: bash utils/tests/run.sh -v
+
+      - name: Test suite with AddressSanitizer
+        run: ASAN=1 bash utils/tests/run.sh -v
+
       - name: Upload test results # Upload the test results
         uses: actions/upload-artifact@v4
         with:

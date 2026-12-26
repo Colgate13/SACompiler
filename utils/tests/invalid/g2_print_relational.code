@@ -1,0 +1,2 @@
+// expect: variable 'c' not declared
+print(1 == c);

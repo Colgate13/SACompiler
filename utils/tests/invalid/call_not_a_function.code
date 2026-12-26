@@ -1,0 +1,2 @@
+// expect: 'x' is not a function
+var int x; var int r; r = x(1);
