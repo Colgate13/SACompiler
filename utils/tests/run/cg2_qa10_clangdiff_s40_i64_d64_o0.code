@@ -1,0 +1,66 @@
+var double v1;
+v1 = ((v1 * (2 + (0.1 != v1))) >= ((v1 < (-3)) < (v1 >= 100)));
+v1 = ((+((2 == 100))));
+var double v2;
+var int v3;
+v3 = (+2);
+var double v4;
+print(v2);
+var int v5;
+var int v6;
+var double v7;
+{
+  v2 = 2;
+  print(15);
+}
+v6 = 7;
+print((-(((v3 + 127) / 3.5) + ((9223372036854775807 + v4) == (100 % 7)))));
+{
+  {
+    var double v8;
+    print(((0.0 > v6) * v6));
+    v6 = 2;
+  }
+  var int v8;
+  var double v10;
+}
+var double v11;
+v4 = (v2 >= (((v7 >= v2) + (9223372036854775807 <= v11)) - ((v2 == v2) > 123456789.125)));
+{
+  var double v10;
+  var int v8;
+  print(v6);
+  {
+    print(((!(+(7 - v6))) < ((+(v10 > v10)) * ((v11 != 1000000.5) <= (-v1)))));
+    {
+      v3 = (v8 + ((v1 * 100.75) == v8));
+      v7 = (2 - ((v8 - v3) % (-2)));
+    }
+    {
+      {
+        print(v11);
+        v6 = (-(3 <= ((v11 >= 9223372036854775807) >= (1 % v3))));
+        print(v4);
+        var double v14;
+      }
+      print(v4);
+      v7 = ((v4 != ((1 % 10) <= (-v2))) >= (65504.0 > ((v6 > 7) > v11)));
+      v3 = (-v8);
+      v5 = (!(+(v8 / 2)));
+    }
+  }
+  var double v15;
+}
+// QA10 differential case (random program over int/double globals, nested block locals and
+// sibling name reuse, seed 40); expected output produced by an equivalent C program compiled
+// by clang (-fwrapv, intN_t wrapping, IEEE double), doubles formatted with the documented shortest-digit format.
+// compile-flags: -C int.bits=64 -C double.bits=64 -C opt.level=0 -g
+// expect-output: 0.0
+// expect-output: 15
+// expect-output: -36.857142857142854
+// expect-output: 0
+// expect-output: 2
+// expect-output: 0
+// expect-output: 0.0
+// expect-output: 1.0
+// expect-output: 1.0

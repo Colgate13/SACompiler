@@ -1,0 +1,22 @@
+// QA10: double.bits = 32: the smallest float subnormal, a literal that underflows to 0.0,
+// int -> float promotion that rounds (2^31 - 1 and 2^24 + 1), digits printed from the
+// shortest float representation padded with zeros.
+// compile-flags: -C double.bits=32
+// expect-output: 1e-45
+// expect-output: 0.0
+// expect-output: 2147483600.0
+// expect-output: 16777216.0
+// expect-output: 16777216.0
+// expect-output: 1
+print(0.000000000000000000000000000000000000000000001);
+print(0.0000000000000000000000000000000000000000000001);
+var int a;
+var double d;
+a = 2147483647;
+d = a;
+print(d);
+a = 16777217;
+d = a;
+print(d);
+print(16777217.0);
+print(d == a);

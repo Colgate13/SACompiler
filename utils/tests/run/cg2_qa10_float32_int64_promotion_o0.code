@@ -1,0 +1,16 @@
+// QA10: int.bits = 64 with double.bits = 32 at -O0: INT64_MAX converts to float once
+// (9223372036854775808 = 2^63), in an assignment and in a mixed '+'.
+// compile-flags: -C int.bits=64 -C double.bits=32 -C opt.level=0
+// expect-output: 9.223372e+18
+// expect-output: 9.223372e+18
+// expect-output: 1
+// check-ir: sitofp i64
+// check-ir: to float
+var int a;
+var double d;
+a = 9223372036854775807;
+d = a;
+print(d);
+d = a + 0.0;
+print(d);
+print(d >= 9223372036854775000.0);

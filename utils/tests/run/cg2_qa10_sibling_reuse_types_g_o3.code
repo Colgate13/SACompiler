@@ -1,0 +1,42 @@
+// QA10: sibling blocks reuse one name with int, double and string types, a global
+// declared after them reuses it again, with -g -O3 (each declaration has its own
+// storage and debug variable).
+// compile-flags: -g -C opt.level=3
+// expect-output: 5
+// expect-output: 5.0
+// expect-output: 1
+// expect-output: 0.0
+// expect-output: 1.5
+// expect-output: 0
+// expect-output: 7
+var int g;
+{
+  var int x;
+  x = 5;
+  {
+    var double y;
+    y = x;
+    print(x);
+    print(y);
+  }
+  {
+    var string y;
+    var string z;
+    z = y;
+    y = z;
+    print(1);
+  }
+}
+{
+  var double x;
+  print(x);
+  x = 1.5;
+  print(x);
+}
+{
+  var int x;
+  print(x);
+}
+var int x;
+x = 7;
+print(x);
