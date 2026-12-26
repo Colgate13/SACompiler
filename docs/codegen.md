@@ -153,6 +153,10 @@ SACompiler [options] <file.code> [ast.json]
 | 2nd positional argument | write the AST as JSON to that file (typed when sema ran); kept for compatibility |
 
 Every error exits with status 1. A successful compilation prints nothing on stdout unless a dump is requested.
+The input must be an existing file that is not a directory; `-` (standard input) is not supported. Output files are
+written by the driver itself (the back-end emits into memory): a write error is a `CodeGen` diagnostic naming the
+file, and a partially written file is removed. Anything written to stdout (dumps, `-o -`, `--print-config`,
+`--help`) is flushed and checked before exiting, so a write error there (`> /dev/full`, a closed pipe) exits with 1.
 Diagnostics are colored only when stderr is a terminal; `NO_COLOR` disables colors, `CLICOLOR_FORCE=1` forces them.
 Positions are `Line L, Column C` with both counted from 1; the column is the **start** of the offending token.
 
@@ -171,6 +175,9 @@ Each layer can be inspected on its own:
 | debugging the executable | `-g`, then `gdb ./prog` |
 
 An invalid LLVM module is an internal compiler error: the verifier message is printed, and with `-v` the whole module too.
+
+The parser pulls tokens from the lexer on demand, so lexing is timed inside `parse`; a separate `lex` row
+appears only with `--dump=tokens` or `--stop-after=lex`, which run an extra lexing pass.
 
 ```
 $ SACompiler --time-phases prog.code

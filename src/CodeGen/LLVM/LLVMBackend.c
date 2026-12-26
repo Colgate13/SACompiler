@@ -16,6 +16,7 @@
 #include <llvm-c/TargetMachine.h>
 #include <llvm-c/Transforms/PassBuilder.h>
 
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -327,63 +328,75 @@ static int llvmOptimize(void *opaque) {
   return verifyModule(state, "after optimization");
 }
 
-static int emitToStdout(LLVMBackendState *state, BackendArtifact artifact) {
-  if (artifact == BACKEND_ARTIFACT_IR) {
-    char *ir = LLVMPrintModuleToString(state->module);
-    fputs(ir, stdout);
-    LLVMDisposeMessage(ir);
+// Writes `size` bytes to `path` ("-" = stdout). LLVM's own file streams are
+// not used: they abort with "LLVM ERROR: IO failure" on a write error instead
+// of returning it. A partially written file is removed.
+static int writeOutput(const char *path, const char *data, size_t size) {
+  if (strcmp(path, "-") == 0) {
+    errno = 0;
+    size_t written = fwrite(data, 1, size, stdout);
+    int failed = written != size || fflush(stdout) != 0 || ferror(stdout);
+    if (failed) {
+      reportError(COMPONENT, "cannot write to standard output: %s",
+                  errno != 0 ? strerror(errno) : "write error");
+      return -1;
+    }
     return 0;
   }
-  if (artifact != BACKEND_ARTIFACT_ASM) {
+
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    reportError(COMPONENT, "cannot write '%s': %s", path, strerror(errno));
+    return -1;
+  }
+  errno = 0;
+  size_t written = fwrite(data, 1, size, file);
+  int failed = written != size || fflush(file) != 0 || ferror(file);
+  int savedErrno = errno;
+  if (fclose(file) != 0 && !failed) {
+    failed = 1;
+    savedErrno = errno;
+  }
+  if (failed) {
+    reportError(COMPONENT, "cannot write '%s': %s", path,
+                savedErrno != 0 ? strerror(savedErrno) : "write error");
+    unlink(path);
+    return -1;
+  }
+  return 0;
+}
+
+static int llvmEmit(void *opaque, BackendArtifact artifact, const char *path) {
+  LLVMBackendState *state = opaque;
+
+  if (artifact == BACKEND_ARTIFACT_IR) {
+    char *ir = LLVMPrintModuleToString(state->module);
+    int status = writeOutput(path, ir, strlen(ir));
+    LLVMDisposeMessage(ir);
+    return status;
+  }
+
+  if (artifact == BACKEND_ARTIFACT_OBJECT && strcmp(path, "-") == 0) {
     reportError(COMPONENT, "object files cannot be written to stdout");
     return -1;
   }
 
   char *message = NULL;
   LLVMMemoryBufferRef buffer = NULL;
-  if (LLVMTargetMachineEmitToMemoryBuffer(state->targetMachine, state->module,
-                                          LLVMAssemblyFile, &message,
-                                          &buffer) != 0) {
-    reportError(COMPONENT, "cannot generate assembly: %s", message);
-    LLVMDisposeMessage(message);
-    return -1;
-  }
-  fwrite(LLVMGetBufferStart(buffer), 1, LLVMGetBufferSize(buffer), stdout);
-  LLVMDisposeMemoryBuffer(buffer);
-  return 0;
-}
-
-static int llvmEmit(void *opaque, BackendArtifact artifact, const char *path) {
-  LLVMBackendState *state = opaque;
-  if (strcmp(path, "-") == 0) {
-    return emitToStdout(state, artifact);
-  }
-
-  char *message = NULL;
-  if (artifact == BACKEND_ARTIFACT_IR) {
-    if (LLVMPrintModuleToFile(state->module, path, &message) != 0) {
-      reportError(COMPONENT, "cannot write '%s': %s", path, message);
-      LLVMDisposeMessage(message);
-      return -1;
-    }
-    return 0;
-  }
-
-  char *mutablePath = strdup(path);
-  if (mutablePath == NULL) {
-    fatalError(COMPONENT, "out of memory");
-  }
   LLVMCodeGenFileType type =
       artifact == BACKEND_ARTIFACT_ASM ? LLVMAssemblyFile : LLVMObjectFile;
-  int failed = LLVMTargetMachineEmitToFile(state->targetMachine, state->module,
-                                           mutablePath, type, &message);
-  free(mutablePath);
-  if (failed != 0) {
-    reportError(COMPONENT, "cannot write '%s': %s", path, message);
+  if (LLVMTargetMachineEmitToMemoryBuffer(state->targetMachine, state->module,
+                                          type, &message, &buffer) != 0) {
+    reportError(COMPONENT, "cannot generate %s: %s",
+                artifact == BACKEND_ARTIFACT_ASM ? "assembly" : "object code",
+                message);
     LLVMDisposeMessage(message);
     return -1;
   }
-  return 0;
+  int status =
+      writeOutput(path, LLVMGetBufferStart(buffer), LLVMGetBufferSize(buffer));
+  LLVMDisposeMemoryBuffer(buffer);
+  return status;
 }
 
 const Backend llvmBackend = {

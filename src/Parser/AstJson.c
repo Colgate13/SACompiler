@@ -1,4 +1,5 @@
 #include "./includes/AstJson.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -580,8 +581,20 @@ void AstJsonConsumer(Program program, char *fileOutputAst) {
             fileOutputAst);
     exit(1);
   }
+  errno = 0;
   AstJsonWrite(program, file);
-  fclose(file);
+  int failed = fflush(file) != 0 || ferror(file);
+  int savedErrno = errno;
+  if (fclose(file) != 0 && !failed) {
+    failed = 1;
+    savedErrno = errno;
+  }
+  if (failed) {
+    fprintf(stderr, "<SACompiler> Error: cannot write '%s': %s\n",
+            fileOutputAst,
+            savedErrno != 0 ? strerror(savedErrno) : "write error");
+    exit(1);
+  }
   if (LOGS == 1) {
     printf("File output: %s\n", fileOutputAst);
   }

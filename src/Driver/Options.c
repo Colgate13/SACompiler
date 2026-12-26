@@ -1,6 +1,7 @@
 #include "./includes/Options.h"
 #include "../Error/includes/Error.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -193,6 +194,28 @@ static int optionValue(int argc, char **argv, int *index, const char *longName,
   return 1;
 }
 
+// The input must be a readable file that is not a directory (like gcc's
+// "Is a directory"). '-' (standard input) is not supported.
+static int checkInputPath(const char *path) {
+  if (strcmp(path, "-") == 0) {
+    reportError(DRIVER_COMPONENT,
+                "reading the program from standard input ('-') is not "
+                "supported; give the path of a .code file");
+    return -1;
+  }
+  struct stat info;
+  if (stat(path, &info) != 0) {
+    reportError(DRIVER_COMPONENT, "cannot open input file '%s': %s", path,
+                strerror(errno));
+    return -1;
+  }
+  if (S_ISDIR(info.st_mode)) {
+    reportError(DRIVER_COMPONENT, "input file '%s' is a directory", path);
+    return -1;
+  }
+  return 0;
+}
+
 // 1 when `a` and `b` name the same file: same device and inode when both
 // exist (catches "./x.code", hard links and symlinks), same text otherwise.
 static int sameFile(const char *a, const char *b) {
@@ -381,6 +404,9 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
   if (options->inputPath == NULL) {
     reportError(DRIVER_COMPONENT, "no input file");
     return usageError();
+  }
+  if (checkInputPath(options->inputPath) != 0) {
+    return OPTIONS_EXIT_ERROR;
   }
 
   // Combinations that cannot do what was asked

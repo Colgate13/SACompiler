@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -295,8 +296,8 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   FILE *attachFile = fopen(filePath, "r");
 
   if (attachFile == NULL) {
-    throwError(1, "Error: File not found\n");
-    exit(1);
+    fatalError("Lexical", "cannot open input file '%s': %s", filePath,
+               strerror(errno));
   }
 
   LexicalAnalyzer *lexicalAnalyzer =

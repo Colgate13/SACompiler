@@ -22,6 +22,9 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   `-C help` and `--print-config`. `--config` may be repeated (files layered in order); config files accept CRLF, a
   UTF-8 BOM and lines of any length.
 - Integer and double literals must fit the configured `int.bits` / `double.bits` (SEM#018).
+- The input must be an existing file that is not a directory (`-` is refused); errors name the file. Write errors
+  on output files and on stdout (dumps, `-o -`, `--print-config`, `--help`, the AST JSON file) exit with 1 and a
+  diagnostic, never with LLVM's fatal error.
 - Diagnostics are colored only when stderr is a terminal (`NO_COLOR`, `CLICOLOR_FORCE`).
 - `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by `utils/tests/lsan.supp`.
 - Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in

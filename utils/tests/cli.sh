@@ -93,7 +93,7 @@ run --stop-after=link empty.code; expect "--stop-after invalid" 1 "invalid value
 run --dump=foo empty.code;      expect "--dump invalid" 1 "invalid value 'foo' for --dump"
 run empty.code -o;              expect "-o without value" 1 "option '-o' needs a value"
 run empty.code a.json extra;    expect "extra positional" 1 "unexpected argument 'extra'"
-run missing.code;               expect "missing input" 1 "File not found"
+run missing.code;               expect "missing input names the file" 1 "cannot open input file 'missing.code': No such file or directory"
 
 echo "• configuration"
 run -C help;                    expect "-C help" 0 "int.bits" "double.bits" "checks.div_zero" "opt.level"
@@ -391,6 +391,25 @@ run_full --print-config;               expect "--print-config reports a stdout w
 run --stop-after=sema prog.code /dev/full; expect "AST JSON write error is reported" 1
 run --emit=llvm -o /dev/full empty.code; expect "--emit=llvm into a full device fails" 1 "No space left on device"
 run --emit=obj -o /dev/full empty.code;  expect "--emit=obj into a full device fails" 1 "No space left on device"
+run --emit=asm -o /dev/full empty.code;  expect "--emit=asm into a full device fails" 1 "No space left on device"
+# write errors are CodeGen / Driver diagnostics, never LLVM's fatal error
+run --emit=obj -o /dev/full empty.code
+check "--emit=obj write error is a CodeGen diagnostic" grep -qF "<SACompiler::CodeGen> Error: cannot write '/dev/full'" "$OUT"
+check "--emit=obj write error is not an LLVM fatal error" bash -c "! grep -qF 'LLVM ERROR' '$OUT'"
+run_full --emit=llvm -o - empty.code
+check "stdout write error names standard output" grep -qF "cannot write to standard output: No space left on device" "$OUT"
+check "stdout write error is reported once" test "$(grep -c "cannot write" "$OUT")" = 1
+run_full --print-config
+check "--print-config write error is a Driver diagnostic" grep -qF "<SACompiler::Driver> Error: cannot write to standard output" "$OUT"
+run_full --help;                       expect "--help reports a stdout write error" 1 "standard output"
+run_full --dump=ast --stop-after=parse prog.code; expect "--dump=ast reports a stdout write error" 1 "standard output"
+run_full --stop-after=sema prog.code;  expect "no stdout output: /dev/full is harmless" 0
+run --emit=obj -o - empty.code;        expect "--emit=obj -o - is refused" 1 "only allowed with --emit=llvm or asm"
+run --stop-after=sema prog.code /dev/full; expect "AST JSON write error names the file" 1 "cannot write '/dev/full': No space left on device"
+# input checks: name the file, refuse directories and standard input
+run dir.code;                          expect "a directory as input names the problem" 1 "input file 'dir.code' is a directory"
+run -;                                 expect "'-' as input is refused" 1 "standard input ('-') is not supported"
+run nowhere/missing.code;              expect "missing input in a missing directory" 1 "cannot open input file 'nowhere/missing.code'"
 
 # literal limits (SEM#018) for every int.bits, at the exact boundaries
 lit() { printf 'var int a;\na = %s;\n' "$1" >"$W/lit.code"; }

@@ -15,6 +15,7 @@
 #include "./Parser/includes/Parser.h"
 #include "./Semantic/includes/Semantic.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,7 +148,8 @@ static int runBackEnd(const CompilerOptions *options, Program *program,
   return status == 0 ? 0 : 1;
 }
 
-int main(int argc, char *argv[]) {
+// Everything main does except the final check of stdout.
+static int compile(int argc, char *argv[]) {
   CompilerOptions options;
   switch (parseOptions(argc, argv, &options)) {
   case OPTIONS_EXIT_OK:
@@ -226,4 +228,28 @@ int main(int argc, char *argv[]) {
     phaseReport(&log);
   }
   return status;
+}
+
+// Dumps, --print-config and `-o -` go to stdout. A write error there (a full
+// disk, a closed pipe) must not end with exit status 0, so the buffered data
+// is flushed and the error state checked before exiting.
+static int finishStandardOutput(void) {
+  errno = 0;
+  int failed = fflush(stdout) != 0;
+  int savedErrno = errno;
+  if (failed || ferror(stdout)) {
+    reportError(DRIVER_COMPONENT, "cannot write to standard output: %s",
+                savedErrno != 0 ? strerror(savedErrno) : "write error");
+    return -1;
+  }
+  return 0;
+}
+
+int main(int argc, char *argv[]) {
+  int status = compile(argc, argv);
+  if (status != 0) {
+    fflush(stdout); // already failed and reported: no second message
+    return status;
+  }
+  return finishStandardOutput() == 0 ? 0 : 1;
 }
