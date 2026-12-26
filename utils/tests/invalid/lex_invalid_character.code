@@ -1,0 +1,2 @@
+// expect: Invalid character '@'
+var int a; a = 1 @ 2;

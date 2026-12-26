@@ -1,0 +1,1 @@
+var int a; a=-5; if (a==-5) { print(a); } a = !0; print(a);

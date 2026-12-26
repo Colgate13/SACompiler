@@ -1,0 +1,1 @@
+var int my_var; my_var = 1; var int _x; _x = my_var; print(_x);

@@ -1,0 +1,5 @@
+var int a; // fim de linha
+a = 4 / 2; /* no meio */ print(a);
+/* várias
+   linhas */
+print(a); // a / b não é comentário
