@@ -810,6 +810,61 @@ if [[ "${ASAN:-0}" != "1" ]]; then
   expect "a NUL byte stream as --config fails fast" 1 "NUL byte in config file"
 fi
 
+echo "• QA round 7"
+# Runner: malformed directive-like comments must fail the case, not be
+# silently ignored (an ignored expect-output means "expect empty stdout", so a
+# program that prints nothing passes a case that wanted output)
+printf '//expect-output: hello\n' >"$R/qa7_nospace.code"
+runner "$R/qa7_nospace.code"
+expect "runner: '//expect-output:' without a space is diagnosed" 1
+printf '// expect_output: hello\n' >"$R/qa7_underscore.code"
+runner "$R/qa7_underscore.code"
+expect "runner: '// expect_output:' (underscore) is diagnosed" 1
+printf '// Expect-Output: hello\n' >"$R/qa7_upper.code"
+runner "$R/qa7_upper.code"
+expect "runner: '// Expect-Output:' (upper case) is diagnosed" 1
+printf '// expect-output : hello\n' >"$R/qa7_spacecolon.code"
+runner "$R/qa7_spacecolon.code"
+expect "runner: '// expect-output :' (space before colon) is diagnosed" 1
+printf '// expect-exit: 3\n// expect-exit: 0\n' >"$R/qa7_twoexit.code"
+runner "$R/qa7_twoexit.code"
+expect "runner: two expect-exit lines do not pass silently" 1
+
+# Literals: a double literal that underflows to zero is finite, so accepted
+printf 'var double d;\nd = 0.%s1;\n' "$(printf '0%.0s' $(seq 60))" >"$W/qa7_underflow.code"
+run --stop-after=sema -C double.bits=32 qa7_underflow.code
+expect "a float32 literal that underflows to 0 is accepted (finite)" 0
+
+# Write errors on every stdout producer and on the AST JSON file
+for spec in "tokens lex" "ast parse" "typed-ast sema" "llvm codegen" "asm codegen"; do
+  set -- $spec
+  (cd "$TMP/work" && "$COMPILER" --dump="$1" --stop-after="$2" empty.code >/dev/full 2>"$OUT")
+  code=$?
+  expect "--dump=$1 to a full device fails" 1 "cannot write to standard output"
+done
+run --stop-after=sema empty.code /dev/full
+expect "an AST JSON file on a full device fails" 1 "cannot write '/dev/full'"
+
+# Output and runtime checks through a symlinked directory and a hard link
+cp "$ROOT/bin/libsa_rt.a" "$W/qa7_rt.a"
+ln -f "$W/qa7_rt.a" "$W/qa7_rt_hard.a"
+run --runtime=qa7_rt.a -o qa7_rt_hard.a empty.code
+expect "-o naming a hard link of the runtime is refused" 1 "is the same as the runtime library"
+mkdir -p "$W/qa7_dir"
+ln -sfn "$W/qa7_dir" "$W/qa7_dirlink"
+cp "$W/qa7_rt.a" "$W/qa7_dir/rt.a"
+run --runtime=qa7_dir/rt.a -o qa7_dirlink/rt.a empty.code
+expect "-o naming the runtime through a symlinked directory is refused" 1 "is the same as the runtime library"
+check "the runtime survives" cmp -s "$W/qa7_dir/rt.a" "$W/qa7_rt.a"
+run --runtime=qa7_rt.a -o qa7_out empty.code qa7_rt_hard.a
+expect "an AST JSON path naming a hard link of the runtime is refused (executable build)" 1 "is the same as the runtime library"
+
+# Default output names of unusual inputs
+printf '' >"$W/.code"
+run --emit=llvm .code
+expect "an input named '.code' compiles" 0
+check "'.code' gives '.code.ll'" test -s "$W/.code.ll"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
