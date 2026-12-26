@@ -26,7 +26,7 @@ STDOUT="$TMP/stdout.txt"
 
 # run <args...>: runs the compiler in $TMP/work, sets $code
 run() {
-  (cd "$TMP/work" && "$COMPILER" "$@" >"$STDOUT" 2>"$TMP/stderr.txt")
+  (cd "$TMP/work" && sa_compile "$COMPILER" "$@" >"$STDOUT" 2>"$TMP/stderr.txt")
   code=$?
   cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
 }
@@ -655,7 +655,7 @@ expect "-128 after another operator or with leading zeros is accepted with int.b
 printf '#!/bin/sh\nsleep 60\n' >"$W/hanging_compiler.sh"
 chmod +x "$W/hanging_compiler.sh"
 printf '// expect-output: 1\nprint(1);\n' >"$R/hang.code"
-SACOMPILER="$W/hanging_compiler.sh" timeout 20 bash "$ROOT/utils/tests/run_exec.sh" "$R/hang.code" >"$OUT" 2>&1
+SACOMPILER="$W/hanging_compiler.sh" SA_COMPILE_TIMEOUT=3 timeout 20 bash "$ROOT/utils/tests/run_exec.sh" "$R/hang.code" >"$OUT" 2>&1
 code=$?
 expect "runner: a hanging compilation fails the case instead of hanging the suite" 1 "timed out"
 

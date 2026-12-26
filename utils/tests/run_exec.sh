@@ -25,7 +25,8 @@
 #   // expect-compile-error: <text>
 #                                compilation must fail with exit 1 and print <text>
 #                                (every such line, in this order); nothing is run
-# A program that runs longer than 10 seconds fails. A directive whose name is
+# A program that runs longer than 10 seconds fails, and so does a compilation
+# that takes longer than SA_COMPILE_TIMEOUT seconds (default 60). A directive whose name is
 # not one of the above (a typo such as "// expect-ouput:") fails the case, and
 # so does a run that finds no case at all.
 
@@ -132,8 +133,13 @@ run_case() { # file
   fi
 
   rm -f "$exe"
-  "$COMPILER" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
+  sa_compile "$COMPILER" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
   local compile_code=$?
+
+  if compile_timed_out "$compile_code"; then
+    report_fail "$name" "compilation timed out after $SA_COMPILE_TIMEOUT s" "$compile_out"
+    return
+  fi
 
   if sanitizer_failed "$compile_out"; then
     report_fail "$name" "sanitizer report while compiling" "$compile_out"
@@ -161,7 +167,7 @@ run_case() { # file
   if has_directive "$f" check-ir; then
     local ir="$TMP/ir.ll" patterns="$TMP/patterns.txt" ir_out="$TMP/ir_result.txt"
     directives "$f" check-ir >"$patterns"
-    if ! "$COMPILER" "${flags[@]}" --stop-after=codegen --dump=llvm "$f" >"$ir" 2>"$compile_out"; then
+    if ! sa_compile "$COMPILER" "${flags[@]}" --stop-after=codegen --dump=llvm "$f" >"$ir" 2>"$compile_out"; then
       report_fail "$name" "--dump=llvm failed" "$compile_out"
       return
     fi

@@ -72,7 +72,7 @@ PY
 run_valid() { # file
   local f="$1" name="${1#utils/}" out="$TMP/out.txt" json="$TMP/ast.json"
   rm -f "$json"
-  "$COMPILER" "${FRONTEND[@]}" "$f" "$json" >"$out" 2>&1
+  sa_compile "$COMPILER" "${FRONTEND[@]}" "$f" "$json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 0 ]]; then
     report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"
@@ -95,7 +95,7 @@ run_invalid() { # file
     return
   fi
   tail -n +2 "$f" >"$src"
-  "$COMPILER" "${FRONTEND[@]}" "$src" "$TMP/ast.json" >"$out" 2>&1
+  sa_compile "$COMPILER" "${FRONTEND[@]}" "$src" "$TMP/ast.json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 1 ]]; then
     report_fail "$name" "expected exit 1, got $code" "$out"
@@ -116,7 +116,7 @@ run_types() { # file
     return
   fi
   tail -n +2 "$f" >"$src"
-  "$COMPILER" "${FRONTEND[@]}" "$src" "$json" >"$out" 2>&1
+  sa_compile "$COMPILER" "${FRONTEND[@]}" "$src" "$json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 0 ]]; then
     report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"

@@ -4,6 +4,8 @@
 #   SACOMPILER  compiler binary (default: bin/SACompiler, or bin/asan/SACompiler with ASAN=1)
 #   SA_RUNTIME  runtime library used to link executables (default: next to the binary;
 #               the ASan binary in bin/asan/ needs SA_RUNTIME=bin/libsa_rt.a)
+#   SA_COMPILE_TIMEOUT  seconds one compilation may take before it is killed and
+#               the case fails (default 60): a hanging compiler must not block the suite
 #   ASAN=1      fail a case on any AddressSanitizer / UBSan / LeakSanitizer report;
 #               front-end leaks are suppressed by utils/tests/lsan.supp (by entry point)
 
@@ -38,3 +40,9 @@ if [[ "${ASAN:-0}" == "1" ]]; then
 fi
 
 sanitizer_failed() { grep -qE 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' "$1"; }
+
+# sa_compile <command...>: runs a compilation with a time limit. Exit 124 means
+# it was killed (see compile_timed_out).
+SA_COMPILE_TIMEOUT="${SA_COMPILE_TIMEOUT:-60}"
+sa_compile() { timeout -k 5 "$SA_COMPILE_TIMEOUT" "$@"; }
+compile_timed_out() { [[ "$1" -eq 124 || "$1" -eq 137 ]]; }
