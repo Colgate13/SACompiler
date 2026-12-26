@@ -1,0 +1,5 @@
+// CG0 skeleton: a nested block is rejected at its own position, not at the
+// first statement of the program.
+// expect-compile-error: block is not supported by the LLVM back-end yet
+// expect-compile-error: Line 5, Column 3
+  { { } }

@@ -1,0 +1,4 @@
+// Widest int with narrowest double at O3 with debug info: empty program runs.
+// compile-flags: -C int.bits=64 -C double.bits=32 -C opt.level=3 -C checks.div_zero=false -g
+// expect-exit: 0
+// check-ir: i32 @sa_main()

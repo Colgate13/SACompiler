@@ -1,0 +1,4 @@
+// CRLF line ends in comments only: the program compiles and runs.
+// expect-exit: 0
+/* a block comment
+   over CRLF lines */
