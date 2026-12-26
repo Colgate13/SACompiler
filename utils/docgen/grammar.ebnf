@@ -1,0 +1,125 @@
+(* =====================================================================
+   SACompiler: gramática REAL, espelho de src/Parser/Parser.c
+
+   Esta é a FONTE DA VERDADE da gramática. Depois de editar, rode:
+       python3 utils/docgen/build.py
+   Isso regenera docs/grammar.md e docs/images/ (na raiz do repo).
+
+   Notação (EBNF):
+     regra = ... ;        definição (termina com ";")
+     "x"                  terminal literal (palavra-chave / símbolo)
+     regra                não-terminal (minúsculo)
+     TOKEN                classe de token do léxico (MAIÚSCULO)
+     a | b                alternativa
+     [ x ]                opcional (0 ou 1)
+     { x }                repetição (0 ou mais)
+     ( x )                agrupamento
+   Linhas de documentação (fora do EBNF padrão):
+     ## Título            abre uma seção no grammar.md
+     # texto              descrição da próxima regra
+     # @planned           marca a regra como NÃO implementada (cinza/tracejado)
+     # @ast Nome          struct da AST que a regra produz (Parser.h)
+   ===================================================================== *)
+
+## Programa
+
+# Sequência de statements até EOF. Não existe "program"/"end;" obrigatório:
+# o token "end" apenas encerra a lista, se aparecer.
+# @ast Program -> StatementTail (lista ligada)
+program = { statement } EOF ;
+
+# O parser decide pelo primeiro token: palavra-chave ("fn", "if", "print",
+# "var", "return"), IDENTIFIER (atribuição) ou "{" (bloco).
+# Comentários "//" e "/* */" também são consumidos aqui (ver lexical.md).
+# @ast Statement (campo type = EStatementsType)
+statement = variable_declaration
+          | assignment
+          | print_statement
+          | if_statement
+          | block
+          | function_declaration
+          | return_statement ;
+
+# @ast Block
+block = "{" { statement } "}" ;
+
+## Statements
+
+# ⚠ O ";" final não é validado: o parser descarta o token seguinte, seja ele qual for.
+# @ast VariableDeclaration
+variable_declaration = "var" type IDENTIFIER ";" ;
+
+# ⚠ O ";" final não é validado.
+# @ast Assignment
+assignment = IDENTIFIER "=" expression ";" ;
+
+# ⚠ O ";" final não é validado.
+# @ast PrintStatement
+print_statement = "print" "(" expression ")" ";" ;
+
+# then/else podem ser qualquer statement (inline ou bloco).
+# "else if" funciona porque o else recebe um if_statement.
+# @ast IfStatement (then_statement / else_statement)
+if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
+
+# Funções podem ser declaradas, mas ainda NÃO podem ser chamadas.
+# @ast FunctionDeclarationStatement
+function_declaration = "fn" type IDENTIFIER "(" [ parameter_list ] ")" block ;
+
+# @ast ParameterTail (lista ligada)
+parameter_list = parameter { "," parameter } ;
+
+# @ast Parameter
+parameter = type IDENTIFIER ;
+
+# ⚠ O ";" final não é validado.
+# @ast Return
+return_statement = "return" expression ";" ;
+
+## Expressões
+
+# No máximo UM operador relacional por expressão (sem && / ||).
+# @ast Expression (arithmetic_expression + operator_relational?)
+expression = arithmetic_expression [ relational_operator arithmetic_expression ] ;
+
+# + e - (menor precedência, associativo à esquerda).
+# @ast ArithmeticExpression -> ArithmeticExpressionTail (lista ligada)
+arithmetic_expression = term { add_operator term } ;
+
+# *, / e % (maior precedência).
+# @ast Term -> TermTail (lista ligada)
+term = factor { mult_operator factor } ;
+
+# @ast Factor (number | identifier | string | expression | unary_operator+factor)
+factor = NUMBER
+       | IDENTIFIER
+       | STRING
+       | "(" expression ")"
+       | unary_operator factor ;
+
+## Operadores e tipos
+
+# @ast RelationalOperators (enum)
+relational_operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+
+# @ast AddOperator (enum)
+add_operator = "+" | "-" ;
+
+# @ast MultOperator (enum)
+mult_operator = "*" | "/" | "%" ;
+
+# @ast Factor.unary_operator (char*)
+unary_operator = "+" | "-" | "!" ;
+
+# @ast Type (enum)
+type = "int" | "double" | "string" ;
+
+## Planejado (ainda não implementado)
+
+# Chamada de função: o bloco comentado no fim de exemple.code depende disso.
+# Quando implementar: inclua function_call em factor e remova o @planned.
+# @planned
+function_call = IDENTIFIER "(" [ argument_list ] ")" ;
+
+# @planned
+argument_list = expression { "," expression } ;

@@ -1,0 +1,42 @@
+// Pipeline do SACompiler: fluxo de src/main.c
+// Atualize quando: mudar a ordem das fases em main.c, criar uma fase nova
+// ou mudar o status de uma fase (cores na legenda).
+digraph pipeline {
+  rankdir=LR; bgcolor="white"; pad=0.3; nodesep=0.35; ranksep=0.55;
+  fontname="DejaVu Sans";
+  node [fontname="DejaVu Sans" fontsize=12 shape=box style="rounded,filled" color="#4A5568" penwidth=1.2];
+  edge [fontname="DejaVu Sans" fontsize=10 color="#4A5568" arrowsize=0.7];
+
+  // ---- artefatos (dados) ----
+  node [shape=note style=filled fillcolor="#F7FAFC"];
+  src   [label=<<b>código fonte</b><br/><font face="DejaVu Sans Mono" point-size="10">utils/exemples/general/exemple.code</font>>];
+  toks  [label=<<b>Token</b><br/><font point-size="10">{ type, value }<br/>um por vez (nextToken)</font>>];
+  ast   [label=<<b>AST</b><br/><font point-size="10">Program → StatementTail → Statement …<br/>(Parser.h)</font>>];
+  astok [label=<<b>AST validada</b><br/><font point-size="10">tipos inferidos são DESCARTADOS<br/>(não ficam anotados nos nós)</font>>];
+  json  [label=<<b>ast-output.json</b><br/><font point-size="10">só com LOGS=1 (debug)</font>> fillcolor="#FAFAFA" color="#A0AEC0"];
+  out   [label=<<b>saída</b><br/><font point-size="10">C / assembly (a definir)</font>> fillcolor="#FAFAFA" color="#A0AEC0" style="dashed,filled"];
+
+  // ---- fases ----
+  node [shape=box style="rounded,filled" penwidth=1.4];
+  lex [fillcolor="#C6F6D5" label=<<b>1. Léxico</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Lexical/</font><br/><font point-size="10">createLexicalAnalyzer · nextToken<br/>autômato por estados</font>>];
+  par [fillcolor="#C6F6D5" label=<<b>2. Parser</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Parser/</font><br/><font point-size="10">ParserProgram<br/>descendente recursivo, 1 lookahead</font>>];
+  sem [fillcolor="#FEEBC8" label=<<b>3. Semântico</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Semantic/</font><br/><font point-size="10">SemanticAnalysis<br/>escopos + tipos</font>>];
+  gen [fillcolor="#EDF2F7" style="rounded,filled,dashed" label=<<b>4. CodeGen</b><br/><font point-size="10" face="DejaVu Sans Mono">src/CodeGen/</font><br/><font point-size="10">stub: chamada comentada em main.c</font>>];
+  err [fillcolor="#FED7D7" label=<<b>Error</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Error/</font><br/><font point-size="10">throwLexicalError · throwParserError<br/>(semântico usa fprintf + exit)</font>>];
+  astj [fillcolor="#E2E8F0" label=<<b>AstJson</b><br/><font point-size="10">AstJsonConsumer (cJSON)</font>>];
+
+  src -> lex -> toks -> par -> ast -> sem -> astok -> gen -> out;
+  ast -> astj [style=dashed]; astj -> json [style=dashed];
+  {lex par} -> err [style=dotted color="#C53030" arrowhead=vee];
+  par -> lex [label="pede próximo token" style=dashed constraint=false color="#718096" fontcolor="#718096"];
+
+  // ---- legenda ----
+  subgraph cluster_legend {
+    label="status"; fontsize=11; color="#CBD5E0"; style="rounded"; margin=10;
+    node [shape=box style="rounded,filled" fontsize=10 width=1.2 height=0.3];
+    l1 [label="funcional" fillcolor="#C6F6D5"];
+    l2 [label="parcial / com gaps" fillcolor="#FEEBC8"];
+    l3 [label="não implementado" fillcolor="#EDF2F7" style="rounded,filled,dashed"];
+    l1 -> l2 -> l3 [style=invis];
+  }
+}
