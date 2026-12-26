@@ -448,7 +448,7 @@ static NOINLINE LLVMValueRef convertValue(LLVMBackendState *state,
 
 // Comparison result (i1) as an `int` 0 / 1
 static LLVMValueRef boolToInt(LLVMBackendState *state, LLVMValueRef bit) {
-  return LLVMBuildZExt(state->builder, bit, state->intType, "");
+  return LLVMBuildZExt(state->builder, bit, state->intType, "bool");
 }
 
 // sa_panic(message, <source file>, <line of location>); the block ends there
@@ -529,7 +529,7 @@ static NOINLINE LLVMValueRef lowerIntDivision(LLVMBackendState *state,
 }
 
 // Comparisons of doubles follow C: ordered predicates, except `!=`, which is
-// true when either operand is NaN
+// true when either operand is NaN. Returns the i1 result.
 static NOINLINE LLVMValueRef lowerDoubleComparison(LLVMBackendState *state,
                                                    RelationalOperators op,
                                                    LLVMValueRef left,
@@ -556,10 +556,10 @@ static NOINLINE LLVMValueRef lowerDoubleComparison(LLVMBackendState *state,
     predicate = LLVMRealOGE;
     break;
   }
-  return boolToInt(state,
-                   LLVMBuildFCmp(state->builder, predicate, left, right, ""));
+  return LLVMBuildFCmp(state->builder, predicate, left, right, "cmp");
 }
 
+// Signed integer comparison; returns the i1 result
 static NOINLINE LLVMValueRef lowerComparison(LLVMBackendState *state,
                                              RelationalOperators op,
                                              LLVMValueRef left,
@@ -586,8 +586,7 @@ static NOINLINE LLVMValueRef lowerComparison(LLVMBackendState *state,
     predicate = LLVMIntSGE;
     break;
   }
-  return boolToInt(state,
-                   LLVMBuildICmp(state->builder, predicate, left, right, ""));
+  return LLVMBuildICmp(state->builder, predicate, left, right, "cmp");
 }
 
 // An int literal truncated to int.bits: SEM#018 guarantees it fits, except
@@ -753,6 +752,8 @@ static LLVMValueRef lowerArithmetic(LLVMBackendState *state,
   return value;
 }
 
+// `left op right` for a relational operator: the i1 result. Callers turn it
+// into an `int` 0 / 1 (expressions) or branch on it directly (conditions).
 static NOINLINE LLVMValueRef lowerRelational(LLVMBackendState *state,
                                              Expression *expression,
                                              LLVMValueRef left,
@@ -773,12 +774,13 @@ static NOINLINE LLVMValueRef lowerRelational(LLVMBackendState *state,
   return lowerComparison(state, relational->relational_operator, left, right);
 }
 
-static LLVMValueRef lowerExpression(LLVMBackendState *state,
-                                    Expression *expression) {
-  LLVMValueRef left = lowerArithmetic(state, expression->arithmetic_expression);
+// Both sides of a relational expression and the i1 result, or NULL
+static NOINLINE LLVMValueRef lowerRelationalBit(LLVMBackendState *state,
+                                                Expression *expression) {
   OperatorRelational *relational = expression->operator_relational;
-  if (left == NULL || relational == NULL) {
-    return left;
+  LLVMValueRef left = lowerArithmetic(state, expression->arithmetic_expression);
+  if (left == NULL) {
+    return NULL;
   }
   LLVMValueRef right =
       lowerArithmetic(state, relational->arithmetic_expression);
@@ -786,6 +788,32 @@ static LLVMValueRef lowerExpression(LLVMBackendState *state,
     return NULL;
   }
   return lowerRelational(state, expression, left, right);
+}
+
+static LLVMValueRef lowerExpression(LLVMBackendState *state,
+                                    Expression *expression) {
+  if (expression->operator_relational == NULL) {
+    return lowerArithmetic(state, expression->arithmetic_expression);
+  }
+  LLVMValueRef bit = lowerRelationalBit(state, expression);
+  return bit != NULL ? boolToInt(state, bit) : NULL;
+}
+
+// The condition of an `if` as an i1: a comparison is branched on directly,
+// any other `int` expression is true when it is not 0 (SEM#003 guarantees
+// the type is `int`)
+static NOINLINE LLVMValueRef lowerCondition(LLVMBackendState *state,
+                                            Expression *expression) {
+  if (expression->operator_relational != NULL) {
+    return lowerRelationalBit(state, expression);
+  }
+  LLVMValueRef value =
+      lowerArithmetic(state, expression->arithmetic_expression);
+  if (value == NULL) {
+    return NULL;
+  }
+  return LLVMBuildICmp(state->builder, LLVMIntNE, value,
+                       LLVMConstInt(state->intType, 0, 0), "cond");
 }
 
 // ---------------------------------------------------------------------------
@@ -877,6 +905,107 @@ static NOINLINE int lowerBlock(LLVMBackendState *state, Statement *statement) {
   return status;
 }
 
+// Whether the block the builder is in already ends in a terminator (a branch
+// that returns, once functions are lowered); nothing may follow it
+static int blockIsTerminated(LLVMBackendState *state) {
+  return LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(state->builder)) !=
+         NULL;
+}
+
+// The then or else statement of an `if`: a scope of its own (SEM#003), so a
+// declaration there is a local even at the top level of the program and is
+// popped after the branch. A branch that is not a block gets a DWARF lexical
+// block of its own (a block statement opens one itself). Falls through to
+// `merge` unless the branch already ended in a terminator.
+static NOINLINE int lowerBranch(LLVMBackendState *state, Statement *branch,
+                                LLVMBasicBlockRef merge) {
+  int height = state->variables.count;
+  LLVMMetadataRef outerScope = state->diScope;
+  if (state->diBuilder != NULL && branch->type != BLOCK &&
+      branch->location != NULL) {
+    state->diScope = LLVMDIBuilderCreateLexicalBlock(
+        state->diBuilder, outerScope, state->diFile,
+        debugLine(branch->location), (unsigned)branch->location->column);
+  }
+  state->current.blockDepth++;
+  int status = lowerStatement(state, branch);
+  state->current.blockDepth--;
+  state->diScope = outerScope;
+  popBindings(&state->variables, height);
+  if (status == 0 && !blockIsTerminated(state)) {
+    LLVMBuildBr(state->builder, merge);
+  }
+  return status;
+}
+
+// Appends a basic block to the function being lowered
+static LLVMBasicBlockRef appendBlock(LLVMBackendState *state,
+                                     const char *name) {
+  return LLVMAppendBasicBlockInContext(state->context, state->current.function,
+                                       name);
+}
+
+// Moves `block` after every block built so far and continues there, so the
+// blocks of the IR follow the order of the source
+static void continueIn(LLVMBackendState *state, LLVMBasicBlockRef block) {
+  LLVMBasicBlockRef last = LLVMGetLastBasicBlock(state->current.function);
+  if (last != block) {
+    LLVMMoveBasicBlockAfter(block, last);
+  }
+  LLVMPositionBuilderAtEnd(state->builder, block);
+}
+
+// if / else, else-if chains included:
+//
+//   <condition>                      (may branch to div.zero panic blocks)
+//   br i1 %cond, %if.then, %if.else  (%if.end when there is no else)
+// if.then:  <then>  br %if.end
+// if.else:  <else>  br %if.end       (an else-if repeats the pattern here)
+// if.end:   <statements after the if>
+//
+// An else-if chain is lowered in a loop, not by recursion, and every branch
+// of the chain falls through to one shared if.end. Each block is moved to the
+// end of the function when the lowering enters it, so the blocks of nested
+// ifs appear inside their branch. if.end stays even when no branch reaches
+// it (once returns exist): the statements after the if are then dead code in
+// a block without predecessors, which is valid IR; the function lowering must
+// still terminate it.
+static NOINLINE int lowerIf(LLVMBackendState *state, Statement *statement) {
+  LLVMBasicBlockRef merge = appendBlock(state, "if.end");
+  IfStatement *ifStatement = statement->if_statement;
+  for (;;) {
+    LLVMValueRef condition = lowerCondition(state, ifStatement->expression);
+    if (condition == NULL) {
+      return -1;
+    }
+    Statement *elseStatement = ifStatement->else_statement;
+    LLVMBasicBlockRef thenBlock = appendBlock(state, "if.then");
+    LLVMBasicBlockRef elseBlock =
+        elseStatement != NULL ? appendBlock(state, "if.else") : merge;
+    LLVMBuildCondBr(state->builder, condition, thenBlock, elseBlock);
+
+    continueIn(state, thenBlock);
+    if (lowerBranch(state, ifStatement->then_statement, merge) != 0) {
+      return -1;
+    }
+    if (elseStatement == NULL) {
+      break;
+    }
+    continueIn(state, elseBlock);
+    if (elseStatement->type != IF_STATEMENT) {
+      if (lowerBranch(state, elseStatement, merge) != 0) {
+        return -1;
+      }
+      break;
+    }
+    // else if: no scope of its own (the inner if's branches have theirs)
+    setDebugLocation(state, elseStatement->location);
+    ifStatement = elseStatement->if_statement;
+  }
+  continueIn(state, merge);
+  return 0;
+}
+
 static int lowerStatement(LLVMBackendState *state, Statement *statement) {
   setDebugLocation(state, statement->location);
   switch (statement->type) {
@@ -888,6 +1017,8 @@ static int lowerStatement(LLVMBackendState *state, Statement *statement) {
     return lowerAssignment(state, statement);
   case BLOCK:
     return lowerBlock(state, statement);
+  case IF_STATEMENT:
+    return lowerIf(state, statement);
   default:
     unsupported(statement->location, statementKindName(statement));
     return -1;

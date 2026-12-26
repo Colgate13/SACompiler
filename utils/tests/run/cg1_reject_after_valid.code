@@ -1,6 +1,6 @@
 // A rejected statement after valid ones still fails the compilation.
-// expect-compile-error: if statement is not supported by the LLVM back-end yet
+// expect-compile-error: function declaration is not supported by the LLVM back-end yet
 // expect-compile-error: Line 6, Column 1
 print(1);
 print(2);
-if (1) print(3);
+fn int f() { return 3; }
