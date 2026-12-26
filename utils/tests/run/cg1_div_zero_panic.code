@@ -1,0 +1,12 @@
+// Integer division by zero calls sa_panic: stdout so far is flushed, the
+// message names file and line, the exit status is 101.
+// expect-output: 1
+// expect-exit: 101
+// expect-stderr: cg1_div_zero_panic.code:11: panic: division by zero
+// check-ir: call void @sa_panic(ptr @.str.divzero, ptr @.str.file, i64 11)
+// check-ir: unreachable
+// check-ir: declare void @sa_panic(ptr, ptr, i64) #
+// check-ir: cold noreturn nounwind
+print(1);
+print(5 / 0);
+print(2);

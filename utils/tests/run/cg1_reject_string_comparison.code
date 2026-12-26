@@ -1,0 +1,3 @@
+// String comparisons are not lowered yet.
+// expect-compile-error: a literal of type 'string' is not supported by the LLVM back-end yet
+print("a" == "b");

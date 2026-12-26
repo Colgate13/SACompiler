@@ -1,0 +1,15 @@
+// print(int) writes the decimal value and a newline.
+// expect-output: 0
+// expect-output: 7
+// expect-output: 42
+// expect-output: 2147483647
+// expect-output: -2147483648
+// check-ir: define i32 @sa_main()
+// check-ir: call void @sa_print_int(i64 0)
+// check-ir: ret i32 0
+// check-ir: declare void @sa_print_int(i64)
+print(0);
+print(7);
+print(42);
+print(2147483647);
+print(-2147483648);

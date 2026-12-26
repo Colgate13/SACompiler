@@ -1,0 +1,7 @@
+// Division by zero panics at int.bits = 16.
+// compile-flags: -C int.bits=16
+// expect-output: -1
+// expect-exit: 101
+// expect-stderr: panic: division by zero
+print(-1);
+print(1 / 0);

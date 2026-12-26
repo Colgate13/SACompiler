@@ -865,6 +865,77 @@ run --emit=llvm .code
 expect "an input named '.code' compiles" 0
 check "'.code' gives '.code.ll'" test -s "$W/.code.ll"
 
+echo "• CG1: int expressions and print"
+# Generated code calls only runtime symbols (sa_*), never libc
+printf 'print(1 + 2);\nprint(7 / 0);\nprint(3 %% 2 < 1);\nprint(-(!0));\n' >"$W/cg1_all.code"
+run --stop-after=codegen --dump=llvm cg1_all.code
+expect "CG1 program lowers" 0 "define i32 @sa_main()"
+check "every declared function is a runtime symbol (sa_*)" \
+  bash -c "grep '^declare' '$STDOUT' | grep -qv '@sa_' && exit 1; grep -q '^declare' '$STDOUT'"
+for opt in 1 3; do
+  run --stop-after=codegen --dump=llvm -C opt.level=$opt cg1_all.code
+  expect "CG1 program at opt.level=$opt" 0 "@sa_panic"
+  check "only runtime symbols at opt.level=$opt" bash -c "! grep '^declare' '$STDOUT' | grep -v '@sa_'"
+done
+
+# A constant divisor other than 0 and -1 needs no guard and no panic
+printf 'print(7 / 2);\nprint(-7 %% 3);\n' >"$W/cg1_constdiv.code"
+run --stop-after=codegen --dump=llvm cg1_constdiv.code
+expect "constant divisor lowers" 0 "call void @sa_print_int(i64 3)" "call void @sa_print_int(i64 -1)"
+check "no panic call for a constant non-zero divisor" bash -c "! grep -q sa_panic '$STDOUT'"
+
+# checks.div_zero=false: no panic is emitted at all
+printf 'print(7 / 0);\n' >"$W/cg1_unchecked.code"
+run --stop-after=codegen --dump=llvm -C checks.div_zero=false cg1_unchecked.code
+expect "checks.div_zero=false lowers a division by zero" 0 "define i32 @sa_main()"
+check "checks.div_zero=false emits no sa_panic" bash -c "! grep -q sa_panic '$STDOUT'"
+run --stop-after=codegen --dump=llvm -C checks.div_zero=true cg1_unchecked.code
+expect "checks.div_zero=true emits the panic" 0 "call void @sa_panic("
+
+# int.bits changes the IR type; the runtime always receives i64
+for bits in 8 16 64; do
+  printf 'print(3 / (1 + 1));\n' >"$W/cg1_bits.code"
+  run --emit=llvm -o - -C int.bits=$bits -C opt.level=0 cg1_bits.code
+  expect "int.bits=$bits lowers" 0 "declare void @sa_print_int(i64)"
+done
+
+# -g: every lowered instruction has a debug location (the verifier at O2
+# would reject calls without one inside a function with a subprogram)
+printf 'print(1);\nprint(2 / 1);\nprint(3 / 0);\n' >"$W/cg1_g.code"
+run --stop-after=codegen --dump=llvm -g cg1_g.code
+expect "-g lowers" 0 "!DILocation(line: 3, column: 1"
+check "every call carries !dbg" bash -c "! grep -E '^  (call|br|unreachable)' '$STDOUT' | grep -v '!dbg'"
+
+# The executable and --dump=asm agree on the program
+run -o cg1_exe cg1_all.code --dump=asm
+expect "--dump=asm with an executable build" 0 "sa_main"
+(cd "$W" && ./cg1_exe >"$TMP/prog_out.txt" 2>"$TMP/prog_err.txt")
+check "the program prints 3 then panics with 101" test "$?" = 101
+check "stdout before the panic is flushed" grep -qx 3 "$TMP/prog_out.txt"
+check "the panic names file and line" grep -qF "cg1_all.code:2: panic: division by zero" "$TMP/prog_err.txt"
+
+# The deepest accepted nesting goes through code generation too (the
+# lowering recursion is bounded by the parser's nesting limit)
+python3 -c "open('$W/cg1_deep.code','w').write('print(' + '(' * 99998 + '1' + ')' * 99998 + ');\n')"
+run -o cg1_deep cg1_deep.code
+expect "99998 nested parentheses compile to an executable" 0
+check "and the program prints 1" bash -c "[[ \"\$('$W/cg1_deep')\" == 1 ]]"
+python3 -c "open('$W/cg1_deep_unary.code','w').write('print(' + '-' * 99998 + '7);\n')"
+run -o cg1_deep_unary cg1_deep_unary.code
+expect "99998 nested unary minus compile to an executable" 0
+check "and the program prints 7" bash -c "[[ \"\$('$W/cg1_deep_unary')\" == 7 ]]"
+python3 -c "open('$W/cg1_deep_div.code','w').write('print(' + '(' * 99990 + '1 / 0' + ')' * 99990 + ');\n')"
+run -o cg1_deep_div -C opt.level=2 cg1_deep_div.code
+expect "a division by zero 99990 parentheses deep compiles at O2" 0
+(cd "$W" && ./cg1_deep_div >/dev/null 2>"$TMP/prog_err.txt")
+check "and panics" test "$?" = 101
+
+# A long program: 20000 statements
+python3 -c "open('$W/cg1_long.code','w').write(''.join('print(%d %% 7);\n' % i for i in range(20000)))"
+run -o cg1_long cg1_long.code
+expect "20000 print statements compile" 0
+check "and print 20000 lines" bash -c "[[ \$('$W/cg1_long' | wc -l) == 20000 ]]"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

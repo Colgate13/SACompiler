@@ -1,0 +1,5 @@
+// print of a double is not lowered yet: positioned CodeGen error.
+// expect-compile-error: print of a value of type 'double' is not supported by the LLVM back-end yet
+// expect-compile-error: Line 5, Column 1
+print(1);
+print(1.5);

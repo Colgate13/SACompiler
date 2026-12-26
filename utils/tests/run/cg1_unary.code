@@ -1,0 +1,29 @@
+// Unary - negates, + is the identity, !x is x == 0.
+// expect-output: -5
+// expect-output: 5
+// expect-output: 5
+// expect-output: -3
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: -6
+// expect-output: -15
+// expect-output: -4
+// expect-output: 2
+print(-5);
+print(+5);
+print(- -5);
+print(-(-(-3)));
+print(!0);
+print(!1);
+print(!-1);
+print(!!7);
+print(!(1 < 2));
+print(!(2 < 1));
+print(-2 * 3);
+print(-10 + -5);
+print(+(-4));
+print(!0 + !0);

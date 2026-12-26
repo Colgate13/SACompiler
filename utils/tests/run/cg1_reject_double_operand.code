@@ -1,0 +1,4 @@
+// A double operand of a comparison is not lowered yet (the result is int).
+// expect-compile-error: a literal of type 'double' is not supported by the LLVM back-end yet
+// expect-compile-error: Line 4, Column 11
+print(1 < 2.5);

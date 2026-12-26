@@ -1,0 +1,11 @@
+// A parenthesized comparison is an int 0 / 1 usable in arithmetic.
+// expect-output: 2
+// expect-output: -1
+// expect-output: 10
+// expect-output: 1
+// expect-output: -1
+print((1 < 2) + (3 > 2));
+print((1 == 2) * 10 - 1);
+print(10 * (5 >= 5));
+print((1 < 2) == (2 < 3));
+print(-(1 < 2));

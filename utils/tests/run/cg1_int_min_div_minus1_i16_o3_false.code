@@ -1,0 +1,15 @@
+// INT_MIN / -1 wraps to INT_MIN and INT_MIN % -1 is 0, never a trap, whatever
+// checks.div_zero says (int.bits = 16, opt.level = 3, checks.div_zero = false).
+// compile-flags: -C int.bits=16 -C opt.level=3 -C checks.div_zero=false
+// expect-output: -32768
+// expect-output: 0
+// expect-output: -32768
+// expect-output: -5
+// expect-output: 0
+// expect-output: -32768
+print(-32768 / -1);
+print(-32768 % -1);
+print((-32768) / (-1));
+print(5 / -1);
+print(-5 % -1);
+print(-32768 / 1);

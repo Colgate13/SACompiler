@@ -1,0 +1,4 @@
+// Calls are not lowered yet: the first statement (a function declaration) is rejected.
+// expect-compile-error: function declaration is not supported by the LLVM back-end yet
+fn int f() { return 1; }
+print(f());

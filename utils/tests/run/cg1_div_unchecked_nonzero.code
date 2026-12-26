@@ -1,0 +1,8 @@
+// checks.div_zero = false: divisions by non-zero values are unchanged.
+// compile-flags: -C checks.div_zero=false
+// expect-output: 3
+// expect-output: -1
+// expect-output: -1
+print(7 / 2);
+print(-7 % 2);
+print(1 / -1);
