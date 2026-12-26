@@ -61,13 +61,18 @@ if (a > 3) {
   print("a is greater than 3");
 } else print("a is small");
 
-fn int square(int n) {  // functions can be declared (calls are not implemented yet)
+fn int square(int n) {
   return n * n;
 }
+
+var double area;
+area = square(a) * pi;  // function call; int is promoted to double
+print(area);
 ```
 
 - Types: `int`, `double`, `string`
 - Statements: `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`
+- Functions: declaration with typed parameters, calls inside expressions (nested and recursive), `int` → `double` promotion
 - Expressions: `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses
 - Comments: `// line` and `/* block */`
 
@@ -101,10 +106,10 @@ fn int square(int n) {  // functions can be declared (calls are not implemented 
 - [x] `int`, `double` and `string` types, negative numbers, parentheses
 - [x] `if` / `else` (inline, block, `else if`, nested)
 - [x] Function declarations with parameters and `return`
+- [x] Function calls (arity and argument type checking, recursion)
 - [x] Semantic analysis: scopes, declared-before-use, type checking, return type (partial, see [known gaps](docs/semantic.md#gaps-conhecidos))
 - [x] Error handling
 - [x] AST output in JSON
-- [ ] Function calls
 - [ ] Code generation
 
 ## Docs
@@ -163,10 +168,10 @@ ser corrigidos ou implementados. As limitações do léxico e os gaps do semânt
 
 ### 🛠️ Funcionalidades em Falta
 
-#### **Chamada de Funções**
-- **Status**: declaração de funções ✅ · chamada ⬜
-- **Gramática Necessária**: `function_call = IDENTIFIER "(" [ expression { "," expression } ] ")"` (já está como planejada em [`docs/grammar.md`](docs/grammar.md#function_call))
-- **Prioridade**: Alta
+#### **Chamada de função como statement**
+- **Status**: chamadas funcionam dentro de expressões (`x = f(1);`, `print(f(1));`), mas não sozinhas numa linha (`f(1);`)
+- **Gramática Necessária**: `expression_statement = expression ";"` (ver `utils/proposals/grammar-next.txt`)
+- **Prioridade**: Média
 
 #### **Geração de Código**
 - **Status**: `src/CodeGen/` ainda é um stub

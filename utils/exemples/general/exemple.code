@@ -303,7 +303,7 @@ fn int complexCalc(int x, int y) {
   return (x + y) * (x - y);
 }
 
-/*
+
 // ===================================
 // --- Function Calls (NOT IMPLEMENTED YET) ---
 // ===================================
@@ -373,4 +373,3 @@ print("(5 + 3) * (5 - 3) =");
 print(complexResult);
 
 print("Functions test complete!");
-*/

@@ -242,7 +242,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". ⚠ O semântico ainda não aceita chamadas (T3b): dá "function call ... not supported". ⚠ Chamada como statement solto ("f(1);" sozinho numa linha) ainda não existe.
+Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". Semântico: SEM#012–#015 (função existe, aridade, tipos dos argumentos, função não é valor). ⚠ Chamada como statement solto ("f(1);" sozinho numa linha) ainda não existe.
 
 **AST:** `FunctionCall`
 

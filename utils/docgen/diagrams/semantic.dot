@@ -13,11 +13,11 @@ digraph semantic {
   // ---- regras por statement ----
   node [fillcolor="#C6F6D5"];
   vd  [label=<<b>SEM#001 var</b><br/><font point-size="9">❌ nome já existe em QUALQUER escopo visível<br/>➕ insere símbolo (VARIABLE, tipo)</font>>];
-  asg [label=<<b>SEM#002 atribuição</b><br/><font point-size="9">❌ variável não declarada<br/>❌ tipo(expr) ≠ tipo(var) (exige igualdade exata)<br/>✔ marca isUsed</font>>];
+  asg [label=<<b>SEM#002 atribuição</b><br/><font point-size="9">❌ variável não declarada<br/>❌ tipo não cabe na variável (int → double ok)<br/>❌ destino é função<br/>✔ marca isUsed</font>>];
   ifs [label=<<b>SEM#003 if</b><br/><font point-size="9">❌ condição não é int<br/>📥 escopo novo p/ then e p/ else</font>>];
   prt [label=<<b>SEM#007 print</b><br/><font point-size="9">infere o tipo da expressão<br/>(qualquer tipo é aceito)</font>>];
   fn  [label=<<b>SEM#008–010 fn</b><br/><font point-size="9">❌ nome já existe · ➕ símbolo FUNCTION<br/>SEM#009 ❌ parâmetro duplicado<br/>📥 escopo da função com os parâmetros<br/>⚠ aviso se não houver nenhum return</font>>];
-  ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ fora de função<br/>❌ sem expressão<br/>❌ tipo ≠ retorno da função</font>>];
+  ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ fora de função<br/>❌ sem expressão<br/>❌ tipo não cabe no retorno (int → double ok)</font>>];
   blk [label=<<b>BLOCK</b><br/><font point-size="9">📥 pushScope · analisa todos os statements · popScope</font>>];
 
   dispatch -> vd  [label="VARIABLE_DECLARATION"];
@@ -38,10 +38,13 @@ digraph semantic {
     iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#003: aritmética [ relop aritmética ]<br/>SEM#004: ❌ string vs não-string · relacional → int</font>>];
     iarit [label=<<b>inferArithmeticExpressionType</b><br/><font point-size="9">SEM#005: term { +|- term } (lista inteira)</font>>];
     iterm [label=<<b>inferTermType</b><br/><font point-size="9">SEM#005: factor { *|/|% factor }</font>>];
-    ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→tipo do símbolo (❌ não declarado)<br/>( expr ) → recursão · unário → tipo do operando</font>>];
+    ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→tipo do símbolo (❌ não declarado · SEM#015 ❌ é função)<br/>( expr ) → recursão · unário → tipo do operando</font>>];
+    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">SEM#012 ❌ não declarada / não é função<br/>SEM#013 ❌ nº de argumentos ≠ nº de parâmetros<br/>SEM#014 ❌ argumento não cabe no parâmetro<br/>tipo = retorno da função</font>>];
     iexp -> iarit [label=" esquerda / direita"];
     iarit -> iterm -> ifac;
     ifac -> iexp [style=dashed constraint=false label="( expr )"];
+    ifac -> icall [label=" f(...)"];
+    icall -> iexp [style=dashed constraint=false label="cada argumento"];
   }
   asg -> iexp; prt -> iexp; ret -> iexp; ifs -> iexp;
 
@@ -80,7 +83,6 @@ digraph semantic {
     <tr><td align="left"><b>⚠ Gaps conhecidos</b> (remova a linha quando corrigir)</td></tr>
     <tr><td align="left">• unário sem checagem (-"abc" e !5.0 passam)</td></tr>
     <tr><td align="left">• return não é exigido em todos os caminhos</td></tr>
-    <tr><td align="left">• int → double na atribuição é rejeitado</td></tr>
     <tr><td align="left">• tipos inferidos não são gravados na AST</td></tr>
     <tr><td align="left">• linha dos erros semânticos sai 1 a menos (G9)</td></tr>
   </table>>];

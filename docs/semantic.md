@@ -20,7 +20,7 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 | ID | Construção | Verificação | Status |
 |---|---|---|---|
 | SEM#001 | `var T x;` | ❌ `x` já existe em **qualquer** escopo visível. ➕ insere `x` (VARIABLE, `T`) no escopo atual | ✅ |
-| SEM#002 | `x = expr;` | ❌ `x` não declarada. ❌ `tipo(expr) ≠ tipo(x)` (**igualdade exata**, sem promoção). Marca `x` como usada | ✅ |
+| SEM#002 | `x = expr;` | ❌ `x` não declarada. ❌ `x` é função. ❌ tipo da expressão não cabe em `x` (`isAssignable`: mesmo tipo, ou int → double). Marca `x` como usada | ✅ |
 | SEM#003 | `if (cond) S [else S]` | ❌ `cond` não é `int`. Abre um escopo novo para `then` e outro para `else` | ✅ |
 | SEM#003 | expressão | lado esquerdo (e o direito, se houver operador relacional) inferidos **por inteiro** com `inferArithmeticExpressionType` | ✅ |
 | SEM#004 | operador relacional | ❌ string comparada com não-string. Resultado: `int`. Vale em qualquer lugar (if, atribuição, print, return) | ✅ |
@@ -30,10 +30,13 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 | SEM#008 | `fn T f(...) {...}` | ❌ `f` já existe. ➕ insere `f` (FUNCTION, retorno `T`) | ✅ |
 | SEM#009 | parâmetros | ❌ nome de parâmetro duplicado. Os parâmetros entram no escopo da função | ✅ |
 | SEM#010 | corpo da função | analisa os statements num escopo próprio. ⚠ *aviso* se não houver nenhum `return` | 🟠 não confere todos os caminhos (G4) |
-| SEM#011 | `return expr;` | ❌ fora de função. ❌ sem expressão. ❌ `tipo(expr) ≠ retorno da função` | ✅ |
+| SEM#011 | `return expr;` | ❌ fora de função. ❌ sem expressão. ❌ tipo não cabe no retorno da função (`isAssignable`, int → double ok) | ✅ |
+| SEM#012 | `f(...)` | ❌ `f` não declarada. ❌ `f` não é função (`x(1)` com `x` variável) | ✅ |
+| SEM#013 | `f(...)` | ❌ número de argumentos ≠ número de parâmetros | ✅ |
+| SEM#014 | `f(...)` | ❌ argumento não cabe no parâmetro (`isAssignable`, int → double ok). O tipo da chamada é o tipo de retorno de `f` | ✅ |
+| SEM#015 | `f` usada como valor | ❌ `r = f;` (função sem chamar) | ✅ |
 | (bloco) | `{ ... }` | abre um escopo, analisa todos os statements do bloco e fecha o escopo | ✅ |
 | (unário) | `-x`, `+x`, `!x` | devolve o tipo do operando | 🟠 sem checagem (G3) |
-| ⬜ | chamada de função | aridade, tipos dos argumentos, tipo de retorno. O parser já monta `FunctionCall` (T3a); hoje o semântico para com `function call ... is not supported` | ⬜ T3b |
 | ⬜ | variável não usada | o campo `isUsed` existe, mas nenhum aviso é emitido | ⬜ |
 
 ## Tabelas de tipos
@@ -59,6 +62,8 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 
 **Literais:** número com `.` é `double`, sem `.` é `int`. `"..."` é `string`.
 
+**Atribuição, `return` e argumentos** (`isAssignable`): o tipo precisa ser igual ao esperado, com uma exceção: `int` é promovido para `double` (`var double d; d = 1;`, `multiply(3, 2.0)`). O caminho inverso (`double` → `int`) é erro.
+
 ## Escopos
 
 - Pilha ligada de `SymbolTable` (`next` aponta para o escopo de fora). O global tem `scopeLevel 0`.
@@ -66,6 +71,8 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 - `lookupSymbol` percorre **todos** os escopos. Consequências:
   - **shadowing é proibido**: redeclarar no escopo interno um nome do escopo de fora é erro;
   - variáveis e funções dividem o mesmo namespace (`fn int f` + `var int f` dá erro).
+- **Exceção:** parâmetros podem ter o mesmo nome de um global (`fn int max(int a, int b)` com globais `a`/`b`). Os parâmetros entram no escopo da função sem checagem contra os escopos de fora, e dentro da função o parâmetro esconde o global.
+- Funções precisam ser declaradas **antes** da chamada. Recursão funciona porque o símbolo é inserido antes da análise do corpo.
 - Variáveis com o mesmo nome em escopos **irmãos** são permitidas (ex.: `test` nos três ramos do if em `exemple.code`).
 
 ## Gaps conhecidos
@@ -74,7 +81,6 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 |---|---|---|---|
 | G3 | o unário não valida o tipo | `-"abc"` e `!5.0` passam | `inferFactorType` |
 | G4 | `hasReturn` vale para qualquer `return` em qualquer ramo | uma função pode terminar sem retorno | SEM#010 |
-| G5 | atribuição exige tipo idêntico | `var double d; d = 1;` dá erro | SEM#002 |
 | G7 | tipos inferidos não são gravados na AST | o codegen vai ter que re-inferir os tipos | todo o módulo |
 | G8 | `printf` de debug sem condição | sujeira no stdout | `analyzeAssignment` |
 | G9 | erros semânticos imprimem `location->line` sem o +1 (as linhas do léxico começam em 0) | a mensagem aponta uma linha antes da real | `Semantic.c` (fprintf com location) |
@@ -85,6 +91,6 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 
 Antes de gerar código, o codegen vai precisar de:
 
-1. o tipo de cada `Expression`, `Term` e `Factor` (G7), para escolher o formato do `print`, promover int para double e converter números em `"str" + n`;
+1. o tipo de cada `Expression`, `Term` e `Factor` (G7), para escolher o formato do `print`, aplicar a promoção int → double (atribuição, `return` e argumentos) e converter números em `"str" + n`;
 2. nomes únicos ou offsets por escopo (ex.: os três `test` irmãos);
 3. semântica definida para `/` entre ints, `!` e a verdade de `if (int)` (≠ 0?).

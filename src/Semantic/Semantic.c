@@ -140,7 +140,12 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
     exit(1);
   }
 
-  // Check if the types match
+  if (symbol->kind == SYMBOL_FUNCTION_DECLARATION) {
+    fprintf(stderr, "Error: Cannot assign to function '%s'\n", symbol->name);
+    exit(1);
+  }
+
+  // Check if the types match (int is promoted to double)
   {
     Type expressionType = inferExpressionType(stack, assignment->expression);
 
@@ -148,7 +153,7 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
     printf("Variable '%s' type: %s\n", symbol->name,
            typeToString(symbol->type));
 
-    if (symbol->type != expressionType) {
+    if (!isAssignable(symbol->type, expressionType)) {
       fprintf(stderr,
               "Error: Type mismatch in assignment to '%s'. Expected '%s', got "
               "'%s'\n",
@@ -243,7 +248,7 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
   if (returnStmt->expression != NULL) {
     Type returnExprType = inferExpressionType(stack, returnStmt->expression);
 
-    if (returnExprType != currentFunctionContext->returnType) {
+    if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
       fprintf(stderr,
               "Error: Return type mismatch in function '%s'. Expected '%s', got '%s' at %s:%zu:%zu\n",
               currentFunctionContext->functionName,
@@ -330,7 +335,12 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
   }
 
   // Insert function symbol in current scope
-  insertSymbol(stack, function->identifier->name, SYMBOL_FUNCTION_DECLARATION, function->type, function->location);
+  Symbol *functionSymbol =
+      insertSymbol(stack, function->identifier->name,
+                   SYMBOL_FUNCTION_DECLARATION, function->type,
+                   function->location);
+  // Calls reach the parameter list (SEM#013/#014) through this pointer
+  functionSymbol->function = function;
   logSemantic("SEM#008 - Function declaration: Function '%s' declared with return type",
               function->identifier->name);
 
@@ -532,6 +542,13 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
               factor->identifier->name);
       exit(1);
     }
+    // SEM#015 - a function name is not a value: it must be called
+    if (symbol->kind == SYMBOL_FUNCTION_DECLARATION) {
+      fprintf(stderr,
+              "Error: '%s' is a function; call it with '%s(...)'\n",
+              symbol->name, symbol->name);
+      exit(1);
+    }
     symbol->isUsed = 1; // (SEM#006)
     return symbol->type;
   }
@@ -544,17 +561,99 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
     return inferFactorType(stack, factor->factor);
   }
 
-  // TODO(T3b): SEM#012-#015 (function exists, arity, argument types)
   if (factor->function_call != NULL) {
-    fprintf(stderr,
-            "Error: function call '%s' is not supported by the semantic "
-            "analysis yet\n",
-            factor->function_call->identifier->name);
-    exit(1);
+    return inferFunctionCallType(stack, factor->function_call);
   }
 
   fprintf(stderr, "Error: unable to infer factor type\n");
   exit(1);
+}
+
+/**
+ * Can a value of type `source` be stored where `target` is expected?
+ * Used by assignment (SEM#002), return (SEM#011) and arguments (SEM#014).
+ * Same type, or int promoted to double.
+ */
+int isAssignable(Type target, Type source) {
+  if (target == source) {
+    return 1;
+  }
+  return target == TYPE_DOUBLE && source == TYPE_INT;
+}
+
+static int countArguments(ArgumentTail *argumentTail) {
+  int count = 0;
+  for (; argumentTail != NULL; argumentTail = argumentTail->next) {
+    count++;
+  }
+  return count;
+}
+
+static int countParameters(ParameterTail *parameterTail) {
+  int count = 0;
+  for (; parameterTail != NULL; parameterTail = parameterTail->next) {
+    count++;
+  }
+  return count;
+}
+
+/**
+ * <function_call> --> <identifier> "(" [ <argument_list> ] ")"
+ *
+ * SEM#012 the name exists and is a function
+ * SEM#013 number of arguments == number of parameters
+ * SEM#014 each argument is assignable to its parameter (int -> double ok)
+ * The call expression has the function's return type.
+ */
+Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
+  char *name = functionCall->identifier->name;
+  logSemantic("SEM#012 - Function call", name);
+
+  // SEM#012
+  Symbol *symbol = lookupSymbol(stack, name);
+  if (symbol == NULL) {
+    fprintf(stderr, "Error: Function '%s' not declared\n", name);
+    exit(1);
+  }
+  if (symbol->kind != SYMBOL_FUNCTION_DECLARATION || symbol->function == NULL) {
+    fprintf(stderr, "Error: '%s' is not a function\n", name);
+    exit(1);
+  }
+
+  // SEM#013
+  ParameterTail *parameter = symbol->function->parameter_tail;
+  ArgumentTail *argument = functionCall->argument_tail;
+  int expected = countParameters(parameter);
+  int received = countArguments(argument);
+  if (expected != received) {
+    fprintf(stderr,
+            "Error: Function '%s' expects %d argument(s), got %d\n", name,
+            expected, received);
+    exit(1);
+  }
+
+  // SEM#014: walk both lists side by side (same length, checked above)
+  int position = 1;
+  while (argument != NULL && parameter != NULL) {
+    Type argumentType = inferExpressionType(stack, argument->expression);
+    Type parameterType = parameter->parameter->type;
+
+    if (!isAssignable(parameterType, argumentType)) {
+      fprintf(stderr,
+              "Error: Argument %d of '%s' ('%s') expects '%s', got '%s'\n",
+              position, name, parameter->parameter->identifier->name,
+              typeToString(parameterType), typeToString(argumentType));
+      exit(1);
+    }
+
+    argument = argument->next;
+    parameter = parameter->next;
+    position++;
+  }
+
+  symbol->isUsed = 1;
+  logSemantic("SEM#012 - Function call: return type", typeToString(symbol->type));
+  return symbol->type;
 }
 
 Symbol *lookupSymbol(SymbolTable *stack, char *name) {
@@ -587,8 +686,8 @@ const char *typeToString(Type type) {
   }
 }
 
-void insertSymbol(SymbolTable *symbolTable, char *name, SymbolKind kind,
-                  Type type, Location *location) {
+Symbol *insertSymbol(SymbolTable *symbolTable, char *name, SymbolKind kind,
+                     Type type, Location *location) {
   Symbol *newSymbol = (Symbol *)malloc(sizeof(Symbol));
 
   if (newSymbol == NULL) {
@@ -600,6 +699,7 @@ void insertSymbol(SymbolTable *symbolTable, char *name, SymbolKind kind,
   newSymbol->kind = kind;
   newSymbol->type = type;
   newSymbol->isUsed = 0;
+  newSymbol->function = NULL;
 
   Location *copiedLocation = malloc(sizeof(Location));
   copiedLocation->fileName = strdup(location->fileName);
@@ -610,6 +710,8 @@ void insertSymbol(SymbolTable *symbolTable, char *name, SymbolKind kind,
   // Swap the next symbol to the new symbol in symbolTable
   newSymbol->next = symbolTable->symbols;
   symbolTable->symbols = newSymbol;
+
+  return newSymbol;
 }
 
 void pushScope(SymbolTable **stack) {

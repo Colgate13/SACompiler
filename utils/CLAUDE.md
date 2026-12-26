@@ -44,7 +44,7 @@ Depois, **abra os PNGs gerados** (`docs/images/*.png`) e confira se o layout fic
 - **grammar.ebnf**: EBNF com `{}` repetição, `[]` opcional, `"x"` terminal, `MAIÚSCULO` token do léxico.
   Linhas `## Seção`, `# descrição`, `# @ast Struct`, `# @planned` (regra não implementada: aparece cinza/tracejada).
   O `build.py --check` falha em regra indefinida e avisa sobre regra inalcançável a partir de `program`.
-- **IDs semânticos**: não renumere. Regra nova = próximo número livre (hoje o último é SEM#011),
+- **IDs semânticos**: não renumere. Regra nova = próximo número livre (hoje o último é SEM#015),
   e o mesmo ID vai no `logSemantic()` do código.
 - **Status**: ✅ implementado · 🟠 parcial · ⬜ não implementado. Nos `.dot`: verde = ok, laranja = parcial,
   cinza tracejado = não implementado (paleta em `utils/README.md` e `docs/README.md`).

@@ -26,6 +26,10 @@ typedef struct Symbol
   // Location of the symbol
   Location *location;
 
+  // Only for SYMBOL_FUNCTION_DECLARATION: the declaration node, which gives
+  // calls access to the parameter list (names and types). NULL otherwise.
+  FunctionDeclarationStatement *function;
+
   struct Symbol *next; // next symbol in the same scope
 } Symbol;
 
@@ -72,12 +76,14 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr);
 Type inferArithmeticExpressionType(SymbolTable *stack, ArithmeticExpression *arithmeticExpression);
 Type inferTermType(SymbolTable *stack, Term *term);
 Type inferFactorType(SymbolTable *stack, Factor *factor);
+Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall);
+int isAssignable(Type target, Type source);
 
 const char *typeToString(Type type);
 void destroySymbolTable(SymbolTable *symbolTable);
 void pushScope(SymbolTable **symbolTable);
 void popScope(SymbolTable **symbolTable);
-void insertSymbol(SymbolTable *stack, char *name, SymbolKind kind, Type type, Location *location);
+Symbol *insertSymbol(SymbolTable *stack, char *name, SymbolKind kind, Type type, Location *location);
 void destroySemantic(Semantic *semantic);
 
 #endif
