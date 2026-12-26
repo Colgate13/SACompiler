@@ -1,0 +1,2 @@
+// expect: Function 'f' must return a 'int' on every path
+fn int f() { print(1); }

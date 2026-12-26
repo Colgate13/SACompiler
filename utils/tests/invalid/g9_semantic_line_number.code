@@ -1,0 +1,5 @@
+// expect: Line 4,
+var int a;
+
+
+b = 1;

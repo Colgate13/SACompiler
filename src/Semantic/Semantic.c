@@ -1,3 +1,5 @@
+#include <stdarg.h>
+
 #include "./includes/Semantic.h"
 
 // Global context to track current function during analysis
@@ -7,6 +9,27 @@ void logSemantic(const char *messageKey, const char *messageValue) {
   if (LOGS_SEMANTIC == 1) {
     printf("Semantic<[%s]> %s\n", messageKey, messageValue);
   }
+}
+
+/**
+ * Prints a semantic error and stops. The lexer counts lines from 0, so the
+ * position shown is line + 1 (same convention as lexical/parser errors).
+ * `location` may be NULL for internal errors.
+ */
+void semanticError(Location *location, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  fprintf(stderr, "\033[31m<SACompiler::Semantic> Error: ");
+  vfprintf(stderr, format, args);
+  fprintf(stderr, "\033[0m\n");
+  va_end(args);
+
+  if (location != NULL) {
+    fprintf(stderr, "Position: %s, Line %zu, Column %zu\n",
+            location->fileName ? location->fileName : "?", location->line + 1,
+            location->column);
+  }
+  exit(1);
 }
 
 Semantic *createSemantic(Parser *parser) {
@@ -44,8 +67,7 @@ void SemanticAnalysis(Semantic *semantic) {
 
   if (!semantic || !semantic->parser || !semantic->parser->ast ||
       !semantic->parser->ast->program) {
-    fprintf(stderr, "Erro: AST ou Parser nulo\n");
-    exit(1);
+    semanticError(NULL, "AST or parser is NULL");
   }
 
   StatementTail *statementTail = semantic->parser->ast->program->statement_tail;
@@ -115,8 +137,7 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     inferFunctionCallType(stack, statement->function_call);
     break;
   default:
-    fprintf(stderr, "Semantic > Unknown statement type\n");
-    exit(1);
+    semanticError(statement->location, "Unknown statement type %d", statement->type);
   }
 }
 
@@ -124,9 +145,9 @@ void analyzeVariableDeclaration(SymbolTable *stack, VariableDeclaration *vd) {
   logSemantic("SEM#001 - Variable declaration", vd->identifier->name);
 
   if (lookupSymbol(stack, vd->identifier->name) != NULL) {
-    fprintf(stderr, "Error: Variable '%s' already declared in this scope\n",
-            vd->identifier->name);
-    exit(1);
+    semanticError(vd->identifier->location,
+                  "Variable '%s' already declared in this scope",
+                  vd->identifier->name);
   }
 
   insertSymbol(stack, vd->identifier->name, SYMBOL_VARIABLE, vd->type,
@@ -139,31 +160,24 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
   logSemantic("SEM#002 - Assignment: %s", assignment->identifier->name);
   Symbol *symbol = lookupSymbol(stack, assignment->identifier->name);
   if (symbol == NULL) {
-    fprintf(stderr, "Error: Variable '%s' not declared\n",
-            assignment->identifier->name);
-    exit(1);
+    semanticError(assignment->identifier->location,
+                  "Variable '%s' not declared", assignment->identifier->name);
   }
 
   if (symbol->kind == SYMBOL_FUNCTION_DECLARATION) {
-    fprintf(stderr, "Error: Cannot assign to function '%s'\n", symbol->name);
-    exit(1);
+    semanticError(assignment->identifier->location,
+                  "Cannot assign to function '%s'", symbol->name);
   }
 
   // Check if the types match (int is promoted to double)
   {
     Type expressionType = inferExpressionType(stack, assignment->expression);
 
-    printf("Inferred expression type: %s\n", typeToString(expressionType));
-    printf("Variable '%s' type: %s\n", symbol->name,
-           typeToString(symbol->type));
-
     if (!isAssignable(symbol->type, expressionType)) {
-      fprintf(stderr,
-              "Error: Type mismatch in assignment to '%s'. Expected '%s', got "
-              "'%s'\n",
-              symbol->name, typeToString(symbol->type),
-              typeToString(expressionType));
-      exit(1);
+      semanticError(assignment->identifier->location,
+                    "Type mismatch in assignment to '%s'. Expected '%s', got '%s'",
+                    symbol->name, typeToString(symbol->type),
+                    typeToString(expressionType));
     }
   }
 
@@ -178,8 +192,9 @@ void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   Type conditionType = inferExpressionType(stack, ifStatement->expression);
 
   if (conditionType != TYPE_INT) {
-    fprintf(stderr, "Error: Invalid type for if statement\n");
-    exit(1);
+    semanticError(ifStatement->expression->location,
+                  "Invalid type for if statement condition: expected 'int', got '%s'",
+                  typeToString(conditionType));
   }
 
   pushScope(&stack);
@@ -215,7 +230,6 @@ FunctionContext *createFunctionContext(char *functionName, Type returnType) {
 
   context->functionName = strdup(functionName);
   context->returnType = returnType;
-  context->hasReturn = 0;
   context->parent = currentFunctionContext;
 
   return context;
@@ -238,49 +252,35 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
 
   // SEM#011: Check if we are inside a function
   if (currentFunctionContext == NULL) {
-    fprintf(stderr, "Error: Return statement outside of function at %s:%zu:%zu\n",
-            returnStmt->location->fileName,
-            returnStmt->location->line,
-            returnStmt->location->column);
-    exit(1);
+    semanticError(returnStmt->location, "Return statement outside of function");
   }
-
-  // Mark that this function has a return statement
-  currentFunctionContext->hasReturn = 1;
 
   // SEM#011: Check if return expression type matches function return type
   if (returnStmt->expression != NULL) {
     Type returnExprType = inferExpressionType(stack, returnStmt->expression);
 
     if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
-      fprintf(stderr,
-              "Error: Return type mismatch in function '%s'. Expected '%s', got '%s' at %s:%zu:%zu\n",
-              currentFunctionContext->functionName,
-              typeToString(currentFunctionContext->returnType),
-              typeToString(returnExprType),
-              returnStmt->location->fileName,
-              returnStmt->location->line,
-              returnStmt->location->column);
-      exit(1);
+      semanticError(returnStmt->location,
+                    "Return type mismatch in function '%s'. Expected '%s', got '%s'",
+                    currentFunctionContext->functionName,
+                    typeToString(currentFunctionContext->returnType),
+                    typeToString(returnExprType));
     }
 
     logSemantic("SEM#011 - Return statement: type matches function return type",
                 typeToString(returnExprType));
   } else {
     // Return without expression - this would be for void functions if we support them
-    fprintf(stderr,
-            "Error: Return statement without expression in function '%s' at %s:%zu:%zu\n",
-            currentFunctionContext->functionName,
-            returnStmt->location->fileName,
-            returnStmt->location->line,
-            returnStmt->location->column);
-    exit(1);
+    semanticError(returnStmt->location,
+                  "Return statement without expression in function '%s'",
+                  currentFunctionContext->functionName);
   }
 
   logSemantic("SEM#011 - Return statement validated", currentFunctionContext->functionName);
 }
 
 void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail, char *functionName) {
+  (void)stack; // parameters enter the function scope later (SEM#010)
   logSemantic("SEM#009 - Analyzing function parameters", functionName);
 
   if (paramTail == NULL) {
@@ -288,30 +288,20 @@ void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail, cha
     return;
   }
 
-  // Track parameter names to detect duplicates
-  int paramCount = 0;
   ParameterTail *current = paramTail;
 
   while (current != NULL) {
     if (current->parameter != NULL) {
-      paramCount++;
-
       // SEM#009: Check for duplicate parameter names within the same function
       ParameterTail *checker = paramTail;
-      int duplicateCount = 0;
 
       while (checker != current) {
         if (checker->parameter != NULL &&
             strcmp(checker->parameter->identifier->name,
                    current->parameter->identifier->name) == 0) {
-          fprintf(stderr,
-                  "Error: Duplicate parameter name '%s' in function '%s' at %s:%zu:%zu\n",
-                  current->parameter->identifier->name,
-                  functionName,
-                  current->parameter->location->fileName,
-                  current->parameter->location->line,
-                  current->parameter->location->column);
-          exit(1);
+          semanticError(current->parameter->location,
+                        "Duplicate parameter name '%s' in function '%s'",
+                        current->parameter->identifier->name, functionName);
         }
         checker = checker->next;
       }
@@ -325,17 +315,54 @@ void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail, cha
   logSemantic("SEM#009 - All parameters validated", functionName);
 }
 
+/**
+ * SEM#016 - does this statement end in a return on every path?
+ *   return            -> yes
+ *   { ... }           -> yes if any statement in it always returns
+ *   if/else           -> yes if BOTH branches always return (if without else: no)
+ *   anything else     -> no
+ */
+int statementAlwaysReturns(Statement *statement) {
+  if (statement == NULL) {
+    return 0;
+  }
+
+  switch (statement->type) {
+  case RETURN_STATEMENT:
+    return 1;
+  case BLOCK:
+    return blockAlwaysReturns(statement->block);
+  case IF_STATEMENT:
+    return statement->if_statement->else_statement != NULL &&
+           statementAlwaysReturns(statement->if_statement->then_statement) &&
+           statementAlwaysReturns(statement->if_statement->else_statement);
+  default:
+    return 0;
+  }
+}
+
+int blockAlwaysReturns(Block *block) {
+  if (block == NULL) {
+    return 0;
+  }
+
+  for (StatementTail *tail = block->statement_tail;
+       tail != NULL && tail->statement != NULL; tail = tail->next) {
+    if (statementAlwaysReturns(tail->statement)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclarationStatement *function) {
   logSemantic("SEM#008 - Function declaration", function->identifier->name);
 
   // SEM#008: Check if function name is already declared in current scope
   if (lookupSymbol(stack, function->identifier->name) != NULL) {
-    fprintf(stderr, "Error: Function '%s' already declared in this scope at %s:%zu:%zu\n",
-            function->identifier->name,
-            function->location->fileName,
-            function->location->line,
-            function->location->column);
-    exit(1);
+    semanticError(function->identifier->location,
+                  "Function '%s' already declared in this scope",
+                  function->identifier->name);
   }
 
   // Insert function symbol in current scope
@@ -385,15 +412,11 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
     }
   }
 
-  // SEM#011: Check if function has a return statement (required for non-void functions)
-  if (!currentFunctionContext->hasReturn) {
-    fprintf(stderr,
-            "Warning: Function '%s' with return type '%s' may not have a return statement at %s:%zu:%zu\n",
-            function->identifier->name,
-            typeToString(function->type),
-            function->location->fileName,
-            function->location->line,
-            function->location->column);
+  // SEM#016: every path through the body must end in a return (there is no void)
+  if (!blockAlwaysReturns(function->block)) {
+    semanticError(function->identifier->location,
+                  "Function '%s' must return a '%s' on every path (missing return)",
+                  function->identifier->name, typeToString(function->type));
   }
 
   popScope(&stack);
@@ -415,8 +438,7 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
 Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   logSemantic("SEM#003 - Expression", "expression");
   if (!expr || !expr->arithmetic_expression) {
-    fprintf(stderr, "Error: invalid expression\n");
-    exit(1);
+    semanticError(expr ? expr->location : NULL, "invalid expression");
   }
 
   Type left = inferArithmeticExpressionType(stack, expr->arithmetic_expression);
@@ -432,10 +454,9 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
 
   // string only compares with string; int and double can be mixed
   if ((left == TYPE_STRING) != (right == TYPE_STRING)) {
-    fprintf(stderr,
-            "Error: incompatible types in relational operation ('%s' vs '%s')\n",
-            typeToString(left), typeToString(right));
-    exit(1);
+    semanticError(expr->operator_relational->location,
+                  "incompatible types in relational operation ('%s' vs '%s')",
+                  typeToString(left), typeToString(right));
   }
 
   logSemantic("SEM#004 - Relational expression: type", "int");
@@ -451,8 +472,7 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
 Type inferArithmeticExpressionType(SymbolTable *stack,
                                    ArithmeticExpression *arithmeticExpression) {
   if (!arithmeticExpression) {
-    fprintf(stderr, "Error: invalid arithmetic expression\n");
-    exit(1);
+    semanticError(NULL, "invalid arithmetic expression");
   }
 
   Type base = inferTermType(stack, arithmeticExpression->term);
@@ -463,8 +483,8 @@ Type inferArithmeticExpressionType(SymbolTable *stack,
 
     if (base == TYPE_STRING || right == TYPE_STRING) {
       if (tail->add_operator != ADD) {
-        fprintf(stderr, "Error: invalid operation on strings\n");
-        exit(1);
+        semanticError(tail->location,
+                      "invalid operation on strings: only '+' (concatenation) is allowed");
       }
       base = TYPE_STRING;
     } else if (base == TYPE_DOUBLE || right == TYPE_DOUBLE) {
@@ -482,8 +502,7 @@ Type inferArithmeticExpressionType(SymbolTable *stack,
 Type inferTermType(SymbolTable *stack, Term *term) {
   logSemantic("SEM#005 - Arithmetic Expressions", "arithmetic expression");
   if (!term || !term->factor) {
-    fprintf(stderr, "Error: invalid term\n");
-    exit(1);
+    semanticError(term ? term->location : NULL, "invalid term");
   }
 
   Type base = inferFactorType(stack, term->factor);
@@ -493,16 +512,14 @@ Type inferTermType(SymbolTable *stack, Term *term) {
     Type right = inferFactorType(stack, tail->factor);
 
     if (base == TYPE_STRING || right == TYPE_STRING) {
-      fprintf(stderr,
-              "Error: invalid operation on string with '*' '/' or '%%'\n");
-      exit(1);
+      semanticError(tail->location,
+                    "invalid operation on string with '*' '/' or '%%'");
     }
 
     if (tail->mult_operator == MOD &&
         (base == TYPE_DOUBLE || right == TYPE_DOUBLE)) {
-      fprintf(stderr,
-              "Error: modulo operator '%%' cannot be used with double\n");
-      exit(1);
+      semanticError(tail->location,
+                    "modulo operator '%%' cannot be used with double");
     }
 
     if (base == TYPE_DOUBLE || right == TYPE_DOUBLE) {
@@ -520,8 +537,7 @@ Type inferTermType(SymbolTable *stack, Term *term) {
 Type inferFactorType(SymbolTable *stack, Factor *factor) {
   logSemantic("SEM#006 - Factor", "factor");
   if (!factor) {
-    fprintf(stderr, "Error: null factor\n");
-    exit(1);
+    semanticError(NULL, "null factor");
   }
 
   if (factor->number != NULL) {
@@ -530,8 +546,7 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
     } else if (factor->number->type == TYPE_DOUBLE) {
       return TYPE_DOUBLE;
     } else {
-      fprintf(stderr, "Error: unknown number type\n");
-      exit(1);
+      semanticError(factor->location, "unknown number type");
     }
   }
 
@@ -542,16 +557,14 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
   if (factor->identifier != NULL) {
     Symbol *symbol = lookupSymbol(stack, factor->identifier->name);
     if (!symbol) {
-      fprintf(stderr, "Error: variable '%s' not declared\n",
-              factor->identifier->name);
-      exit(1);
+      semanticError(factor->identifier->location, "variable '%s' not declared",
+                    factor->identifier->name);
     }
     // SEM#015 - a function name is not a value: it must be called
     if (symbol->kind == SYMBOL_FUNCTION_DECLARATION) {
-      fprintf(stderr,
-              "Error: '%s' is a function; call it with '%s(...)'\n",
-              symbol->name, symbol->name);
-      exit(1);
+      semanticError(factor->identifier->location,
+                    "'%s' is a function; call it with '%s(...)'", symbol->name,
+                    symbol->name);
     }
     symbol->isUsed = 1; // (SEM#006)
     return symbol->type;
@@ -569,8 +582,8 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
     return inferFunctionCallType(stack, factor->function_call);
   }
 
-  fprintf(stderr, "Error: unable to infer factor type\n");
-  exit(1);
+  semanticError(factor->location, "unable to infer factor type");
+  return TYPE_INT; // unreachable
 }
 
 /**
@@ -616,12 +629,10 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   // SEM#012
   Symbol *symbol = lookupSymbol(stack, name);
   if (symbol == NULL) {
-    fprintf(stderr, "Error: Function '%s' not declared\n", name);
-    exit(1);
+    semanticError(functionCall->identifier->location, "Function '%s' not declared", name);
   }
   if (symbol->kind != SYMBOL_FUNCTION_DECLARATION || symbol->function == NULL) {
-    fprintf(stderr, "Error: '%s' is not a function\n", name);
-    exit(1);
+    semanticError(functionCall->identifier->location, "'%s' is not a function", name);
   }
 
   // SEM#013
@@ -630,10 +641,9 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   int expected = countParameters(parameter);
   int received = countArguments(argument);
   if (expected != received) {
-    fprintf(stderr,
-            "Error: Function '%s' expects %d argument(s), got %d\n", name,
-            expected, received);
-    exit(1);
+    semanticError(functionCall->location,
+                  "Function '%s' expects %d argument(s), got %d", name, expected,
+                  received);
   }
 
   // SEM#014: walk both lists side by side (same length, checked above)
@@ -643,11 +653,10 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
     Type parameterType = parameter->parameter->type;
 
     if (!isAssignable(parameterType, argumentType)) {
-      fprintf(stderr,
-              "Error: Argument %d of '%s' ('%s') expects '%s', got '%s'\n",
-              position, name, parameter->parameter->identifier->name,
-              typeToString(parameterType), typeToString(argumentType));
-      exit(1);
+      semanticError(argument->location,
+                    "Argument %d of '%s' ('%s') expects '%s', got '%s'",
+                    position, name, parameter->parameter->identifier->name,
+                    typeToString(parameterType), typeToString(argumentType));
     }
 
     argument = argument->next;

@@ -68,13 +68,16 @@ fn int square(int n) {
 var double area;
 area = square(a) * pi;  // function call; int is promoted to double
 print(area);
+
+square(2);              /* a call can also stand alone; the value is discarded */
 ```
 
 - Types: `int`, `double`, `string`
-- Statements: `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`
-- Functions: declaration with typed parameters, calls inside expressions (nested and recursive), `int` → `double` promotion
+- Statements: `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`, function call (`f(x);`). Every simple statement ends with `;`
+- Functions: declaration with typed parameters, calls (nested and recursive), `int` → `double` promotion, a return required on every path
+- Identifiers: `[a-zA-Z_][a-zA-Z0-9_]*`
 - Expressions: `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses
-- Comments: `// line` and `/* block */`
+- Comments: `// line` and `/* block */` (multi-line), anywhere
 
 | Phase | Docs | Diagram |
 |---|---|---|
@@ -107,8 +110,10 @@ print(area);
 - [x] `if` / `else` (inline, block, `else if`, nested)
 - [x] Function declarations with parameters and `return`
 - [x] Function calls (arity and argument type checking, recursion)
-- [x] Semantic analysis: scopes, declared-before-use, type checking, return type (partial, see [known gaps](docs/semantic.md#gaps-conhecidos))
-- [x] Error handling
+- [x] Function calls as statements (`f(x);`)
+- [x] Semantic analysis: scopes, declared-before-use, type checking, return type and a return on every path (remaining gaps: [unary operators and types in the AST](docs/semantic.md#gaps-conhecidos))
+- [x] Error messages with file, line and column (lexical, syntax and semantic)
+- [x] Test suite (valid and invalid programs, also under AddressSanitizer) running in CI
 - [x] AST output in JSON
 - [ ] Code generation
 
@@ -133,9 +138,19 @@ make
 ./bin/SACompiler ./utils/exemples/general/exemple.code ./ast-output.json
 ```
 
-The first argument is the source file. The second is the path of the AST JSON, which is written while
-`LOGS` is `1` in `src/Parser/includes/Parser.h`. More sample programs live in
-[`utils/exemples/general/`](utils/exemples/general/).
+The first argument is the source file. The second (optional) is where the AST is written as JSON.
+A valid program prints nothing and exits with `0`; an error prints the message and its position and exits with `1`.
+Set `LOGS` to `1` in `src/Parser/includes/Parser.h` to print every token while debugging.
+More sample programs live in [`utils/exemples/general/`](utils/exemples/general/).
+
+### Tests
+
+```sh
+make && bash utils/tests/run.sh          # valid and invalid programs
+ASAN=1 bash utils/tests/run.sh           # same suite with AddressSanitizer
+```
+
+See [`utils/README.md`](utils/README.md#testes) for how to add a case.
 
 ### Project structure
 
@@ -168,19 +183,14 @@ ser corrigidos ou implementados. As limitações do léxico e os gaps do semânt
 
 ### 🛠️ Funcionalidades em Falta
 
-#### **Chamada de função como statement**
-- **Status**: chamadas funcionam dentro de expressões (`x = f(1);`, `print(f(1));`), mas não sozinhas numa linha (`f(1);`)
-- **Gramática Necessária**: `expression_statement = expression ";"` (ver `utils/proposals/grammar-next.txt`)
-- **Prioridade**: Média
-
 #### **Geração de Código**
 - **Status**: `src/CodeGen/` ainda é um stub
 - **Pré-requisito**: gravar os tipos inferidos na AST (ver [`docs/semantic.md`](docs/semantic.md#para-o-codegen))
 - **Prioridade**: Alta
 
 #### **Mensagens de Erro Mais Detalhadas**
-- **Problema**: Mensagens de erro são genéricas
-- **Melhoria**: Fornecer contexto mais específico sobre o erro. Principalmente no semântico, que está bem ruim
+- **Status**: todos os erros mostram arquivo, linha e coluna; os léxicos e de sintaxe também mostram a linha do código com uma seta
+- **Melhoria**: mostrar a linha do código com a seta também nos erros semânticos, e reportar o `;` faltando na linha do statement (hoje aponta para o token seguinte)
 - **Prioridade**: Baixa
 
 #### **Otimização do AST**

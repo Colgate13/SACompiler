@@ -44,7 +44,6 @@ typedef struct FunctionContext
 {
   char *functionName;           // name of the current function being analyzed
   Type returnType;              // expected return type of the function
-  unsigned short int hasReturn; // flag to track if function has a return statement
   struct FunctionContext *parent; // parent function context (for nested functions if supported)
 } FunctionContext;
 
@@ -76,6 +75,9 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr);
 Type inferArithmeticExpressionType(SymbolTable *stack, ArithmeticExpression *arithmeticExpression);
 Type inferTermType(SymbolTable *stack, Term *term);
 Type inferFactorType(SymbolTable *stack, Factor *factor);
+void semanticError(Location *location, const char *format, ...);
+int statementAlwaysReturns(Statement *statement);
+int blockAlwaysReturns(Block *block);
 Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall);
 int isAssignable(Type target, Type source);
 
