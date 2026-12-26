@@ -27,10 +27,16 @@ static void checkNumberLiteral(Number *number, int negated) {
       max += 1;
     }
     if (number->out_of_range || number->int_value > max) {
+      // A negated literal fails on the lower bound, so name the minimum. An
+      // int literal is checked before any int -> double promotion, hence the
+      // hint for the double spelling.
       semanticError(number->location,
-                    "integer literal does not fit in a %d-bit int "
-                    "(int.bits = %d, maximum %s%llu)",
-                    literalIntBits, literalIntBits, negated ? "-" : "", max);
+                    "integer literal does not fit in %s %d-bit int "
+                    "(int.bits = %d, %s %s%llu); add '.0' to write a double "
+                    "literal",
+                    literalIntBits == 8 ? "an" : "a", literalIntBits,
+                    literalIntBits, negated ? "minimum" : "maximum",
+                    negated ? "-" : "", max);
     }
     return;
   }

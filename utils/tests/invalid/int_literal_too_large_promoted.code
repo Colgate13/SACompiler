@@ -1,3 +1,3 @@
-// expect: integer literal does not fit
+// expect: add '.0' to write a double literal
 var double d;
 d = 3000000000;

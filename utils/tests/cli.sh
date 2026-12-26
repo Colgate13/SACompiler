@@ -282,10 +282,10 @@ echo "• literal ranges follow the configuration"
 printf 'var int a;\na = 127;\na = -128;\n' >"$W/i8ok.code"
 run -C int.bits=8 --stop-after=sema i8ok.code; expect "int.bits=8 accepts 127 and -128" 0
 printf 'var int a;\na = 128;\n' >"$W/i8big.code"
-run -C int.bits=8 --stop-after=sema i8big.code; expect "int.bits=8 rejects 128" 1 "does not fit in a 8-bit int (int.bits = 8, maximum 127)"
+run -C int.bits=8 --stop-after=sema i8big.code; expect "int.bits=8 rejects 128" 1 "does not fit in an 8-bit int (int.bits = 8, maximum 127)"
 run --stop-after=sema i8big.code;      expect "128 fits the default int" 0
 printf 'var int a;\na = -129;\n' >"$W/i8small.code"
-run -C int.bits=8 --stop-after=sema i8small.code; expect "int.bits=8 rejects -129" 1 "maximum -128"
+run -C int.bits=8 --stop-after=sema i8small.code; expect "int.bits=8 rejects -129" 1 "minimum -128"
 printf 'var int a;\na = 32768;\n' >"$W/i16big.code"
 run -C int.bits=16 --stop-after=sema i16big.code; expect "int.bits=16 rejects 32768" 1 "16-bit int"
 printf 'var int a;\na = 9223372036854775807;\na = -9223372036854775808;\n' >"$W/i64ok.code"
@@ -400,9 +400,9 @@ for spec in "8 127 -128 128 -129" "16 32767 -32768 32768 -32769" \
   read -r bits max min over under <<<"$spec"
   lit "$max";   run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits maximum $max accepted" 0
   lit "$min";   run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits minimum $min accepted" 0
-  lit "$over";  run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $over rejected" 1 "does not fit in a $bits-bit int"
+  lit "$over";  run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $over rejected" 1 "-bit int (int.bits = $bits, maximum $max)"
   lit "$under"; run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $under rejected" 1 "does not fit"
-  # QA (fails today): the message for a too small literal calls the lower bound "maximum"
+  # QA: the message for a too small literal names the lower bound "minimum"
   run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $under names the minimum" 1 "minimum $min"
 done
 lit "- 128";    run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 '- 128' with a space is the minimum" 0
