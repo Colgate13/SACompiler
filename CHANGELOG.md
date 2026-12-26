@@ -15,7 +15,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   return's `target_type`; calls work as expressions and statements, nested and recursive. Nested functions read and
   write the enclosing function's locals and parameters through hidden pointer parameters (lambda lifting), also two
   levels deep, through sibling calls and in recursion; capture analysis is linear in the program size (each function's
-  free names are listed once). A function body that falls off its end (only dead code can, SEM#016) ends in
+  free names are listed once); only variables used by name are bound by name, so a capture inherited from a callee
+  never hides a different variable with the same name. A function body that falls off its end (only dead code can, SEM#016) ends in
   `unreachable`; code after a `return` goes to a block without predecessors. Strings: literals (private constants),
   `print` (`sa_print_string`), concatenation with numbers converted directly (`sa_int_to_str`, `sa_double_to_str` /
   `sa_float_to_str`, `sa_str_concat`), comparisons of contents (`sa_str_compare`). With `-g`: a `DISubprogram` per

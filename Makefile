@@ -26,8 +26,9 @@ LLVM_CONFIG ?= llvm-config-19
 CLANG_FORMAT ?= clang-format
 WARNINGS     = -Wall -Wextra
 CFLAGS      ?= -g $(WARNINGS)
-# Flags of the sanitizer compiler and of the runtime unit tests (make check
-# adds -Werror, like for the main build)
+# Flags of the sanitizer compiler and of the runtime unit tests. Like CFLAGS,
+# the default has no -Werror: a plain `make test-asan` tolerates warnings;
+# `make check` and CI pass -Werror for both builds.
 ASAN_CFLAGS ?= -g $(WARNINGS)
 
 # Evaluated on use, so targets that do not build the compiler need no LLVM

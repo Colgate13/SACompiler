@@ -112,14 +112,18 @@ fn int outer(int a) {               define internal i32 @fn.outer(i32 %a)
 Captures are found before the body is lowered, so the function type is known for recursive calls. The analysis runs
 in two steps and is linear in the size of the program, even for 20000 nested functions: (1) `freeNames` lists, once
 per function and cached by declaration, the names its body uses without declaring them (variables, and called
-functions other than itself); a nested function contributes its own list, checked against the names declared before
+functions other than itself; deduplicated by the pair name and callee declaration); a nested function contributes its own list, checked against the names declared before
 it, instead of being scanned again; (2) at the declaration, the list is resolved in the scope table: a variable that
 is not a global is captured, and a called function inherits its captures. Inside a lifted function each capture is a
 binding whose storage is the pointer parameter; bindings also record the variable's *origin* (the global or `alloca`
 of the function that declared it), so a call passes the right pointer for every capture of the callee: the caller's
-own `alloca`, or the pointer the caller received the capture in. Captures are bound before the parameters, so a
-parameter with the name of an enclosing local (the semantic analysis does not check parameters against enclosing
-scopes) hides it, while calls to siblings that capture that local still receive it.
+own `alloca`, or the pointer the caller received the capture in. Only *direct* captures (variables the body, or a
+body nested in it, uses by name) are bound by name; a capture inherited from a callee is reached by origin only, as it
+may share its name with a different variable: in `fn int mid(int x) { fn int f() { return x + h(); } ... }`, `f`
+uses `mid`'s parameter `x` and passes on `h`'s capture of an enclosing `x`, and `x` in `f` is `mid`'s. Captures are
+bound before the parameters, so a parameter with the name of an enclosing local (the semantic analysis does not check
+parameters against enclosing scopes) hides it, while calls to siblings that capture that local still receive it.
+With `-g` only direct captures are described as variables.
 
 With `-g` each function gets a `DISubprogram` with its source name and line (no linkage name, like a C function, so
 `gdb` shows and breaks on `inner`, not `fn.outer.inner`), parameters are `DILocalVariable`s with `arg:`, and a captured
@@ -409,7 +413,8 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 - ✅ (CG4) String comparisons (`cg4_string_compare_*`: equal prefixes, empty strings, non-ASCII bytes) and nested
   functions with captures (`cg4_nested_captures`: a nested function that writes a captured local, recursion inside a
   nested function, two nesting levels, captures inherited through sibling calls; `cg4_nested_param_hides_capture`,
-  `cg4_function_in_block_captures`) have execution tests.
+  `cg4_function_in_block_captures`, `cg4_inherited_capture_name_clash`: a direct capture and an inherited capture of
+  different variables with the same name) have execution tests.
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
