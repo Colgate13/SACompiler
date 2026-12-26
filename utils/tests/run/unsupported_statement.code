@@ -1,4 +1,5 @@
-// CG0 skeleton: statements are rejected with a positioned CodeGen error until
-// the lowering tickets implement them.
-// expect-compile-error: print statement is not supported by the LLVM back-end yet
-print(1);
+// Statements the lowering does not implement yet are rejected with a
+// positioned CodeGen error, never ignored.
+// expect-compile-error: variable declaration is not supported by the LLVM back-end yet
+// expect-compile-error: Line 5, Column 1
+var int x;

@@ -1,6 +1,0 @@
-// QA: a statement's position is where it starts, not where its operands end.
-// (gcc builds take it after parsing the operands: argument evaluation order.)
-// expect-compile-error: Line 4, Column 1
-print(
-  1 +
-  2);

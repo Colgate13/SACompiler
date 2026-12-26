@@ -52,7 +52,7 @@ SOURCES = src/Error/Error.c \
           src/Parser/Parser.c src/Parser/Ast.c src/Parser/AstJson.c src/Parser/Utils.c \
           src/Semantic/Semantic.c \
           src/Driver/Config.c src/Driver/Options.c src/Driver/Phase.c src/Driver/Link.c \
-          src/CodeGen/CodeGen.c src/CodeGen/LLVM/LLVMBackend.c \
+          src/CodeGen/CodeGen.c src/CodeGen/LLVM/LLVMBackend.c src/CodeGen/LLVM/LLVMLower.c \
           src/main.c
 HEADERS = $(wildcard src/*/includes/*.h src/*/*/includes/*.h)
 

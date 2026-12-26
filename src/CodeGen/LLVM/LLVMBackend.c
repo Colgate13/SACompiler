@@ -7,6 +7,7 @@
 #include "./includes/LLVMBackend.h"
 #include "../../Driver/includes/Options.h"
 #include "../../Error/includes/Error.h"
+#include "./includes/LLVMInternal.h"
 
 #include <llvm-c/Analysis.h>
 #include <llvm-c/Core.h>
@@ -25,26 +26,6 @@
 
 #define COMPONENT "CodeGen"
 #define ENTRY_SYMBOL "sa_main"
-
-typedef struct LLVMBackendState {
-  CodeGenOptions options;
-  char *triple;
-  LLVMContextRef context;
-  LLVMModuleRef module;
-  LLVMBuilderRef builder;
-  LLVMTargetMachineRef targetMachine;
-
-  // Language types, sized by the configuration (int.bits, double.bits)
-  LLVMTypeRef intType;
-  LLVMTypeRef doubleType;
-  LLVMTypeRef stringType;
-  LLVMTypeRef i32Type;
-
-  // Debug information (-g); NULL otherwise
-  LLVMDIBuilderRef diBuilder;
-  LLVMMetadataRef diFile;
-  LLVMMetadataRef diCompileUnit;
-} LLVMBackendState;
 
 static int nativeTargetReady = 0;
 
@@ -72,29 +53,6 @@ static LLVMCodeGenOptLevel codegenOptLevel(int level) {
     return LLVMCodeGenLevelDefault;
   default:
     return LLVMCodeGenLevelAggressive;
-  }
-}
-
-static const char *statementKindName(const Statement *statement) {
-  switch (statement->type) {
-  case PRINT_STATEMENT:
-    return "print statement";
-  case ASSIGNMENT_STATEMENT:
-    return "assignment";
-  case VARIABLE_DECLARATION_STATEMENT:
-    return "variable declaration";
-  case IF_STATEMENT:
-    return "if statement";
-  case BLOCK:
-    return "block";
-  case FUNCTION_DECLARATION_STATEMENT:
-    return "function declaration";
-  case RETURN_STATEMENT:
-    return "return statement";
-  case CALL_STATEMENT:
-    return "call statement";
-  default:
-    return "statement";
   }
 }
 
@@ -246,6 +204,7 @@ static void *llvmCreate(const CodeGenOptions *options) {
 
   state->builder = LLVMCreateBuilderInContext(state->context);
   state->i32Type = LLVMInt32TypeInContext(state->context);
+  state->i64Type = LLVMInt64TypeInContext(state->context);
   state->intType =
       LLVMIntTypeInContext(state->context, (unsigned)options->config->intBits);
   state->doubleType = options->config->doubleBits == 32
@@ -259,15 +218,6 @@ static void *llvmCreate(const CodeGenOptions *options) {
   return state;
 }
 
-static int lowerStatement(LLVMBackendState *state, Statement *statement) {
-  (void)state;
-  // CG0 skeleton: statement lowering is added by the following tickets
-  codegenError(statement->location,
-               "%s is not supported by the LLVM back-end yet",
-               statementKindName(statement));
-  return -1;
-}
-
 static int llvmLower(void *opaque, Program *program) {
   LLVMBackendState *state = opaque;
 
@@ -277,19 +227,15 @@ static int llvmLower(void *opaque, Program *program) {
       LLVMAppendBasicBlockInContext(state->context, entry, "entry");
   LLVMPositionBuilderAtEnd(state->builder, body);
 
+  state->function = entry;
   LLVMMetadataRef scope = NULL;
   if (state->diBuilder != NULL) {
     scope = debugFunction(state, entry, ENTRY_SYMBOL, 1);
+    state->diScope = scope;
   }
 
-  for (StatementTail *tail = program->statement_tail; tail != NULL;
-       tail = tail->next) {
-    if (tail->statement == NULL) {
-      break;
-    }
-    if (lowerStatement(state, tail->statement) != 0) {
-      return -1;
-    }
+  if (llvmLowerStatements(state, program) != 0) {
+    return -1;
   }
 
   if (scope != NULL) {

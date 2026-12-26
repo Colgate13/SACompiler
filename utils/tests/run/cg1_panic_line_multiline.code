@@ -1,0 +1,10 @@
+// A statement split over lines: the debug location of its instructions is
+// where the statement starts (line 6, column 1); the division-by-zero panic
+// names the line of the divisor (line 8).
+// compile-flags: -g
+// check-ir: !DILocation(line: 6, column: 1
+print(
+  1 /
+  0);
+// expect-exit: 101
+// expect-stderr: cg1_panic_line_multiline.code:8: panic: division by zero
