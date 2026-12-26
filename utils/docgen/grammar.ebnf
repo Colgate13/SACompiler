@@ -90,12 +90,24 @@ arithmetic_expression = term { add_operator term } ;
 # @ast Term -> TermTail (lista ligada)
 term = factor { mult_operator factor } ;
 
-# @ast Factor (number | identifier | string | expression | unary_operator+factor)
+# IDENTIFIER seguido de "(" é chamada de função; sem "(" é variável.
+# @ast Factor (number | identifier | string | expression | unary_operator+factor | function_call)
 factor = NUMBER
+       | function_call
        | IDENTIFIER
        | STRING
        | "(" expression ")"
        | unary_operator factor ;
+
+# Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...).
+# Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(".
+# ⚠ O semântico ainda não aceita chamadas (T3b): dá "function call ... not supported".
+# ⚠ Chamada como statement solto ("f(1);" sozinho numa linha) ainda não existe.
+# @ast FunctionCall
+function_call = IDENTIFIER "(" [ argument_list ] ")" ;
+
+# @ast ArgumentTail (lista ligada, um nó por argumento)
+argument_list = expression { "," expression } ;
 
 ## Operadores e tipos
 
@@ -113,13 +125,3 @@ unary_operator = "+" | "-" | "!" ;
 
 # @ast Type (enum)
 type = "int" | "double" | "string" ;
-
-## Planejado (ainda não implementado)
-
-# Chamada de função: o bloco comentado no fim de exemple.code depende disso.
-# Quando implementar: inclua function_call em factor e remova o @planned.
-# @planned
-function_call = IDENTIFIER "(" [ argument_list ] ")" ;
-
-# @planned
-argument_list = expression { "," expression } ;

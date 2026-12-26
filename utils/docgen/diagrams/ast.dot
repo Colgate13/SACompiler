@@ -112,7 +112,18 @@ digraph ast {
     <tr><td port="str" align="left">string</td></tr>
     <tr><td port="e" align="left">expression <font point-size="9">( … )</font></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">unary_operator: char*</font></td></tr>
-    <tr><td port="f" align="left">factor <font point-size="9">(operando do unário)</font></td></tr></table>>];
+    <tr><td port="f" align="left">factor <font point-size="9">(operando do unário)</font></td></tr>
+    <tr><td port="fc" align="left">function_call</td></tr></table>>];
+
+  FunctionCall [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
+    <tr><td bgcolor="#C6F6D5"><b>FunctionCall</b></td></tr>
+    <tr><td port="id" align="left">identifier</td></tr>
+    <tr><td port="at" align="left">argument_tail <font point-size="9">(NULL = sem args)</font></td></tr></table>>];
+
+  ArgumentTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
+    <tr><td bgcolor="#BEE3F8"><b>ArgumentTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td port="e" align="left">expression</td></tr>
+    <tr><td port="n" align="left">next</td></tr></table>>];
 
   Number [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEFCBF"><b>Number</b></td></tr>
@@ -125,7 +136,7 @@ digraph ast {
     <tr><td bgcolor="#FEFCBF"><b>String</b></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">value: char* (com aspas)</font></td></tr></table>>];
 
-  note [shape=note style=filled fillcolor="#FFFBEA" color="#D69E2E" fontsize=10 label=<<b>Todo nó</b> tem <font face="DejaVu Sans Mono">Location *location</font><br/>{ line, column, fileName }<br/><br/>⚠ ainda não há campo de <b>tipo inferido</b> nos nós:<br/>o codegen vai precisar (ver docs/semantic.md)<br/><br/><b>Identifier</b> é usado por Assignment, VariableDeclaration,<br/>Parameter, FunctionDeclarationStatement e Factor>];
+  note [shape=note style=filled fillcolor="#FFFBEA" color="#D69E2E" fontsize=10 label=<<b>Todo nó</b> tem <font face="DejaVu Sans Mono">Location *location</font><br/>{ line, column, fileName }<br/><br/>⚠ ainda não há campo de <b>tipo inferido</b> nos nós:<br/>o codegen vai precisar (ver docs/semantic.md)<br/><br/><b>Identifier</b> é usado por Assignment, VariableDeclaration,<br/>Parameter, FunctionDeclarationStatement, FunctionCall e Factor>];
 
   Program:st -> StatementTail;
   StatementTail:s -> Statement;
@@ -167,5 +178,9 @@ digraph ast {
   Factor:str -> String;
   Factor:e -> Expression [color="#38A169" constraint=false];
   Factor:f -> Factor [color="#38A169"];
+  Factor:fc -> FunctionCall;
+  FunctionCall:at -> ArgumentTail;
+  ArgumentTail:n -> ArgumentTail [color="#2B6CB0"];
+  ArgumentTail:e -> Expression [color="#38A169" constraint=false];
   Program -> note [style=invis];
 }

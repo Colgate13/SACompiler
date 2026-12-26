@@ -103,7 +103,23 @@ typedef struct String {
   Location *location;
 } String;
 
+// <argument_list> --> <expression> { "," <expression> }
+// Linked list: one node per argument, in call order
+typedef struct ArgumentTail {
+  Expression *expression;
+  struct ArgumentTail *next;
+  Location *location;
+} ArgumentTail;
+
+// <function_call> --> <identifier> "(" [ <argument_list> ] ")"
+typedef struct FunctionCall {
+  Identifier *identifier;
+  ArgumentTail *argument_tail; // NULL when called with no arguments
+  Location *location;
+} FunctionCall;
+
 // Factor = "(" <expression> ")" | <number> | <identifier> | <string>
+//        | <unary_operator> <factor> | <function_call>
 typedef struct Factor {
   Expression *expression;
   // |
@@ -115,6 +131,8 @@ typedef struct Factor {
   // |
   char *unary_operator;
   Factor *factor;
+  // |
+  FunctionCall *function_call;
 
   Location *location;
 } Factor;
@@ -296,6 +314,8 @@ Factor *ParserFactor(Parser *parser);
 TermTail *ParserTermTail(Parser *parser);
 ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser);
 OperatorRelational *ParserOperatorRelational(Parser *parser);
+FunctionCall *ParserFunctionCall(Parser *parser, Identifier *identifier);
+ArgumentTail *ParserArgumentTail(Parser *parser);
 
 Location *cl(Parser *parser);
 // void ParserParenthesis(Parser *parser); !TODO!

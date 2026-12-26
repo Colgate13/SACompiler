@@ -15,6 +15,8 @@ cJSON *AstConsumerExpression(Expression *expr);
 cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae);
 cJSON *AstConsumerOperatorRelational(OperatorRelational * or);
 cJSON *AstConsumerFactor(Factor *factor);
+cJSON *AstConsumerFunctionCall(FunctionCall *fc);
+cJSON *AstConsumerArgumentTail(ArgumentTail *at);
 cJSON *AstConsumerTermTail(TermTail *tt);
 cJSON *AstConsumerArithmeticExpressionTail(ArithmeticExpressionTail *aet);
 cJSON *AstConsumerParameter(Parameter *param);

@@ -519,6 +519,12 @@ Factor *ParserFactor(Parser *parser) {
     controlNextToken(parser);
     logToken(parser);
 
+    // <function_call>: an identifier immediately followed by "("
+    if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") == 0) {
+      return createFactor_FunctionCall(cl(parser),
+                                       ParserFunctionCall(parser, identifier));
+    }
+
     return createFactor_Identifier(cl(parser), identifier);
   }
   // <string>
@@ -617,4 +623,63 @@ ParameterTail *ParserParameterTail(Parser *parser) {
   }
 
   return NULL;
+}
+
+/**
+ * @details Implements <function_call> --> <identifier> "(" [ <argument_list> ] ")"
+ *
+ * Called by ParserFactor with the identifier already consumed and the current
+ * token being "(". Leaves the current token on the first token AFTER ")",
+ * like every other factor.
+ */
+FunctionCall *ParserFunctionCall(Parser *parser, Identifier *identifier) {
+  Location *location = cl(parser);
+  ArgumentTail *argumentTail = NULL;
+
+  // Peek at the token after "(" without consuming it: ParserExpression always
+  // advances one token before parsing, so for "f()" it would skip the ")".
+  lookaheadNextToken(parser);
+  logToken(parser);
+
+  if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") == 0) {
+    // f(): no arguments. Mark the peeked ")" as consumed.
+    lookaheadClear(parser);
+  } else {
+    // The peeked token stays saved, so ParserExpression's controlNextToken
+    // gets it back as the first token of the first argument.
+    argumentTail = ParserArgumentTail(parser);
+  }
+
+  if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") != 0) {
+    throwParserError(1, "Expected ) on function call\n",
+                     parser->lexicalAnalyzer->lineCount,
+                     parser->lexicalAnalyzer->positionCount,
+                     parser->lexicalAnalyzer->line);
+    exit(1);
+  }
+
+  // Move past ")"
+  controlNextToken(parser);
+  logToken(parser);
+
+  return createFunctionCall(location, identifier, argumentTail);
+}
+
+/**
+ * @details Implements <argument_list> --> <expression> { "," <expression> }
+ *
+ * Each call parses one argument and, if a "," follows, recurses for the rest.
+ * Leaves the current token on the token after the last argument (")" if valid).
+ */
+ArgumentTail *ParserArgumentTail(Parser *parser) {
+  Location *location = cl(parser);
+  Expression *expression = ParserExpression(parser);
+
+  if (checkToken(parser, "TOKEN_TYPE_COMMA") == 0) {
+    // ParserExpression advances past the "," by itself
+    ArgumentTail *next = ParserArgumentTail(parser);
+    return createArgumentTail(location, expression, next);
+  }
+
+  return createArgumentTail(location, expression, NULL);
 }

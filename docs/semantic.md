@@ -33,7 +33,7 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 | SEM#011 | `return expr;` | ❌ fora de função. ❌ sem expressão. ❌ `tipo(expr) ≠ retorno da função` | ✅ |
 | (bloco) | `{ ... }` | abre um escopo, analisa todos os statements do bloco e fecha o escopo | ✅ |
 | (unário) | `-x`, `+x`, `!x` | devolve o tipo do operando | 🟠 sem checagem (G3) |
-| ⬜ | chamada de função | aridade, tipos dos argumentos, tipo de retorno | ⬜ (o parser ainda não suporta) |
+| ⬜ | chamada de função | aridade, tipos dos argumentos, tipo de retorno. O parser já monta `FunctionCall` (T3a); hoje o semântico para com `function call ... is not supported` | ⬜ T3b |
 | ⬜ | variável não usada | o campo `isUsed` existe, mas nenhum aviso é emitido | ⬜ |
 
 ## Tabelas de tipos

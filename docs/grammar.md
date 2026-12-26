@@ -25,13 +25,13 @@ Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) ·
 - [`arithmetic_expression`](#arithmetic_expression)
 - [`term`](#term)
 - [`factor`](#factor)
+- [`function_call`](#function_call)
+- [`argument_list`](#argument_list)
 - [`relational_operator`](#relational_operator)
 - [`add_operator`](#add_operator)
 - [`mult_operator`](#mult_operator)
 - [`unary_operator`](#unary_operator)
 - [`type`](#type)
-- [`function_call`](#function_call) *(planejado)*
-- [`argument_list`](#argument_list) *(planejado)*
 
 ## Programa
 
@@ -224,10 +224,13 @@ term = factor { mult_operator factor } ;
 <a id="factor"></a>
 ### `factor`
 
-**AST:** `Factor (number | identifier | string | expression | unary_operator+factor)`
+IDENTIFIER seguido de "(" é chamada de função; sem "(" é variável.
+
+**AST:** `Factor (number | identifier | string | expression | unary_operator+factor | function_call)`
 
 ```ebnf
 factor = NUMBER
+       | function_call
        | IDENTIFIER
        | STRING
        | "(" expression ")"
@@ -235,6 +238,30 @@ factor = NUMBER
 ```
 
 ![factor](images/grammar/factor.svg)
+
+<a id="function_call"></a>
+### `function_call`
+
+Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". ⚠ O semântico ainda não aceita chamadas (T3b): dá "function call ... not supported". ⚠ Chamada como statement solto ("f(1);" sozinho numa linha) ainda não existe.
+
+**AST:** `FunctionCall`
+
+```ebnf
+function_call = IDENTIFIER "(" [ argument_list ] ")" ;
+```
+
+![function_call](images/grammar/function_call.svg)
+
+<a id="argument_list"></a>
+### `argument_list`
+
+**AST:** `ArgumentTail (lista ligada, um nó por argumento)`
+
+```ebnf
+argument_list = expression { "," expression } ;
+```
+
+![argument_list](images/grammar/argument_list.svg)
 
 ## Operadores e tipos
 
@@ -297,25 +324,3 @@ type = "int" | "double" | "string" ;
 ```
 
 ![type](images/grammar/type.svg)
-
-## Planejado (ainda não implementado)
-
-<a id="function_call"></a>
-### `function_call` *(planejado)*
-
-Chamada de função: o bloco comentado no fim de exemple.code depende disso. Quando implementar: inclua function_call em factor e remova o @planned.
-
-```ebnf
-function_call = IDENTIFIER "(" [ argument_list ] ")" ;
-```
-
-![function_call](images/grammar/function_call.svg)
-
-<a id="argument_list"></a>
-### `argument_list` *(planejado)*
-
-```ebnf
-argument_list = expression { "," expression } ;
-```
-
-![argument_list](images/grammar/argument_list.svg)

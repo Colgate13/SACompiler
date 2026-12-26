@@ -65,6 +65,9 @@ cJSON *AstConsumerFactor(Factor *factor) {
                           cJSON_CreateString(factor->unary_operator));
     cJSON_AddItemToObject(jsonFactor, "Factor",
                           AstConsumerFactor(factor->factor));
+  } else if (factor->function_call != NULL) {
+    cJSON_AddItemToObject(jsonFactor, "FunctionCall",
+                          AstConsumerFunctionCall(factor->function_call));
   }
    else {
     printf("Factor without factor\n");
@@ -75,6 +78,40 @@ cJSON *AstConsumerFactor(Factor *factor) {
                         checkLocation(factor->location));
 
   return jsonFactor;
+}
+
+cJSON *AstConsumerArgumentTail(ArgumentTail *at) {
+  if (at == NULL) {
+    printf("ArgumentTail without argument_tail\n");
+    exit(1);
+  }
+
+  cJSON *jsonAt = cJSON_CreateObject();
+
+  cJSON_AddItemToObject(jsonAt, "Expression", AstConsumerExpression(at->expression));
+  if (at->next != NULL) {
+    cJSON_AddItemToObject(jsonAt, "ArgumentTail", AstConsumerArgumentTail(at->next));
+  }
+  cJSON_AddItemToObject(jsonAt, "Location", checkLocation(at->location));
+
+  return jsonAt;
+}
+
+cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
+  if (fc == NULL) {
+    printf("FunctionCall without function_call\n");
+    exit(1);
+  }
+
+  cJSON *jsonFc = cJSON_CreateObject();
+
+  cJSON_AddItemToObject(jsonFc, "Identifier", AstConsumerIdentifier(fc->identifier));
+  if (fc->argument_tail != NULL) {
+    cJSON_AddItemToObject(jsonFc, "ArgumentTail", AstConsumerArgumentTail(fc->argument_tail));
+  }
+  cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
+
+  return jsonFc;
 }
 
 cJSON *AstConsumerTermTail(TermTail *tt) {

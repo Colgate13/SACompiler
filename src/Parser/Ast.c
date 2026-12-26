@@ -546,6 +546,7 @@ Factor *createFactor_Expression(Location *location, Expression *expression) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
 
   return factor;
 }
@@ -568,6 +569,7 @@ Factor *createFactor_Number(Location *location, Number *number) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
 
   return factor;
 }
@@ -590,6 +592,7 @@ Factor *createFactor_Identifier(Location *location, Identifier *identifier) {
   factor->string = NULL;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
 
   return factor;
 }
@@ -612,6 +615,7 @@ Factor *createFactor_String(Location *location, String *string) {
   factor->string = string;
   factor->unary_operator = NULL;
   factor->factor = NULL;
+  factor->function_call = NULL;
 
   return factor;
 }
@@ -632,8 +636,70 @@ Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Fac
   f->string = NULL;
   f->unary_operator = strdup(unary_operator);
   f->factor = factor;
+  f->function_call = NULL;
 
   return f;
+}
+
+/**
+ * @Factor (function call)
+ */
+Factor *createFactor_FunctionCall(Location *location, FunctionCall *functionCall) {
+  Factor *factor = malloc(sizeof(Factor));
+
+  if (factor == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  factor->location = location;
+  factor->expression = NULL;
+  factor->number = NULL;
+  factor->identifier = NULL;
+  factor->string = NULL;
+  factor->unary_operator = NULL;
+  factor->factor = NULL;
+  factor->function_call = functionCall;
+
+  return factor;
+}
+
+/**
+ * @FunctionCall
+ */
+FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
+                                 ArgumentTail *argumentTail) {
+  FunctionCall *functionCall = malloc(sizeof(FunctionCall));
+
+  if (functionCall == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  functionCall->location = location;
+  functionCall->identifier = identifier;
+  functionCall->argument_tail = argumentTail;
+
+  return functionCall;
+}
+
+/**
+ * @ArgumentTail
+ */
+ArgumentTail *createArgumentTail(Location *location, Expression *expression,
+                                 ArgumentTail *next) {
+  ArgumentTail *argumentTail = malloc(sizeof(ArgumentTail));
+
+  if (argumentTail == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  argumentTail->location = location;
+  argumentTail->expression = expression;
+  argumentTail->next = next;
+
+  return argumentTail;
 }
 
 /**

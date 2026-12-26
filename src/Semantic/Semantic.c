@@ -544,6 +544,15 @@ Type inferFactorType(SymbolTable *stack, Factor *factor) {
     return inferFactorType(stack, factor->factor);
   }
 
+  // TODO(T3b): SEM#012-#015 (function exists, arity, argument types)
+  if (factor->function_call != NULL) {
+    fprintf(stderr,
+            "Error: function call '%s' is not supported by the semantic "
+            "analysis yet\n",
+            factor->function_call->identifier->name);
+    exit(1);
+  }
+
   fprintf(stderr, "Error: unable to infer factor type\n");
   exit(1);
 }
