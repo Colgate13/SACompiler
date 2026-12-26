@@ -94,7 +94,12 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
   case BLOCK:
     // Handle block statement
     pushScope(&stack);
-    analyzeStatement(stack, statement->block->statement_tail->statement);
+    StatementTail *currentStatementTail = statement->block->statement_tail;
+    while(currentStatementTail != NULL && currentStatementTail->statement != NULL) 
+    {
+      analyzeStatement(stack, currentStatementTail->statement);
+      currentStatementTail = currentStatementTail->next;
+    }
     popScope(&stack);
     break;
   case FUNCTION_DECLARATION_STATEMENT:

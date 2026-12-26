@@ -30,7 +30,7 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 | SEM#009 | parâmetros | ❌ nome de parâmetro duplicado. Os parâmetros entram no escopo da função | ✅ |
 | SEM#010 | corpo da função | analisa os statements num escopo próprio. ⚠ *aviso* se não houver nenhum `return` | 🟠 não confere todos os caminhos (G4) |
 | SEM#011 | `return expr;` | ❌ fora de função. ❌ sem expressão. ❌ `tipo(expr) ≠ retorno da função` | ✅ |
-| (bloco) | `{ ... }` | abre e fecha escopo | 🟠 só o 1º statement é analisado (G1) |
+| (bloco) | `{ ... }` | abre um escopo, analisa todos os statements do bloco e fecha o escopo | ✅ |
 | (unário) | `-x`, `+x`, `!x` | devolve o tipo do operando | 🟠 sem checagem (G3) |
 | ⬜ | chamada de função | aridade, tipos dos argumentos, tipo de retorno | ⬜ (o parser ainda não suporta) |
 | ⬜ | variável não usada | o campo `isUsed` existe, mas nenhum aviso é emitido | ⬜ |
@@ -71,13 +71,13 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 
 | # | Gap | Efeito | Onde |
 |---|---|---|---|
-| G1 | `case BLOCK` analisa só `statement_tail->statement` (o 1º) | `{ var int a; b = 1; }` passa | `analyzeStatement` |
 | G2 | o relacional olha só o 1º `term` de cada lado | `if (1 == 1 + c)` com `c` não declarada passa | `inferRelationalExpressionType` |
 | G3 | o unário não valida o tipo | `-"abc"` e `!5.0` passam | `inferFactorType` |
 | G4 | `hasReturn` vale para qualquer `return` em qualquer ramo | uma função pode terminar sem retorno | SEM#010 |
 | G5 | atribuição exige tipo idêntico | `var double d; d = 1;` dá erro | SEM#002 |
 | G7 | tipos inferidos não são gravados na AST | o codegen vai ter que re-inferir os tipos | todo o módulo |
 | G8 | `printf` de debug sem condição | sujeira no stdout | `analyzeAssignment` |
+| G9 | erros semânticos imprimem `location->line` sem o +1 (as linhas do léxico começam em 0) | a mensagem aponta uma linha antes da real | `Semantic.c` (fprintf com location) |
 
 <!-- Ao corrigir um gap: remova a linha aqui, atualize a coluna Status e a nota em utils/docgen/diagrams/semantic.dot -->
 

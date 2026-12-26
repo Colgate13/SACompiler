@@ -18,7 +18,7 @@ digraph semantic {
   prt [label=<<b>SEM#007 print</b><br/><font point-size="9">infere o tipo da expressão<br/>(qualquer tipo é aceito)</font>>];
   fn  [label=<<b>SEM#008–010 fn</b><br/><font point-size="9">❌ nome já existe · ➕ símbolo FUNCTION<br/>SEM#009 ❌ parâmetro duplicado<br/>📥 escopo da função com os parâmetros<br/>⚠ aviso se não houver nenhum return</font>>];
   ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ fora de função<br/>❌ sem expressão<br/>❌ tipo ≠ retorno da função</font>>];
-  blk [label=<<b>BLOCK</b><br/><font point-size="9">📥 pushScope / popScope</font>> fillcolor="#FEEBC8"];
+  blk [label=<<b>BLOCK</b><br/><font point-size="9">📥 pushScope · analisa todos os statements · popScope</font>>];
 
   dispatch -> vd  [label="VARIABLE_DECLARATION"];
   dispatch -> asg [label="ASSIGNMENT"];
@@ -78,12 +78,12 @@ digraph semantic {
   // ---- gaps conhecidos ----
   gaps [shape=note fillcolor="#FFFAF0" color="#DD6B20" fontsize=10 label=<<table border="0" cellpadding="2" cellspacing="0">
     <tr><td align="left"><b>⚠ Gaps conhecidos</b> (remova a linha quando corrigir)</td></tr>
-    <tr><td align="left">• BLOCK analisa só o 1º statement do bloco</td></tr>
     <tr><td align="left">• relacional olha só o 1º termo de cada lado (ignora + - …)</td></tr>
     <tr><td align="left">• unário sem checagem (-"abc" e !5.0 passam)</td></tr>
     <tr><td align="left">• return não é exigido em todos os caminhos</td></tr>
     <tr><td align="left">• int → double na atribuição é rejeitado</td></tr>
     <tr><td align="left">• tipos inferidos não são gravados na AST</td></tr>
+    <tr><td align="left">• linha dos erros semânticos sai 1 a menos (G9)</td></tr>
   </table>>];
   blk -> gaps [style=invis];
 }
