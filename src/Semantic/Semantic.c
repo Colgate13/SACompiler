@@ -119,8 +119,8 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     // Handle block statement
     pushScope(&stack);
     StatementTail *currentStatementTail = statement->block->statement_tail;
-    while(currentStatementTail != NULL && currentStatementTail->statement != NULL) 
-    {
+    while (currentStatementTail != NULL &&
+           currentStatementTail->statement != NULL) {
       analyzeStatement(stack, currentStatementTail->statement);
       currentStatementTail = currentStatementTail->next;
     }
@@ -135,11 +135,13 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     analyzeReturnStatement(stack, statement->return_statement);
     break;
   case CALL_STATEMENT:
-    // f(...); : same checks as a call inside an expression; the value is discarded
+    // f(...); : same checks as a call inside an expression; the value is
+    // discarded
     inferFunctionCallType(stack, statement->function_call);
     break;
   default:
-    semanticError(statement->location, "Unknown statement type %d", statement->type);
+    semanticError(statement->location, "Unknown statement type %d",
+                  statement->type);
   }
 }
 
@@ -175,13 +177,15 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
   {
     Type expressionType = inferExpressionType(stack, assignment->expression);
 
-    assignment->target_type = symbol->type; // G7: codegen promotes when different
+    assignment->target_type =
+        symbol->type; // G7: codegen promotes when different
 
     if (!isAssignable(symbol->type, expressionType)) {
-      semanticError(assignment->identifier->location,
-                    "Type mismatch in assignment to '%s'. Expected '%s', got '%s'",
-                    symbol->name, typeToString(symbol->type),
-                    typeToString(expressionType));
+      semanticError(
+          assignment->identifier->location,
+          "Type mismatch in assignment to '%s'. Expected '%s', got '%s'",
+          symbol->name, typeToString(symbol->type),
+          typeToString(expressionType));
     }
   }
 
@@ -196,9 +200,10 @@ void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   Type conditionType = inferExpressionType(stack, ifStatement->expression);
 
   if (conditionType != TYPE_INT) {
-    semanticError(ifStatement->expression->location,
-                  "Invalid type for if statement condition: expected 'int', got '%s'",
-                  typeToString(conditionType));
+    semanticError(
+        ifStatement->expression->location,
+        "Invalid type for if statement condition: expected 'int', got '%s'",
+        typeToString(conditionType));
   }
 
   pushScope(&stack);
@@ -265,26 +270,30 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
     returnStmt->target_type = currentFunctionContext->returnType; // G7
 
     if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
-      semanticError(returnStmt->location,
-                    "Return type mismatch in function '%s'. Expected '%s', got '%s'",
-                    currentFunctionContext->functionName,
-                    typeToString(currentFunctionContext->returnType),
-                    typeToString(returnExprType));
+      semanticError(
+          returnStmt->location,
+          "Return type mismatch in function '%s'. Expected '%s', got '%s'",
+          currentFunctionContext->functionName,
+          typeToString(currentFunctionContext->returnType),
+          typeToString(returnExprType));
     }
 
     logSemantic("SEM#011 - Return statement: type matches function return type",
                 typeToString(returnExprType));
   } else {
-    // Return without expression - this would be for void functions if we support them
+    // Return without expression - this would be for void functions if we
+    // support them
     semanticError(returnStmt->location,
                   "Return statement without expression in function '%s'",
                   currentFunctionContext->functionName);
   }
 
-  logSemantic("SEM#011 - Return statement validated", currentFunctionContext->functionName);
+  logSemantic("SEM#011 - Return statement validated",
+              currentFunctionContext->functionName);
 }
 
-void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail, char *functionName) {
+void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail,
+                               char *functionName) {
   (void)stack; // parameters enter the function scope later (SEM#010)
   logSemantic("SEM#009 - Analyzing function parameters", functionName);
 
@@ -324,8 +333,8 @@ void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail, cha
  * SEM#016 - does this statement end in a return on every path?
  *   return            -> yes
  *   { ... }           -> yes if any statement in it always returns
- *   if/else           -> yes if BOTH branches always return (if without else: no)
- *   anything else     -> no
+ *   if/else           -> yes if BOTH branches always return (if without else:
+ * no) anything else     -> no
  */
 int statementAlwaysReturns(Statement *statement) {
   if (statement == NULL) {
@@ -360,7 +369,8 @@ int blockAlwaysReturns(Block *block) {
   return 0;
 }
 
-void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclarationStatement *function) {
+void analyzeFunctionDeclarationStatement(
+    SymbolTable *stack, FunctionDeclarationStatement *function) {
   logSemantic("SEM#008 - Function declaration", function->identifier->name);
 
   // SEM#008: Check if function name is already declared in current scope
@@ -371,21 +381,23 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
   }
 
   // Insert function symbol in current scope
-  Symbol *functionSymbol =
-      insertSymbol(stack, function->identifier->name,
-                   SYMBOL_FUNCTION_DECLARATION, function->type,
-                   function->location);
+  Symbol *functionSymbol = insertSymbol(stack, function->identifier->name,
+                                        SYMBOL_FUNCTION_DECLARATION,
+                                        function->type, function->location);
   // Calls reach the parameter list (SEM#013/#014) through this pointer
   functionSymbol->function = function;
-  logSemantic("SEM#008 - Function declaration: Function '%s' declared with return type",
-              function->identifier->name);
+  logSemantic(
+      "SEM#008 - Function declaration: Function '%s' declared with return type",
+      function->identifier->name);
 
   // SEM#009: Analyze function parameters
-  analyzeFunctionParameters(stack, function->parameter_tail, function->identifier->name);
+  analyzeFunctionParameters(stack, function->parameter_tail,
+                            function->identifier->name);
 
   // Create function context for return statement analysis
   FunctionContext *previousContext = currentFunctionContext;
-  currentFunctionContext = createFunctionContext(function->identifier->name, function->type);
+  currentFunctionContext =
+      createFunctionContext(function->identifier->name, function->type);
 
   // SEM#010: Analyze function body in its own scope
   pushScope(&stack);
@@ -417,11 +429,13 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
     }
   }
 
-  // SEM#016: every path through the body must end in a return (there is no void)
+  // SEM#016: every path through the body must end in a return (there is no
+  // void)
   if (!blockAlwaysReturns(function->block)) {
-    semanticError(function->identifier->location,
-                  "Function '%s' must return a '%s' on every path (missing return)",
-                  function->identifier->name, typeToString(function->type));
+    semanticError(
+        function->identifier->location,
+        "Function '%s' must return a '%s' on every path (missing return)",
+        function->identifier->name, typeToString(function->type));
   }
 
   popScope(&stack);
@@ -435,10 +449,12 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
 
 /**
  * SEM#003 - Expression
- * <expression> --> <arithmetic_expression> [ <relational_operator> <arithmetic_expression> ]
+ * <expression> --> <arithmetic_expression> [ <relational_operator>
+ * <arithmetic_expression> ]
  *
- * Without a relational operator the expression has the type of its arithmetic part.
- * With one, BOTH sides are fully inferred (every term) and the result is int.
+ * Without a relational operator the expression has the type of its arithmetic
+ * part. With one, BOTH sides are fully inferred (every term) and the result is
+ * int.
  */
 Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   logSemantic("SEM#003 - Expression", "expression");
@@ -466,7 +482,8 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   }
 
   logSemantic("SEM#004 - Relational expression: type", "int");
-  expr->inferred_type = TYPE_INT; // relational expressions are always int (there is no bool)
+  expr->inferred_type =
+      TYPE_INT; // relational expressions are always int (there is no bool)
   return TYPE_INT;
 }
 
@@ -483,15 +500,16 @@ Type inferArithmeticExpressionType(SymbolTable *stack,
   }
 
   Type base = inferTermType(stack, arithmeticExpression->term);
-  ArithmeticExpressionTail *tail = arithmeticExpression->arithmetic_expression_tail;
+  ArithmeticExpressionTail *tail =
+      arithmeticExpression->arithmetic_expression_tail;
 
   while (tail != NULL) {
     Type right = inferTermType(stack, tail->term);
 
     if (base == TYPE_STRING || right == TYPE_STRING) {
       if (tail->add_operator != ADD) {
-        semanticError(tail->location,
-                      "invalid operation on strings: only '+' (concatenation) is allowed");
+        semanticError(tail->location, "invalid operation on strings: only '+' "
+                                      "(concatenation) is allowed");
       }
       base = TYPE_STRING;
     } else if (base == TYPE_DOUBLE || right == TYPE_DOUBLE) {
@@ -594,7 +612,8 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
     return inferExpressionType(stack, factor->expression);
   }
 
-  // SEM#017 - Unary operators: + and - need a number; ! needs an int (result int)
+  // SEM#017 - Unary operators: + and - need a number; ! needs an int (result
+  // int)
   if (factor->unary_operator != NULL && factor->factor != NULL) {
     Type operand = inferFactorType(stack, factor->factor);
     char *op = factor->unary_operator;
@@ -666,10 +685,12 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   // SEM#012
   Symbol *symbol = lookupSymbol(stack, name);
   if (symbol == NULL) {
-    semanticError(functionCall->identifier->location, "Function '%s' not declared", name);
+    semanticError(functionCall->identifier->location,
+                  "Function '%s' not declared", name);
   }
   if (symbol->kind != SYMBOL_FUNCTION_DECLARATION || symbol->function == NULL) {
-    semanticError(functionCall->identifier->location, "'%s' is not a function", name);
+    semanticError(functionCall->identifier->location, "'%s' is not a function",
+                  name);
   }
 
   // SEM#013
@@ -679,8 +700,8 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   int received = countArguments(argument);
   if (expected != received) {
     semanticError(functionCall->location,
-                  "Function '%s' expects %d argument(s), got %d", name, expected,
-                  received);
+                  "Function '%s' expects %d argument(s), got %d", name,
+                  expected, received);
   }
 
   // SEM#014: walk both lists side by side (same length, checked above)
@@ -702,8 +723,10 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   }
 
   symbol->isUsed = 1;
-  functionCall->declaration = symbol->function; // G7: codegen reaches the parameters
-  logSemantic("SEM#012 - Function call: return type", typeToString(symbol->type));
+  functionCall->declaration =
+      symbol->function; // G7: codegen reaches the parameters
+  logSemantic("SEM#012 - Function call: return type",
+              typeToString(symbol->type));
   return symbol->type;
 }
 

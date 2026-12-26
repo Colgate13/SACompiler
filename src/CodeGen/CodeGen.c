@@ -2,6 +2,8 @@
 
 void CodeGen(Ast *ast, const char *outputFileName,
              unsigned short int strategy) {
+  (void)ast; // placeholder: the generator does not walk the AST yet
+
   if (strategy == CODE_GEN_STRATEGY_C) {
     FILE *outputFile = fopen(outputFileName, "w");
     if (outputFile == NULL) {

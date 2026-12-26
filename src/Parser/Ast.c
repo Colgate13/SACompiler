@@ -208,7 +208,8 @@ Statement *createStatement_BlockStatement(Location *location, Block *block) {
 /**
  * @Statement
  */
-Statement *createStatement_FunctionDeclarationStatement(Location *location, FunctionStatement *fn) {
+Statement *createStatement_FunctionDeclarationStatement(Location *location,
+                                                        FunctionStatement *fn) {
   Statement *s = malloc(sizeof(Statement));
 
   if (s == NULL) {
@@ -264,10 +265,11 @@ Statement *createStatement_ReturnStatement(Location *location, Return *rn) {
 /**
  * @FunctionDeclaration
  */
-FunctionDeclarationStatement *createFunctionDeclaration(Location *location, Type type,
-                                               Identifier *identifier, ParameterTail *parameterTail,
-                                               Block *block) {
-  FunctionDeclarationStatement *fn = malloc(sizeof(FunctionDeclarationStatement));
+FunctionDeclarationStatement *
+createFunctionDeclaration(Location *location, Type type, Identifier *identifier,
+                          ParameterTail *parameterTail, Block *block) {
+  FunctionDeclarationStatement *fn =
+      malloc(sizeof(FunctionDeclarationStatement));
 
   if (fn == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -382,7 +384,7 @@ PrintStatement *createPrintStatement(Location *location,
  * @Parameter
  */
 Parameter *createParameter(Location *location, Type type,
-                                               Identifier *identifier) {
+                           Identifier *identifier) {
   Parameter *parameter = malloc(sizeof(Parameter));
 
   if (parameter == NULL) {
@@ -397,11 +399,11 @@ Parameter *createParameter(Location *location, Type type,
   return parameter;
 }
 
-
 /**
  * @ParameterTail
  */
-ParameterTail *createParameterTail(Location *location, Parameter *parameter, ParameterTail *tail) {
+ParameterTail *createParameterTail(Location *location, Parameter *parameter,
+                                   ParameterTail *tail) {
   ParameterTail *parameterTail = malloc(sizeof(ParameterTail));
 
   if (parameterTail == NULL) {
@@ -440,9 +442,9 @@ Expression *createExpression(Location *location,
 /**
  * @OperatorRelational
  */
-OperatorRelational *
-createOperatorRelational(Location *location, char *operator,
-                         ArithmeticExpression *arithmeticExpression) {
+OperatorRelational *createOperatorRelational(Location *location, char *operator,
+                                             ArithmeticExpression *
+                                             arithmeticExpression) {
   OperatorRelational *or = malloc(sizeof(OperatorRelational));
 
   if (or == NULL) {
@@ -470,7 +472,7 @@ createOperatorRelational(Location *location, char *operator,
     exit(1);
   }
 
-  return or;
+  return or ;
 }
 
 /**
@@ -637,14 +639,14 @@ Factor *createFactor_String(Location *location, String *string) {
   return factor;
 }
 
-Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Factor *factor) {
+Factor *createFactor_UnaryOperator(Location *location, char *unary_operator,
+                                   Factor *factor) {
   Factor *f = malloc(sizeof(Factor));
 
   if (f == NULL) {
     fprintf(stderr, "Memory allocation error\n");
     exit(1);
   }
-
 
   f->location = location;
   f->expression = NULL;
@@ -662,7 +664,8 @@ Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Fac
 /**
  * @Factor (function call)
  */
-Factor *createFactor_FunctionCall(Location *location, FunctionCall *functionCall) {
+Factor *createFactor_FunctionCall(Location *location,
+                                  FunctionCall *functionCall) {
   Factor *factor = malloc(sizeof(Factor));
 
   if (factor == NULL) {
@@ -830,7 +833,8 @@ Type getLiteralType(char *searchType) {
 /**
  * @Statement  <call_statement> --> <function_call> ";"
  */
-Statement *createStatement_CallStatement(Location *location, FunctionCall *call) {
+Statement *createStatement_CallStatement(Location *location,
+                                         FunctionCall *call) {
   Statement *s = malloc(sizeof(Statement));
 
   if (s == NULL) {

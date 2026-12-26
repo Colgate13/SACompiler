@@ -14,10 +14,12 @@ StatementTail *createStatementTail(Location *location, Statement *statement);
 Block *createBlock(Location *location, StatementTail *statementTail);
 Statement *createStatement_IfStatement(Location *location,
                                        IfStatement *ifStatement);
-Statement *createStatement_FunctionDeclarationStatement(Location *location, FunctionStatement *fn);
+Statement *createStatement_FunctionDeclarationStatement(Location *location,
+                                                        FunctionStatement *fn);
 Statement *createStatement_ReturnStatement(Location *location, Return *rn);
 Statement *createStatement_BlockStatement(Location *location, Block *block);
-Statement *createStatement_CallStatement(Location *location, FunctionCall *call);
+Statement *createStatement_CallStatement(Location *location,
+                                         FunctionCall *call);
 Statement *createStatement_PrintStatement(Location *location,
                                           PrintStatement *ps);
 Statement *createStatement_VariableDeclaration(Location *Location,
@@ -30,16 +32,19 @@ Assignment *createAssignment(Location *location, Identifier *identifier,
                              Expression *expression);
 PrintStatement *createPrintStatement(Location *location,
                                      Expression *expression);
-IfStatement *createIfStatement(Location *location, Expression *expression, Statement *statement, Statement *elseStatement);
+IfStatement *createIfStatement(Location *location, Expression *expression,
+                               Statement *statement, Statement *elseStatement);
 
-Parameter *createParameter(Location *location, Type type, Identifier *identifier);
-ParameterTail *createParameterTail(Location *location, Parameter *parameter, ParameterTail *tail);
+Parameter *createParameter(Location *location, Type type,
+                           Identifier *identifier);
+ParameterTail *createParameterTail(Location *location, Parameter *parameter,
+                                   ParameterTail *tail);
 Expression *createExpression(Location *location,
                              ArithmeticExpression *arithmeticExpression,
                              OperatorRelational *operatorRelational);
-FunctionDeclarationStatement *createFunctionDeclaration(Location *location, Type type,
-                                                        Identifier *identifier, ParameterTail *parameterTail,
-                                                        Block *block);
+FunctionDeclarationStatement *
+createFunctionDeclaration(Location *location, Type type, Identifier *identifier,
+                          ParameterTail *parameterTail, Block *block);
 Return *createReturn(Location *location, Expression *expression);
 OperatorRelational *createOperatorRelational(Location *location, char *operator,
                                              ArithmeticExpression *
@@ -55,8 +60,10 @@ Factor *createFactor_Expression(Location *location, Expression *expression);
 Factor *createFactor_Number(Location *location, Number *number);
 Factor *createFactor_Identifier(Location *location, Identifier *identifier);
 Factor *createFactor_String(Location *location, String *string);
-Factor *createFactor_UnaryOperator(Location *location, char *unary_operator, Factor *factor);
-Factor *createFactor_FunctionCall(Location *location, FunctionCall *functionCall);
+Factor *createFactor_UnaryOperator(Location *location, char *unary_operator,
+                                   Factor *factor);
+Factor *createFactor_FunctionCall(Location *location,
+                                  FunctionCall *functionCall);
 FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
                                  ArgumentTail *argumentTail);
 ArgumentTail *createArgumentTail(Location *location, Expression *expression,

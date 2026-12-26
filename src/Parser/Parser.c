@@ -9,17 +9,8 @@
 #include "./includes/Parser.h"
 #include "./includes/Utils.h"
 
-const char *keywords[] = {
-  "var",
-  "print",
-  "if",
-  "int",
-  "double",
-  "string",
-  "else",
-  "fn",
-  "return"
-};
+const char *keywords[] = {"var",    "print", "if", "int",   "double",
+                          "string", "else",  "fn", "return"};
 
 Parser *createParser(LexicalAnalyzer *lexicalAnalyzer) {
   Parser *parser = (Parser *)malloc(sizeof(Parser));
@@ -62,9 +53,12 @@ void controlNextToken(Parser *parser) {
 
 void lookaheadNextToken(Parser *parser) {
   if (parser->hasSavedToken) {
-    throwParserError(
-        1, "Lookahead error: cannot perform lookahead because there is an unconsumed saved token.\n", parser->lexicalAnalyzer->lineCount,
-        parser->lexicalAnalyzer->positionCount, parser->lexicalAnalyzer->line);
+    throwParserError(1,
+                     "Lookahead error: cannot perform lookahead because there "
+                     "is an unconsumed saved token.\n",
+                     parser->lexicalAnalyzer->lineCount,
+                     parser->lexicalAnalyzer->positionCount,
+                     parser->lexicalAnalyzer->line);
     exit(1);
   }
 
@@ -77,9 +71,7 @@ void lookaheadNextToken(Parser *parser) {
   parser->hasSavedToken = 1;
 }
 
-void lookaheadClear(Parser *parser) {
-  parser->hasSavedToken = 0;
-}
+void lookaheadClear(Parser *parser) { parser->hasSavedToken = 0; }
 
 /**
  * Statements that end with ";" leave the current token on it. Checks it is
@@ -92,7 +84,8 @@ static void expectSemicolon(Parser *parser, const char *statementName) {
 
   static char message[160];
   snprintf(message, sizeof(message), "Expected ; after %s, found '%s'\n",
-           statementName, parser->token.value ? parser->token.value : "end of file");
+           statementName,
+           parser->token.value ? parser->token.value : "end of file");
   throwParserError(1, message, parser->lexicalAnalyzer->lineCount,
                    parser->lexicalAnalyzer->positionCount,
                    parser->lexicalAnalyzer->line);
@@ -106,17 +99,20 @@ static void expectSemicolon(Parser *parser, const char *statementName) {
  *       -> Non-terminals initialize with uppercase
  */
 void ParserProgram(Parser *parser) {
-  parser->ast->program = createProgram(createLocation(parser->lexicalAnalyzer->filePath, 1, 1));
+  parser->ast->program =
+      createProgram(createLocation(parser->lexicalAnalyzer->filePath, 1, 1));
 
   /**
-   * @note Using LookHead to get the first token without consuming it. I can found other easy ways to do it.
+   * @note Using LookHead to get the first token without consuming it. I can
+   * found other easy ways to do it.
    */
   // parser->token = nextToken(parser->lexicalAnalyzer);
   lookaheadNextToken(parser);
   logToken(parser);
   parser->ast->program->statement_tail = ParserStatementTail(parser);
 
-  // The statement list also stops at "}": at the top level that is a stray brace
+  // The statement list also stops at "}": at the top level that is a stray
+  // brace
   if (checkToken(parser, "TOKEN_TYPE_END") != 0) {
     throwParserError(1, "Unexpected } (no block to close)\n",
                      parser->lexicalAnalyzer->lineCount,
@@ -184,7 +180,8 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
   }
 
   if (strcmp(parser->token.value, keywords[FN]) == 0) {
-    return createStatement_FunctionDeclarationStatement(cl(parser), ParserFunctionDeclarationStatement(parser));
+    return createStatement_FunctionDeclarationStatement(
+        cl(parser), ParserFunctionDeclarationStatement(parser));
   }
 
   if (strcmp(parser->token.value, keywords[IF]) == 0) {
@@ -192,19 +189,22 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
   }
 
   else if (strcmp(parser->token.value, keywords[PRINT]) == 0) {
-    Statement *statement = createStatement_PrintStatement(cl(parser), ParserPrintStatement(parser));
+    Statement *statement = createStatement_PrintStatement(
+        cl(parser), ParserPrintStatement(parser));
     expectSemicolon(parser, "print");
     return statement;
   }
 
   else if (strcmp(parser->token.value, keywords[VAR]) == 0) {
-    Statement *statement = createStatement_VariableDeclaration(cl(parser), ParserVariableDeclaration(parser));
+    Statement *statement = createStatement_VariableDeclaration(
+        cl(parser), ParserVariableDeclaration(parser));
     expectSemicolon(parser, "variable declaration");
     return statement;
   }
 
   else if (strcmp(parser->token.value, keywords[RETURN]) == 0) {
-    Statement *statement = createStatement_ReturnStatement(cl(parser), ParserReturnStatement(parser));
+    Statement *statement = createStatement_ReturnStatement(
+        cl(parser), ParserReturnStatement(parser));
     expectSemicolon(parser, "return");
     return statement;
   }
@@ -219,12 +219,14 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
     logToken(parser);
 
     if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") == 0) {
-      Statement *statement = createStatement_CallStatement(location, ParserFunctionCall(parser, identifier));
+      Statement *statement = createStatement_CallStatement(
+          location, ParserFunctionCall(parser, identifier));
       expectSemicolon(parser, "function call");
       return statement;
     }
 
-    Statement *statement = createStatement_Assignment(location, ParserAssignment(parser, identifier));
+    Statement *statement = createStatement_Assignment(
+        location, ParserAssignment(parser, identifier));
     expectSemicolon(parser, "assignment");
     return statement;
   }
@@ -235,10 +237,11 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
 
   else {
     static char message[200];
-    snprintf(message, sizeof(message),
-             "Unexpected '%s': expected a statement (var, print, if, fn, return, "
-             "assignment, function call or block)\n",
-             parser->token.value);
+    snprintf(
+        message, sizeof(message),
+        "Unexpected '%s': expected a statement (var, print, if, fn, return, "
+        "assignment, function call or block)\n",
+        parser->token.value);
     throwParserError(1, message, parser->lexicalAnalyzer->lineCount,
                      parser->lexicalAnalyzer->positionCount,
                      parser->lexicalAnalyzer->line);
@@ -332,7 +335,8 @@ Assignment *ParserAssignment(Parser *parser, Identifier *identifier) {
   }
 
   static char message[160];
-  snprintf(message, sizeof(message), "Expected = or ( after '%s'\n", identifier->name);
+  snprintf(message, sizeof(message), "Expected = or ( after '%s'\n",
+           identifier->name);
   throwParserError(1, message, parser->lexicalAnalyzer->lineCount,
                    parser->lexicalAnalyzer->positionCount,
                    parser->lexicalAnalyzer->line);
@@ -358,7 +362,8 @@ IfStatement *ParserIfStatement(Parser *parser) {
       lookaheadNextToken(parser);
       logToken(parser);
 
-      if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0 && strcmp(parser->token.value, keywords[ELSE]) == 0) {
+      if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0 &&
+          strcmp(parser->token.value, keywords[ELSE]) == 0) {
         lookaheadClear(parser);
         controlNextToken(parser);
         logToken(parser);
@@ -386,7 +391,8 @@ IfStatement *ParserIfStatement(Parser *parser) {
 /**
  * @details Implements <function_declaration>
  */
-FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser) {
+FunctionDeclarationStatement *
+ParserFunctionDeclarationStatement(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
@@ -398,7 +404,8 @@ FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser)
   } else if (strcmp(parser->token.value, keywords[STRING]) == 0) {
     type = TYPE_STRING;
   } else {
-    throwParserError(1, "Expected type on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
+    throwParserError(1, "Expected type on ParserFunctionDeclarationStatement\n",
+                     parser->lexicalAnalyzer->lineCount,
                      parser->lexicalAnalyzer->positionCount,
                      parser->lexicalAnalyzer->line);
     exit(1);
@@ -423,9 +430,11 @@ FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser)
         controlNextToken(parser);
         logToken(parser);
       } else {
-        throwParserError(1, "Expected ) on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
-                        parser->lexicalAnalyzer->positionCount,
-                        parser->lexicalAnalyzer->line);
+        throwParserError(1,
+                         "Expected ) on ParserFunctionDeclarationStatement\n",
+                         parser->lexicalAnalyzer->lineCount,
+                         parser->lexicalAnalyzer->positionCount,
+                         parser->lexicalAnalyzer->line);
         exit(1);
       }
 
@@ -433,24 +442,29 @@ FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser)
         // GET Function Body (Block)
         Block *functionBody = ParserBlock(parser);
 
-        return createFunctionDeclaration(cl(parser), type, identifier, parameterTail, functionBody);
+        return createFunctionDeclaration(cl(parser), type, identifier,
+                                         parameterTail, functionBody);
       } else {
-        throwParserError(1, "Expected { on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
-                        parser->lexicalAnalyzer->positionCount,
-                        parser->lexicalAnalyzer->line);
+        throwParserError(1,
+                         "Expected { on ParserFunctionDeclarationStatement\n",
+                         parser->lexicalAnalyzer->lineCount,
+                         parser->lexicalAnalyzer->positionCount,
+                         parser->lexicalAnalyzer->line);
         exit(1);
       }
     } else {
-      throwParserError(1, "Expected ( on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
-                      parser->lexicalAnalyzer->positionCount,
-                      parser->lexicalAnalyzer->line);
+      throwParserError(1, "Expected ( on ParserFunctionDeclarationStatement\n",
+                       parser->lexicalAnalyzer->lineCount,
+                       parser->lexicalAnalyzer->positionCount,
+                       parser->lexicalAnalyzer->line);
       exit(1);
     }
   }
 
-  throwParserError(1, "Expected identifier on ParserFunctionDeclarationStatement\n", parser->lexicalAnalyzer->lineCount,
-                    parser->lexicalAnalyzer->positionCount,
-                    parser->lexicalAnalyzer->line);
+  throwParserError(
+      1, "Expected identifier on ParserFunctionDeclarationStatement\n",
+      parser->lexicalAnalyzer->lineCount,
+      parser->lexicalAnalyzer->positionCount, parser->lexicalAnalyzer->line);
   exit(1);
 }
 
@@ -466,7 +480,8 @@ Expression *ParserExpression(Parser *parser) {
 
   // Locals force the order: C does not define the evaluation order of arguments
   Location *location = cl(parser);
-  ArithmeticExpression *arithmeticExpression = ParserArithmeticExpression(parser);
+  ArithmeticExpression *arithmeticExpression =
+      ParserArithmeticExpression(parser);
   OperatorRelational *operatorRelational = ParserOperatorRelational(parser);
   return createExpression(location, arithmeticExpression, operatorRelational);
 }
@@ -479,7 +494,7 @@ OperatorRelational *ParserOperatorRelational(Parser *parser) {
        strcmp(parser->token.value, "<") == 0 ||
        strcmp(parser->token.value, ">=") == 0 ||
        strcmp(parser->token.value, "<=") == 0)) {
-    char *operator = parser->token.value;
+    char *operator= parser->token.value;
 
     controlNextToken(parser);
     logToken(parser);
@@ -502,7 +517,7 @@ ArithmeticExpressionTail *ParserArithmeticExpressionTail(Parser *parser) {
   if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
       (strcmp(parser->token.value, "+") == 0 ||
        strcmp(parser->token.value, "-") == 0)) {
-    char *operator = parser->token.value;
+    char *operator= parser->token.value;
 
     controlNextToken(parser);
     logToken(parser);
@@ -571,19 +586,17 @@ Factor *ParserFactor(Parser *parser) {
     logToken(parser);
 
     return createFactor_String(cl(parser), string);
-  } else if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 && 
-    (
-      strcmp(parser->token.value, "+") == 0 ||
-      strcmp(parser->token.value, "-") == 0 ||
-      strcmp(parser->token.value, "!") == 0
-    )
-  ) { 
+  } else if (checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
+             (strcmp(parser->token.value, "+") == 0 ||
+              strcmp(parser->token.value, "-") == 0 ||
+              strcmp(parser->token.value, "!") == 0)) {
     char *unary_operator = strdup(parser->token.value);
     controlNextToken(parser);
     logToken(parser);
 
-    return createFactor_UnaryOperator(cl(parser), unary_operator, ParserFactor(parser));
-  } 
+    return createFactor_UnaryOperator(cl(parser), unary_operator,
+                                      ParserFactor(parser));
+  }
   // Error
   else {
     throwParserError(1, "Expected number, identifier or string\n",
@@ -599,7 +612,7 @@ TermTail *ParserTermTail(Parser *parser) {
       (strcmp(parser->token.value, "*") == 0 ||
        strcmp(parser->token.value, "/") == 0 ||
        strcmp(parser->token.value, "%") == 0)) {
-    char *operator = parser->token.value;
+    char *operator= parser->token.value;
 
     controlNextToken(parser);
     logToken(parser);
@@ -622,18 +635,17 @@ Parameter *ParserParameter(Parser *parser) {
   } else if (strcmp(parser->token.value, keywords[STRING]) == 0) {
     type = TYPE_STRING;
   } else {
-    throwParserError(1, "Expected type on ParserParameter\n", parser->lexicalAnalyzer->lineCount,
+    throwParserError(1, "Expected type on ParserParameter\n",
+                     parser->lexicalAnalyzer->lineCount,
                      parser->lexicalAnalyzer->positionCount,
                      parser->lexicalAnalyzer->line);
     exit(1);
   }
-  
 
   controlNextToken(parser);
   logToken(parser);
 
   Identifier *identifier = createIdentifier(cl(parser), parser->token.value);
-
 
   return createParameter(cl(parser), type, identifier);
 }
@@ -642,14 +654,14 @@ ParameterTail *ParserParameterTail(Parser *parser) {
   if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0) {
     Parameter *parameter = ParserParameter(parser);
 
-
     controlNextToken(parser);
     logToken(parser);
 
     if (checkToken(parser, "TOKEN_TYPE_COMMA") == 0) {
       controlNextToken(parser);
       logToken(parser);
-      return createParameterTail(cl(parser), parameter, ParserParameterTail(parser));
+      return createParameterTail(cl(parser), parameter,
+                                 ParserParameterTail(parser));
     } else {
       // If there is no comma, we assume the parameter list has ended.
       return createParameterTail(cl(parser), parameter, NULL);
@@ -660,7 +672,8 @@ ParameterTail *ParserParameterTail(Parser *parser) {
 }
 
 /**
- * @details Implements <function_call> --> <identifier> "(" [ <argument_list> ] ")"
+ * @details Implements <function_call> --> <identifier> "(" [ <argument_list> ]
+ * ")"
  *
  * Called by ParserFactor with the identifier already consumed and the current
  * token being "(". Leaves the current token on the first token AFTER ")",
@@ -685,10 +698,9 @@ FunctionCall *ParserFunctionCall(Parser *parser, Identifier *identifier) {
   }
 
   if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") != 0) {
-    throwParserError(1, "Expected ) on function call\n",
-                     parser->lexicalAnalyzer->lineCount,
-                     parser->lexicalAnalyzer->positionCount,
-                     parser->lexicalAnalyzer->line);
+    throwParserError(
+        1, "Expected ) on function call\n", parser->lexicalAnalyzer->lineCount,
+        parser->lexicalAnalyzer->positionCount, parser->lexicalAnalyzer->line);
     exit(1);
   }
 

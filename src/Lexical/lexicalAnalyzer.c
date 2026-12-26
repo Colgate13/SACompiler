@@ -162,8 +162,8 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
       break;
     case 5:
       // Two-character operators: only == != <= >=
-      if (currentChar == '=' &&
-          (term[0] == '=' || term[0] == '!' || term[0] == '<' || term[0] == '>')) {
+      if (currentChar == '=' && (term[0] == '=' || term[0] == '!' ||
+                                 term[0] == '<' || term[0] == '>')) {
         currentState = 7;
         appendChar(lexicalAnalyzer, term, currentChar);
       } else {
@@ -176,9 +176,9 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
 
         currentState = 12;
       } else if (isNewLine(currentChar) || isEOF(currentChar)) {
-        throwLexicalError(1, "Error: Unterminated string",
-                          lexicalAnalyzer->lineCount,
-                          lexicalAnalyzer->positionCount, lexicalAnalyzer->line);
+        throwLexicalError(
+            1, "Error: Unterminated string", lexicalAnalyzer->lineCount,
+            lexicalAnalyzer->positionCount, lexicalAnalyzer->line);
         exit(1);
       } else {
         currentState = 11;

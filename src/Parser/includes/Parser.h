@@ -4,7 +4,8 @@
 #pragma once
 
 #include "../../Lexical/includes/lexicalAnalyzer.h"
-// 1 = debug logs on stdout (every token, file names). The AST JSON does not depend on it.
+// 1 = debug logs on stdout (every token, file names). The AST JSON does not
+// depend on it.
 #define LOGS 0
 
 enum EKeywords { VAR = 0, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
@@ -118,7 +119,8 @@ typedef struct ArgumentTail {
 typedef struct FunctionCall {
   Identifier *identifier;
   ArgumentTail *argument_tail; // NULL when called with no arguments
-  FunctionDeclarationStatement *declaration; // resolved callee (set by the semantic analysis)
+  FunctionDeclarationStatement
+      *declaration; // resolved callee (set by the semantic analysis)
   Location *location;
 } FunctionCall;
 
@@ -206,7 +208,8 @@ typedef struct Expression {
   Location *location;
 } Expression;
 
-// <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "(" <expression> ")" <statement> "else" <statement>
+// <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "("
+// <expression> ")" <statement> "else" <statement>
 typedef struct IfStatement {
   Expression *expression;
   Statement *then_statement;
@@ -214,7 +217,6 @@ typedef struct IfStatement {
 
   Location *location;
 } IfStatement;
-
 
 // <print_statement> --> "print(" <expression> ");"
 typedef struct PrintStatement {
@@ -233,7 +235,8 @@ typedef struct VariableDeclaration {
 typedef struct Assignment {
   Identifier *identifier;
   Expression *expression;
-  Type target_type; // declared type of the variable (int -> double promotion when different)
+  Type target_type; // declared type of the variable (int -> double promotion
+                    // when different)
   Location *location;
 } Assignment;
 
@@ -243,7 +246,7 @@ typedef struct FunctionDeclarationStatement {
   ParameterTail *parameter_tail;
 
   Block *block;
-  
+
   Location *location;
 } FunctionStatement;
 
@@ -313,7 +316,8 @@ Block *ParserBlock(Parser *parser);
 StatementTail *ParserStatementTail(Parser *parser);
 Statement *ParserStatement(Parser *parser, unsigned int notNextToken);
 IfStatement *ParserIfStatement(Parser *parser);
-FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser);
+FunctionDeclarationStatement *
+ParserFunctionDeclarationStatement(Parser *parser);
 PrintStatement *ParserPrintStatement(Parser *parser);
 VariableDeclaration *ParserVariableDeclaration(Parser *parser);
 Assignment *ParserAssignment(Parser *parser, Identifier *identifier);

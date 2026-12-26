@@ -66,8 +66,12 @@ cJSON *AstConsumerFactor(Factor *factor) {
     cJSON_AddItemToObject(jsonFactor, "Expression",
                           AstConsumerExpression(factor->expression));
   } else if (factor->number != NULL) {
-    if (factor->number->type == TYPE_INT) cJSON_AddItemToObject(jsonFactor, "Number", cJSON_CreateNumber(factor->number->int_value));
-    else if (factor->number->type == TYPE_DOUBLE) cJSON_AddItemToObject(jsonFactor, "Number", cJSON_CreateNumber(factor->number->double_value));
+    if (factor->number->type == TYPE_INT)
+      cJSON_AddItemToObject(jsonFactor, "Number",
+                            cJSON_CreateNumber(factor->number->int_value));
+    else if (factor->number->type == TYPE_DOUBLE)
+      cJSON_AddItemToObject(jsonFactor, "Number",
+                            cJSON_CreateNumber(factor->number->double_value));
     else {
       printf("Factor with number of unknown type\n");
       exit(1);
@@ -86,8 +90,7 @@ cJSON *AstConsumerFactor(Factor *factor) {
   } else if (factor->function_call != NULL) {
     cJSON_AddItemToObject(jsonFactor, "FunctionCall",
                           AstConsumerFunctionCall(factor->function_call));
-  }
-   else {
+  } else {
     printf("Factor without factor\n");
     exit(1);
   }
@@ -107,9 +110,11 @@ cJSON *AstConsumerArgumentTail(ArgumentTail *at) {
 
   cJSON *jsonAt = cJSON_CreateObject();
 
-  cJSON_AddItemToObject(jsonAt, "Expression", AstConsumerExpression(at->expression));
+  cJSON_AddItemToObject(jsonAt, "Expression",
+                        AstConsumerExpression(at->expression));
   if (at->next != NULL) {
-    cJSON_AddItemToObject(jsonAt, "ArgumentTail", AstConsumerArgumentTail(at->next));
+    cJSON_AddItemToObject(jsonAt, "ArgumentTail",
+                          AstConsumerArgumentTail(at->next));
   }
   cJSON_AddItemToObject(jsonAt, "Location", checkLocation(at->location));
 
@@ -124,9 +129,11 @@ cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
 
   cJSON *jsonFc = cJSON_CreateObject();
 
-  cJSON_AddItemToObject(jsonFc, "Identifier", AstConsumerIdentifier(fc->identifier));
+  cJSON_AddItemToObject(jsonFc, "Identifier",
+                        AstConsumerIdentifier(fc->identifier));
   if (fc->argument_tail != NULL) {
-    cJSON_AddItemToObject(jsonFc, "ArgumentTail", AstConsumerArgumentTail(fc->argument_tail));
+    cJSON_AddItemToObject(jsonFc, "ArgumentTail",
+                          AstConsumerArgumentTail(fc->argument_tail));
   }
   if (fc->declaration != NULL) {
     addType(jsonFc, "ReturnType", fc->declaration->type);
@@ -149,7 +156,8 @@ cJSON *AstConsumerTermTail(TermTail *tt) {
     exit(1);
   }
 
-  cJSON_AddItemToObject(jsonTt, "MultOperator", cJSON_CreateNumber(tt->mult_operator));
+  cJSON_AddItemToObject(jsonTt, "MultOperator",
+                        cJSON_CreateNumber(tt->mult_operator));
   cJSON_AddItemToObject(jsonTt, "Factor", AstConsumerFactor(tt->factor));
   if (tt->next != NULL) {
     cJSON_AddItemToObject(jsonTt, "TermTail", AstConsumerTermTail(tt->next));
@@ -225,7 +233,7 @@ cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae) {
   cJSON *jsonAe = cJSON_CreateObject();
 
   cJSON_AddItemToObject(jsonAe, "Term", AstConsumerTerm(ae->term));
-  
+
   if (ae->arithmetic_expression_tail != NULL) {
     cJSON_AddItemToObject(
         jsonAe, "ArithmeticExpressionTail",
@@ -238,7 +246,7 @@ cJSON *AstConsumerArithmeticExpression(ArithmeticExpression *ae) {
   return jsonAe;
 }
 
-cJSON *AstConsumerOperatorRelational(OperatorRelational *or) {
+cJSON *AstConsumerOperatorRelational(OperatorRelational * or) {
   if (or == NULL) {
     printf("OperatorRelational without operator_relational\n");
     exit(1);
@@ -330,8 +338,10 @@ cJSON *AstConsumerIfStatement(IfStatement *is) {
   cJSON *jsonIs = cJSON_CreateObject();
   cJSON_AddItemToObject(jsonIs, "Expression",
                         AstConsumerExpression(is->expression));
-  cJSON_AddItemToObject(jsonIs, "ThenStatement", AstConsumerStatement(is->then_statement));
-  cJSON_AddItemToObject(jsonIs, "ElseStatement", AstConsumerStatement(is->else_statement));
+  cJSON_AddItemToObject(jsonIs, "ThenStatement",
+                        AstConsumerStatement(is->then_statement));
+  cJSON_AddItemToObject(jsonIs, "ElseStatement",
+                        AstConsumerStatement(is->else_statement));
   cJSON_AddItemToObject(jsonIs, "Location", checkLocation(is->location));
 
   return jsonIs;
@@ -344,14 +354,16 @@ cJSON *AstConsumerReturnStatement(Return *rn) {
   }
 
   cJSON *jsonRn = cJSON_CreateObject();
-  cJSON_AddItemToObject(jsonRn, "Expression", AstConsumerExpression(rn->expression));
+  cJSON_AddItemToObject(jsonRn, "Expression",
+                        AstConsumerExpression(rn->expression));
   addType(jsonRn, "TargetType", rn->target_type);
   cJSON_AddItemToObject(jsonRn, "Location", checkLocation(rn->location));
 
   return jsonRn;
 }
 
-cJSON *AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn) {
+cJSON *
+AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn) {
   if (fn == NULL) {
     printf("AstConsumeFunctionDeclarationStatement without function\n");
     exit(1);
@@ -359,10 +371,12 @@ cJSON *AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn) 
 
   cJSON *jsonFn = cJSON_CreateObject();
   cJSON_AddNumberToObject(jsonFn, "Type", fn->type);
-  cJSON_AddItemToObject(jsonFn, "Identifier", AstConsumerIdentifier(fn->identifier));
+  cJSON_AddItemToObject(jsonFn, "Identifier",
+                        AstConsumerIdentifier(fn->identifier));
 
   if (fn->parameter_tail != NULL) {
-    cJSON_AddItemToObject(jsonFn, "ParameterTail", AstConsumerParameterTail(fn->parameter_tail));
+    cJSON_AddItemToObject(jsonFn, "ParameterTail",
+                          AstConsumerParameterTail(fn->parameter_tail));
   }
 
   cJSON_AddItemToObject(jsonFn, "Block", AstConsumerBlock(fn->block));
@@ -435,8 +449,10 @@ cJSON *AstConsumerStatement(Statement *st) {
       exit(1);
     }
 
-    cJSON *jsonFunctionDeclaration = AstConsumeFunctionDeclarationStatement(st->function_declaration);
-    cJSON_AddItemToObject(jsonSt, "FunctionDeclarationStatement", jsonFunctionDeclaration);
+    cJSON *jsonFunctionDeclaration =
+        AstConsumeFunctionDeclarationStatement(st->function_declaration);
+    cJSON_AddItemToObject(jsonSt, "FunctionDeclarationStatement",
+                          jsonFunctionDeclaration);
     break;
   case RETURN_STATEMENT:
     if (st->return_statement == NULL) {
@@ -444,7 +460,8 @@ cJSON *AstConsumerStatement(Statement *st) {
       exit(1);
     }
 
-    cJSON *jsonReturnStatement = AstConsumerReturnStatement(st->return_statement);
+    cJSON *jsonReturnStatement =
+        AstConsumerReturnStatement(st->return_statement);
     cJSON_AddItemToObject(jsonSt, "ReturnStatement", jsonReturnStatement);
     break;
   case CALL_STATEMENT:
@@ -509,9 +526,11 @@ cJSON *AstConsumerParameterTail(ParameterTail *pt) {
   }
 
   cJSON *jsonPt = cJSON_CreateObject();
-  cJSON_AddItemToObject(jsonPt, "Parameter", AstConsumerParameter(pt->parameter));
+  cJSON_AddItemToObject(jsonPt, "Parameter",
+                        AstConsumerParameter(pt->parameter));
   if (pt->next != NULL) {
-    cJSON_AddItemToObject(jsonPt, "ParameterTail", AstConsumerParameterTail(pt->next));
+    cJSON_AddItemToObject(jsonPt, "ParameterTail",
+                          AstConsumerParameterTail(pt->next));
   }
 
   cJSON_AddItemToObject(jsonPt, "Location", checkLocation(pt->location));
