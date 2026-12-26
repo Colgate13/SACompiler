@@ -24,6 +24,7 @@ Parser *createParser(LexicalAnalyzer *lexicalAnalyzer) {
   parser->ast = (Ast *)malloc(sizeof(Ast));
   parser->hasSavedToken = 0;
   parser->depth = 0;
+  parser->maxDepth = PARSER_MAX_DEPTH;
 
   if (parser->ast == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -103,15 +104,29 @@ static void missingStatement(Parser *parser, const char *after) {
  * phases recurse over the same tree, so the limit protects them too.
  */
 static void enterNesting(Parser *parser) {
-  if (++parser->depth > PARSER_MAX_DEPTH) {
-    static char message[200];
+  if (++parser->depth > parser->maxDepth) {
+    static char message[300];
     snprintf(message, sizeof(message),
              "Nesting is too deep (more than %d levels of nested statements, "
              "parentheses, unary operators or operator, argument and "
-             "parameter lists)\n",
-             PARSER_MAX_DEPTH);
+             "parameter lists%s)\n",
+             parser->maxDepth,
+             parser->maxDepth < PARSER_MAX_DEPTH
+                 ? "; the limit was lowered to fit a small stack"
+                 : "");
     parserError(parser, message);
   }
+}
+
+// Frames outside the recursion (driver, LLVM, libc) get this much stack
+#define STACK_RESERVE ((size_t)256 << 10)
+
+int parserDepthLimitForStack(size_t stackBytes) {
+  if (stackBytes <= STACK_RESERVE + PARSER_STACK_PER_LEVEL) {
+    return 1;
+  }
+  size_t levels = (stackBytes - STACK_RESERVE) / PARSER_STACK_PER_LEVEL;
+  return levels < (size_t)PARSER_MAX_DEPTH ? (int)levels : PARSER_MAX_DEPTH;
 }
 
 /**

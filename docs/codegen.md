@@ -232,8 +232,10 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   uses `DW_LANG_C`; at `opt.level > 0` the verifier rejects inlinable calls without a debug location.
 - With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
   not from `double_value` converted to float, which rounds twice.
-- The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 4000); the compiler runs on a
-  thread with a 256 MiB stack, so it needs no separate limit.
+- The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
+  thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
+  an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
+  (a `_Static_assert` in `main.c` checks that the thread still holds the limit).
 
 ## Known limitations
 
@@ -241,4 +243,4 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
 | C2 | statements are not lowered yet: only empty programs compile to an executable |
-| C4 | nesting is limited to 4000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level. Deeper source is a parser error, never a crash |
+| C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |

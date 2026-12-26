@@ -31,7 +31,7 @@ token the node begins with, counted from 1 (`a = "x";` indented by two spaces re
 |---|---|---|---|
 | SEM#001 | `var T x;` | ❌ `x` already exists in **any** visible scope. ➕ inserts `x` (VARIABLE, `T`) in the current scope | ✅ |
 | SEM#002 | `x = expr;` | ❌ `x` not declared. ❌ `x` is a function. ❌ the expression type does not fit `x` (`isAssignable`: same type, or int → double). Marks `x` as used | ✅ |
-| SEM#003 | `if (cond) S [else S]` | ❌ `cond` is not `int`. Opens a new scope for `then` and another for `else` | ✅ |
+| SEM#003 | `if (cond) S [else S]` | ❌ `cond` is not `int`. Opens a new scope for `then` and another for `else` (none for an `else if`: the inner `if` opens its own) | ✅ |
 | SEM#003 | expression | the left side (and the right side, when there is a relational operator) is inferred **entirely** by `inferArithmeticExpressionType` | ✅ |
 | SEM#004 | relational operator | ❌ string compared with a non-string. Result: `int`. Applies everywhere (if, assignment, print, return, arguments) | ✅ |
 | SEM#005 | arithmetic operators | tables below. ❌ string with `- * / %`. ❌ `%` with double | ✅ |
@@ -83,7 +83,8 @@ string only with string, and the result is always `int` (there is no bool type).
 ## Scopes
 
 - Linked stack of `SymbolTable` (`next` points to the enclosing scope). The global scope has `scopeLevel 0`.
-- `pushScope` happens for: `then` and `else` of an if, a `{}` block and a function body.
+- `pushScope` happens for: `then` and `else` of an if (not for an `else` that is itself an `if`, so a long else-if
+  chain does not make the scope chain, and every lookup, as long as the chain), a `{}` block and a function body.
 - `lookupSymbol` walks **every** scope. As a consequence:
   - **shadowing is not allowed**: redeclaring in an inner scope a name from an outer scope is an error;
   - variables and functions share one namespace (`fn int f` + `var int f` is an error).

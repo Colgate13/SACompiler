@@ -260,9 +260,15 @@ void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   analyzeStatement(stack, ifStatement->then_statement);
   popScope(&stack);
 
-  if (ifStatement->else_statement != NULL) {
+  // "else if": the inner if opens its own scopes and declares nothing
+  // itself, so no scope is pushed for it. A scope per branch would make the
+  // scope chain as long as the else-if chain, and every lookup linear in it.
+  Statement *elseStatement = ifStatement->else_statement;
+  if (elseStatement != NULL && elseStatement->type == IF_STATEMENT) {
+    analyzeStatement(stack, elseStatement);
+  } else if (elseStatement != NULL) {
     pushScope(&stack);
-    analyzeStatement(stack, ifStatement->else_statement);
+    analyzeStatement(stack, elseStatement);
     popScope(&stack);
   }
 

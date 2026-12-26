@@ -309,15 +309,31 @@ typedef struct Parser {
   Token token;
   Token savedToken;
   unsigned short int hasSavedToken;
-  int depth; // current nesting of recursive rules (see PARSER_MAX_DEPTH)
+  int depth;    // current nesting of recursive rules (see PARSER_MAX_DEPTH)
+  int maxDepth; // limit for this run: PARSER_MAX_DEPTH, or lower on a small
+                // stack (parserDepthLimitForStack)
 } Parser;
 
 // Deepest nesting of recursive rules the parser accepts. Each nested
 // statement, parenthesis or unary operator, and each element of an operator
-// chain, argument list or parameter list counts one level. The limit keeps
-// the recursive phases (parser, semantic analysis, code generation, AST JSON)
-// within the default 8 MiB stack, also in sanitizer builds.
-#define PARSER_MAX_DEPTH 4000
+// chain, argument list or parameter list counts one level (the top-level
+// statement and the outermost factor count too). The parser, the semantic
+// analysis, the AST JSON writer and code generation all recurse over the
+// tree, so the limit is what keeps them from overflowing the stack: a level
+// costs at most PARSER_STACK_PER_LEVEL bytes over all phases (measured: about
+// 1.7 KiB for nested parentheses in an ASan build, much less without ASan).
+// The driver runs the compiler on a thread with COMPILER_STACK_SIZE bytes of
+// stack (main.c), which holds PARSER_MAX_DEPTH levels with a margin; when that
+// thread cannot be created, parserDepthLimitForStack lowers the limit to what
+// the main thread's stack holds.
+#ifndef PARSER_MAX_DEPTH
+#define PARSER_MAX_DEPTH 100000
+#endif
+#define PARSER_STACK_PER_LEVEL 2048
+
+// Largest depth limit that fits in a stack of stackBytes bytes (a reserve is
+// kept for the frames outside the recursion), at most PARSER_MAX_DEPTH
+int parserDepthLimitForStack(size_t stackBytes);
 
 // FUNCTIONS DECLARATIONS
 void controlNextToken(Parser *parser);

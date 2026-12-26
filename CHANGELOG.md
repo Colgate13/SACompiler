@@ -30,8 +30,11 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - Fixed: the AST JSON writer leaked the location of every `Term` and the object of an empty statement list.
 - Fixed: statement positions were taken after the statement was parsed when SACompiler was built with gcc (C leaves
   the evaluation order of call arguments unspecified). CI now also builds and tests with gcc.
-- Nesting is limited to 4000 levels (`PARSER_MAX_DEPTH`); deeper source, very long operator chains or argument lists
-  are a parser error instead of a stack overflow. The compiler runs on a thread with a 256 MiB stack.
+- Nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`); deeper source, very long operator chains or argument lists
+  are a parser error instead of a stack overflow. The compiler runs on a thread with a 256 MiB stack; when that thread
+  cannot be created, the limit is lowered to fit the main thread's stack (`getrlimit`) instead of risking a crash.
+- An `else if` no longer opens a scope of its own, so the semantic analysis of a long else-if chain is linear, not
+  quadratic.
 - Fixed: a nested `if` without `else` as the then-branch (`if (a) if (b) x;`) was a parser error.
 - Fixed: lines longer than 1023 characters were read in chunks (wrong line numbers, tokens cut in two; L7).
 - Fixed: a line longer than 65535 bytes made the lexer loop forever or re-read the line (the column was an

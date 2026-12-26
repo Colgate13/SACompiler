@@ -31,6 +31,16 @@ run() {
   cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
 }
 
+# trun <seconds> <args...>: like run, but a compiler that does not finish in
+# time is killed (exit 124) instead of hanging the suite
+trun() {
+  local limit="$1"
+  shift
+  (cd "$TMP/work" && timeout "$limit" "$COMPILER" "$@" >"$STDOUT" 2>"$TMP/stderr.txt")
+  code=$?
+  cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+}
+
 failed() { # name reason
   fail=$((fail + 1))
   printf '  \033[31mFAIL\033[0m %s: %s\n' "$1" "$2"
@@ -573,19 +583,46 @@ run -o "$RT_LIB" empty.code
 expect "-o naming the default runtime library is refused" 1 "is the same as the runtime library"
 check "the default runtime library is intact" test -s "$RT_LIB"
 
-# Nesting limit: the deepest accepted level works, one more is an error
-python3 -c "open('$W/depth_max.code','w').write('print(' + '(' * 3990 + '1' + ')' * 3990 + ');\n')"
-run --stop-after=sema --dump=typed-ast depth_max.code
-expect "3990 nested parentheses are accepted" 0
-python3 -c "open('$W/depth_over.code','w').write('print(' + '(' * 4001 + '1' + ')' * 4001 + ');\n')"
+# Nesting limit (PARSER_MAX_DEPTH = 100000 open recursive rules, the
+# top-level statement and the outermost factor included): the deepest
+# accepted input works, one more level is an error
+python3 -c "open('$W/depth_max.code','w').write('print(' + '(' * 99998 + '1' + ')' * 99998 + ');\n')"
+run --stop-after=sema depth_max.code depth_max.json
+expect "99998 nested parentheses in a print are accepted (and written as JSON)" 0
+python3 -c "open('$W/depth_over.code','w').write('print(' + '(' * 99999 + '1' + ')' * 99999 + ');\n')"
 run --stop-after=sema depth_over.code
-expect "4001 nested parentheses exceed the nesting limit" 1 "Nesting is too deep (more than 4000 levels" "Line 1"
-python3 -c "open('$W/long_sum.code','w').write('print(1' + '+1' * 100000 + ');\n')"
+expect "99999 nested parentheses exceed the nesting limit" 1 "Nesting is too deep (more than 100000 levels" "Line 1"
+python3 -c "open('$W/blocks_max.code','w').write('{' * 99998 + 'print(1);' + '}' * 99998 + '\n')"
+run --stop-after=sema blocks_max.code
+expect "99998 nested blocks around a print are accepted" 0
+python3 -c "open('$W/blocks_over.code','w').write('{' * 99999 + 'print(1);' + '}' * 99999 + '\n')"
+run --stop-after=sema blocks_over.code
+expect "99999 nested blocks exceed the nesting limit" 1 "Nesting is too deep"
+python3 -c "open('$W/sum_max.code','w').write('print(1' + '+1' * 99998 + ');\n')"
+run --stop-after=sema sum_max.code
+expect "a 99999-term sum is accepted" 0
+python3 -c "open('$W/long_sum.code','w').write('print(1' + '+1' * 200000 + ');\n')"
 run --stop-after=sema long_sum.code
-expect "a 100000-term sum is diagnosed, not a crash" 1 "Nesting is too deep"
-python3 -c "open('$W/long_args.code','w').write('fn int f(int a) { return a; }\nprint(f(1' + ',1' * 100000 + '));\n')"
+expect "a 200000-term sum is diagnosed, not a crash" 1 "Nesting is too deep"
+python3 -c "open('$W/long_args.code','w').write('fn int f(int a) { return a; }\nprint(f(1' + ',1' * 200000 + '));\n')"
 run --stop-after=sema long_args.code
-expect "a 100000-argument call is diagnosed, not a crash" 1 "Nesting is too deep"
+expect "a 200000-argument call is diagnosed, not a crash" 1 "Nesting is too deep"
+python3 -c "open('$W/args_10k.code','w').write('fn int f(int a) { return a; }\nprint(f(1' + ',1' * 10000 + '));\n')"
+run --stop-after=sema args_10k.code
+expect "a 10001-argument call reaches the semantic analysis (old limit: 4000)" 1 "expects 1 argument(s), got 10001"
+python3 -c "open('$W/elif_20k.code','w').write('var int x;\n' + 'if (x) {} else ' * 20000 + 'x = 1;\n')"
+trun 20 --stop-after=sema elif_20k.code
+expect "an else-if chain of 20000 branches is accepted, in linear time" 0
+# Without the large-stack thread (pthread_create fails under a low
+# 'ulimit -v') the limit is lowered to fit the main thread's stack: an error,
+# not a stack overflow. ASan needs far more address space: skipped there.
+if [[ "${ASAN:-0}" != "1" ]]; then
+  python3 -c "open('$W/par_3990.code','w').write('var int x;\nx = ' + '(' * 3990 + '1' + ')' * 3990 + ';\n')"
+  (cd "$TMP/work" && ulimit -v 250000 && ulimit -s 512 && "$COMPILER" --stop-after=sema par_3990.code >"$STDOUT" 2>"$TMP/stderr.txt")
+  code=$?
+  cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+  expect "a small main-thread stack lowers the nesting limit instead of crashing" 1 "the limit was lowered to fit a small stack"
+fi
 python3 -c "open('$W/deep_if.code','w').write('if (1) ' * 3000 + 'print(1);\n')"
 run --stop-after=sema deep_if.code
 expect "3000 nested ifs without else parse" 0
@@ -599,15 +636,6 @@ expect "an identifier across the old 1024-byte boundary is one token" 0
 
 
 echo "• QA round 5: lines longer than 65535 bytes, NUL bytes, compile timeouts"
-# trun <seconds> <args...>: like run, but a compiler that does not finish in
-# time is killed (exit 124) instead of hanging the suite
-trun() {
-  local limit="$1"
-  shift
-  (cd "$TMP/work" && timeout "$limit" "$COMPILER" "$@" >"$STDOUT" 2>"$TMP/stderr.txt")
-  code=$?
-  cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
-}
 # readLine has no length limit since getline, but the lexer column
 # (positionCount, tokenStart) is an unsigned short: past 65535 bytes on one
 # line it wraps and the lexer loops forever or re-reads the line.

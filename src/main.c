@@ -20,12 +20,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #define DRIVER_COMPONENT "Driver"
 
 // --dump=tokens / --stop-after=lex: a separate pass over the file, since the
 // parser pulls tokens on demand. Lexical errors stop the compiler as usual.
+// Depth limit of the parser for this run: PARSER_MAX_DEPTH on the compiler
+// thread, lower on the main thread (see compileOnLargeStack)
+static int parserDepthLimit = PARSER_MAX_DEPTH;
+
 static void lexOnly(const char *path, int print) {
   LexicalAnalyzer *lexer = createLexicalAnalyzer(path);
   for (;;) {
@@ -198,6 +203,10 @@ static int compile(int argc, char *argv[]) {
   } else {
     phaseNote(&log, "stop after: %s", stopPhaseName(options.stopAfter));
   }
+  if (parserDepthLimit < PARSER_MAX_DEPTH) {
+    phaseNote(&log, "no large-stack thread: nesting limit lowered to %d",
+              parserDepthLimit);
+  }
   if (options.verbose) {
     fprintf(stderr, "[SACompiler] configuration:\n");
     configPrint(&options.config, stderr);
@@ -217,6 +226,7 @@ static int compile(int argc, char *argv[]) {
   phaseBegin(&log, "parse");
   LexicalAnalyzer *lexicalAnalyzer = createLexicalAnalyzer(options.inputPath);
   Parser *parser = createParser(lexicalAnalyzer);
+  parser->maxDepth = parserDepthLimit;
   ParserProgram(parser);
   phaseEnd(&log);
   Program *program = parser->ast->program;
@@ -277,10 +287,14 @@ static int finishStandardOutput(void) {
 
 // The compiler runs on a thread with a large stack: the parser, the semantic
 // analysis and the back-end recurse over the tree, and PARSER_MAX_DEPTH
-// levels must fit with a wide margin, also in sanitizer builds (larger
-// frames). rustc does the same. Falls back to the main thread when the
-// thread cannot be created.
+// levels of PARSER_STACK_PER_LEVEL bytes must fit, also in sanitizer builds
+// (larger frames). rustc does the same. When the thread cannot be created
+// (a low 'ulimit -v'), the compiler runs on the main thread with a depth
+// limit lowered to fit its stack (getrlimit).
 #define COMPILER_STACK_SIZE ((size_t)256 << 20)
+_Static_assert((size_t)PARSER_MAX_DEPTH *PARSER_STACK_PER_LEVEL <
+                   COMPILER_STACK_SIZE,
+               "the compiler thread stack must hold PARSER_MAX_DEPTH levels");
 
 typedef struct CompileJob {
   int argc;
@@ -310,6 +324,15 @@ static int compileOnLargeStack(int argc, char *argv[]) {
       fatalError(DRIVER_COMPONENT, "cannot wait for the compiler thread");
     }
   }
+  // Main thread: its stack is RLIMIT_STACK bytes (when unlimited, the
+  // compiler thread size is assumed: the stack grows on demand)
+  struct rlimit limit;
+  size_t stackBytes = COMPILER_STACK_SIZE;
+  if (getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY &&
+      limit.rlim_cur < stackBytes) {
+    stackBytes = (size_t)limit.rlim_cur;
+  }
+  parserDepthLimit = parserDepthLimitForStack(stackBytes);
   return compile(argc, argv);
 }
 
