@@ -178,8 +178,6 @@ cJSON *AstConsumerTerm(Term *term) {
 
   cJSON *jsonTerm = cJSON_CreateObject();
 
-  checkLocation(term->location);
-
   cJSON_AddItemToObject(jsonTerm, "Factor", AstConsumerFactor(term->factor));
   if (term->term_tail != NULL)
     cJSON_AddItemToObject(jsonTerm, "TermTail",
@@ -486,13 +484,13 @@ cJSON *AstConsumerStatementTail(StatementTail *st) {
     exit(1);
   }
 
-  cJSON *jsonSt = cJSON_CreateObject();
-
   cJSON *jsonStatement = AstConsumerStatement(st->statement);
 
   if (jsonStatement == NULL) {
     return NULL;
   }
+
+  cJSON *jsonSt = cJSON_CreateObject();
 
   cJSON_AddItemToObject(jsonSt, "Statement", jsonStatement);
   if (st->next != NULL && st->next->statement != NULL) {
