@@ -8,6 +8,20 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Code generation (CG4): functions and strings; every valid program now compiles to a native executable, and
+  `utils/examples/example.code` runs with its output checked against `utils/examples/example.expected` (CLI suite and
+  CI). Each function is an `internal` LLVM function (`@fn.<name>`, `@fn.<enclosing>.<name>` when nested) with its
+  parameters in entry-block `alloca`s; arguments and returns are promoted int → double from the parameter type and the
+  return's `target_type`; calls work as expressions and statements, nested and recursive. Nested functions read and
+  write the enclosing function's locals and parameters through hidden pointer parameters (lambda lifting), also two
+  levels deep, through sibling calls and in recursion; capture analysis is linear in the program size (each function's
+  free names are listed once). A function body that falls off its end (only dead code can, SEM#016) ends in
+  `unreachable`; code after a `return` goes to a block without predecessors. Strings: literals (private constants),
+  `print` (`sa_print_string`), concatenation with numbers converted directly (`sa_int_to_str`, `sa_double_to_str` /
+  `sa_float_to_str`, `sa_str_concat`), comparisons of contents (`sa_str_compare`). With `-g`: a `DISubprogram` per
+  function (source name, line, types), DWARF parameters, captured variables described through their pointer, so `gdb`
+  breaks on `inner`, prints its arguments and writes a captured variable. Positioned "not supported yet" `CodeGen`
+  errors are gone (limitation C2 closed).
 - Code generation (CG3): `if` / `else`, inline or block branches, nested ifs and else-if chains, lowered to basic blocks
   (`if.then`, `if.else`, `if.end`). A comparison condition is branched on directly, any other `int` condition is tested
   against 0 in `int.bits`. Each branch is a scope (a declaration as the whole branch is a local, even at the top

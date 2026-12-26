@@ -130,6 +130,9 @@ make
 
 # compile to a native executable (bin/libsa_rt.a is the runtime)
 ./bin/SACompiler -o prog prog.code && ./prog
+
+# the example program compiles and runs; its expected output is checked by the tests
+./bin/SACompiler -o example utils/examples/example.code && ./example
 ```
 
 | Option | Meaning |
@@ -209,8 +212,8 @@ utils/
 - [x] Typed AST, ready for code generation
 - [x] Test suite in CI, with sanitizers
 - [x] Code generation infrastructure: LLVM back-end, runtime, configuration, observability
-- [ ] Code generation: lowering of statements and expressions (done: `print`, variables, blocks, `if` / `else`,
-  `int` and `double` arithmetic; next: strings, functions)
+- [x] Code generation: every statement and expression compiles to a native executable (`print`, variables, blocks,
+  `if` / `else`, `int` / `double` arithmetic, strings, functions with recursion and nested functions)
 - [ ] Loops: `while` and `for`
 - [ ] Variable declaration with an initializer: `var int x = 1;`
 - [ ] Arrays

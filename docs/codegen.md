@@ -18,8 +18,8 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | Driver (CLI, config, phase log) | `src/main.c`, `src/Driver/` | ✅ | options, `-C` / `--config`, dumps, `--stop-after`, `-v`, `--time-phases` |
 | Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
-| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block; subprograms of user functions come with their lowering |
-| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of `int` and `double` (CG1, CG2); variable declarations, assignments and blocks; `if` / `else` and else-if chains (CG3); `int` and `double` literals, variable reads, `+ - * / %`, the six comparisons, unary `- + !`, int → double promotion, division-by-zero panic. Functions, returns and call statements, `string` operations, string literals and calls inside expressions are rejected with a positioned `CodeGen` error |
+| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | ✅ | compile unit, file, `sa_main` subprogram (line 1), a `DISubprogram` per user function (source name, line, return and parameter types), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, parameters (with their argument number) and captured variables, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | ✅ | every statement and expression of the language: `print` of every type (CG1, CG2, CG4); variable declarations, assignments and blocks (CG2); `if` / `else` and else-if chains (CG3); function declarations (nested ones lambda lifted), `return`, calls as expressions and statements (CG4); literals of every type, variable reads, `+ - * / %`, string concatenation, the six comparisons (strings by contents), unary `- + !`, int → double promotion, division-by-zero panic. The only `CodeGen` errors left are internal compiler errors |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
@@ -61,7 +61,77 @@ placed after the previous one at the start of the entry block (one slot per decl
 is in later). A binary operator whose partial result is `double` (`TermTail` / `ArithmeticExpressionTail`
 `inferred_type`) converts each `int` operand with `sitofp` first, so `1 / 2 + 0.5` divides integers and `1 / 2.0`
 does not. One helper (`convertValue`) performs every implicit conversion from the AST types; assignments call it with
-`target_type`, and the function ticket will call it for arguments (parameter type) and returns (`target_type`).
+`target_type`, calls with the parameter type of each argument, and returns with their `target_type`.
+
+**Functions.** Each `fn` is lowered when its declaration is reached, into an `internal` LLVM function, between
+`llvmEnterFunction(..., globalScope = 0, ...)` and `llvmLeaveFunction`; the builder's block and debug location in the
+enclosing function are restored afterwards, so a function declared in the middle of a block does not disturb the code
+around it. Its symbol is `fn.<name>`, or `fn.<enclosing>.<name>` for a function nested in another (only the innermost
+enclosing function is named, so symbols stay short at any depth; LLVM appends a number to a repeated symbol, for
+example two `f` declared in sibling blocks become `fn.f` and `fn.f.1`). `.` cannot appear in an identifier, so no user
+function clashes with a runtime symbol, `main`, `sa_main` or a global. Functions are `nounwind` (nothing unwinds:
+the runtime is C without exceptions). The name is bound in the lowering's scope table before the body is lowered
+(recursion) and stays visible until the end of the enclosing scope, like in the semantic analysis.
+
+```
+define internal i32 @fn.add(i32 %x, i32 %y) #0 {
+entry:
+  %x.addr = alloca i32          ; parameters are locals: alloca + store (mem2reg promotes them)
+  %y.addr = alloca i32
+  store i32 %x, ptr %x.addr
+  store i32 %y, ptr %y.addr
+  ...
+  ret i32 %add
+}
+```
+
+A call lowers each argument, converts it to its parameter type (`convertValue`, int → double), appends the callee's
+captures and emits `call`. Arguments and the operands of every operator are evaluated left to right. A call statement
+discards the value. `return e;` converts the value to the function's return type (`target_type`) and emits `ret`. A
+statement that follows a terminator in the same block (code after a `return`) is lowered into a new block
+`after.return` without predecessors, which is valid IR. When the body ends without a terminator (an `if.end` that no
+branch reaches, or dead code after a return; SEM#016 guarantees no live path gets there) the block ends in
+`unreachable`.
+
+**Nested functions** are lambda lifted. A function's captures are the variables of enclosing functions (locals and
+parameters, never globals, which every function reaches directly) that it reads or writes, directly, from a function
+nested in it, or through a call to a function declared outside it that has captures of its own (the call must pass
+them on). They are appended to the LLVM parameters as `ptr nonnull` values, so writes are shared with the enclosing
+frame in both directions:
+
+```
+fn int outer(int a) {               define internal i32 @fn.outer(i32 %a)
+  var int x;                          ...  call i32 @fn.outer.inner(i32 5, ptr %x, ptr %a.addr)
+  fn int inner(int b) {             define internal i32 @fn.outer.inner(i32 %b, ptr nonnull %x, ptr nonnull %a)
+    x = x + b; return x + a;
+  }
+  return inner(5);
+}
+```
+
+Captures are found before the body is lowered, so the function type is known for recursive calls. The analysis runs
+in two steps and is linear in the size of the program, even for 20000 nested functions: (1) `freeNames` lists, once
+per function and cached by declaration, the names its body uses without declaring them (variables, and called
+functions other than itself); a nested function contributes its own list, checked against the names declared before
+it, instead of being scanned again; (2) at the declaration, the list is resolved in the scope table: a variable that
+is not a global is captured, and a called function inherits its captures. Inside a lifted function each capture is a
+binding whose storage is the pointer parameter; bindings also record the variable's *origin* (the global or `alloca`
+of the function that declared it), so a call passes the right pointer for every capture of the callee: the caller's
+own `alloca`, or the pointer the caller received the capture in. Captures are bound before the parameters, so a
+parameter with the name of an enclosing local (the semantic analysis does not check parameters against enclosing
+scopes) hides it, while calls to siblings that capture that local still receive it.
+
+With `-g` each function gets a `DISubprogram` with its source name and line (no linkage name, like a C function, so
+`gdb` shows and breaks on `inner`, not `fn.outer.inner`), parameters are `DILocalVariable`s with `arg:`, and a captured
+variable is a `DILocalVariable` declared on its pointer parameter, so `gdb` prints and writes the enclosing frame's
+variable. The stores of the parameters carry no line, like clang's, so `break f` stops at the first statement with
+the arguments in place.
+
+**Strings.** A string literal is a private `unnamed_addr` constant with the bytes between the quotes (the lexer has
+no escapes). `print` calls `sa_print_string`. `+` with a `string` partial result (`ArithmeticExpressionTail
+inferred_type`) converts each operand that is not a string (`sa_int_to_str` after sign-extension to `int64_t`,
+`sa_double_to_str`, or `sa_float_to_str` with `double.bits = 32`) and calls `sa_str_concat`; the result is a new heap
+string that is never freed (C1). A comparison of two strings is `icmp <op> i64 (sa_str_compare(a, b)), 0`.
 
 **Control flow.** `if` is lowered to basic blocks named after their role:
 
@@ -81,9 +151,9 @@ the top level of the program, and is popped after its branch; with `-g` such a b
 own. An else-if chain is lowered in a loop, not by recursion, and all its branches fall through to one shared
 `if.end`. Each block is moved to the end of the function when the lowering enters it, so the blocks of a nested `if`
 appear inside their branch and `if.end` after the whole chain. A branch only gets its `br` to `if.end` when its last
-block has no terminator yet, so a branch that ends in `return` (function ticket) stays valid. `if.end` is kept even
-when no branch reaches it: the statements after the `if` are then dead code in a block without predecessors, which
-is valid IR, but the function lowering must still terminate that block (`unreachable`, or the `ret` it adds anyway).
+block has no terminator yet, so a branch that ends in `return` stays valid. `if.end` is kept even when no branch
+reaches it: the statements after the `if` are then dead code in a block without predecessors, which is valid IR, and
+the function lowering ends it in `unreachable` when nothing else terminates it.
 Branches never produce `phi` nodes themselves: variables live in memory and `mem2reg` builds the `phi`s
 (`opt.level ≥ 1`). `LLVMVerifyModule` checks every module after lowering and after optimization, so a block without
 terminator or a branch to a missing block is an internal compiler error, never a silent miscompilation.
@@ -92,7 +162,8 @@ The per-function state (function, entry block, last `alloca`, block depth, wheth
 height of the variable stack and the enclosing DWARF scope) is one `FunctionContext` (`LLVMInternal.h`). Only
 `llvmEnterFunction` / `llvmLeaveFunction` change it: entering saves the enclosing context and starts a fresh one,
 leaving pops the function's variables and restores it. `sa_main` is entered with `globalScope = 1`; any other function
-is entered with 0, so its parameters and top-level declarations are always locals in its own entry block.
+is entered with 0 (and its `FunctionInfo`), so its parameters and top-level declarations are always locals in its own
+entry block.
 
 With `-g`, a local's `#dbg_declare` record is inserted before the `store` that sets it to its zero value, never at the
 end of the current block: it then always sits before any terminator a later statement adds, and it belongs to that
@@ -113,7 +184,7 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | Globals | top-level variables are `internal` LLVM globals named `g.<name>` (`.` cannot appear in an identifier, so a variable called `sa_print_int`, `sa_main` or `main` never clashes with a runtime or C symbol), zero-initialized (`0`, `0.0`, `""`, the last a pointer to a private empty string) |
 | Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers. A local is set to its zero value (`0`, `0.0`, `""`) where it is declared, every time the declaration runs, so reading it before an assignment is defined |
 | Blocks | `{ ... }` opens a scope: its variables are visible to the statements and nested blocks after their declaration and disappear at `}`. The language forbids shadowing (SEM#001), but sibling blocks may declare the same name, even with different types; each declaration has its own storage |
-| `int` → `double` | `sitofp`, guided by the typed AST: `target_type` in assignments (✅), the partial result type of `+ - * /` and the operand types of comparisons (✅), `target_type` of returns and the parameter type of arguments (with the function ticket). With `int.bits = 64` the conversion rounds to nearest like C (`2^53 + 1` → `9007199254740992.0`); with `double.bits = 32` it converts straight to `float` |
+| `int` → `double` | `sitofp`, guided by the typed AST: `target_type` in assignments and returns, the parameter type of arguments, the partial result type of `+ - * /` and the operand types of comparisons. With `int.bits = 64` the conversion rounds to nearest like C (`2^53 + 1` → `9007199254740992.0`); with `double.bits = 32` it converts straight to `float` |
 | `double` arithmetic | `fadd`, `fsub`, `fmul`, `fdiv`, `fneg` on `double` (`float` with `double.bits = 32`), IEEE 754 round-to-nearest, no fast-math flags. `x / 0.0` is `inf`, `-inf` or `nan`, never a panic; `%` on `double` is a semantic error (SEM#005). Unary `-` is `fneg`, so `-0.0` keeps its sign |
 | `double` comparisons | like C: `fcmp oeq / olt / ole / ogt / oge` (false when an operand is NaN) and `fcmp une` for `!=` (true when an operand is NaN), then `zext` to `int` 0 / 1 |
 | `double` literals | `LLVMConstReal` of `Number.double_value`; with `double.bits = 32`, of `Number.float_value` (the text rounded once by `strtof`), so a literal just below `FLT_MAX` + half an ulp is `FLT_MAX`, not infinity |
@@ -122,7 +193,8 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)`; `file` is the source path as given on the command line and `line` the line where the divisor starts. With `checks.div_zero = false` the result is undefined (plain `sdiv` / `srem`, no check) |
 | `INT_MIN / -1`, `INT_MIN % -1` | follow the wrapping rule: `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1` is `0`, never a trap. `sdiv` / `srem` on these operands are undefined in LLVM (and raise `SIGFPE` on x86), so the lowering guards them whatever `checks.div_zero` says: a divisor of `-1` is lowered as a wrapping negation (`/`) or `0` (`%`). A constant divisor other than `-1` and `0` needs no guard |
 | String comparisons | `<`, `<=`, `>`, `>=`, `==`, `!=` on two `string` operands compare the **contents** byte by byte (unsigned, like `strcmp`), never the pointers: `icmp <op> (sa_str_compare(a, b)), 0`, yielding `int` 0 / 1 like any comparison |
-| Nested functions | a function declared inside another may read and write the enclosing function's locals and parameters (the semantic analysis accepts it). It is lowered by lambda lifting: an `internal` LLVM function named `outer.inner`, with one hidden pointer parameter per captured variable (after the declared ones), so writes are shared with the enclosing frame in both directions. Functions are not values, so no closure outlives its frame and no heap environment is needed. Captures are passed through every call in scope, including recursive calls and calls from sibling nested functions |
+| Functions | `internal` LLVM functions `fn.<name>`; parameters are passed by value (assigning a parameter does not change the caller's variable) and live in `alloca`s; every type can be passed and returned (`string` as `ptr`). Arguments are evaluated left to right |
+| Nested functions | a function declared inside another (or inside a block of the program) may read and write the enclosing function's locals and parameters (the semantic analysis accepts it). It is lowered by lambda lifting: an `internal` LLVM function named `fn.outer.inner`, with one hidden `ptr nonnull` parameter per captured variable (after the declared ones), so writes are shared with the enclosing frame in both directions. Functions are not values, so no closure outlives its frame and no heap environment is needed. Captures are passed through every call in scope, including recursive calls and calls from sibling nested functions |
 | `"a" + 1` | the number is converted to a string directly, `int` in decimal (`sa_int_to_str`) and `double` with the format below (`sa_double_to_str`), then `sa_str_concat` |
 | Comparisons | yield `int` 0 / 1 (`icmp` / `fcmp` + `zext`) |
 | `!x` | same as `x == 0` |
@@ -301,10 +373,10 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 
 ### Requirements for the lowering tickets
 
-- ✅ (CG1) With `-g`, every lowered instruction carries a `DILocation` with the statement's line and column. Still
-  open for the function ticket: each function gets its own `DISubprogram` with its real line (today only `sa_main`
-  exists, with line and scope line 1, and the unit uses `DW_LANG_C`); at `opt.level > 0` the verifier rejects
-  inlinable calls without a debug location.
+- ✅ (CG1) With `-g`, every lowered instruction carries a `DILocation` with the statement's line and column. ✅ (CG4)
+  Each user function gets its own `DISubprogram` with its real line (`sa_main` keeps line 1; the unit uses
+  `DW_LANG_C`); every call is built inside a statement, so it has a debug location and inlining at `opt.level > 0`
+  verifies (`cg4_recursion_o3`, `cg4_matrix_i64_d32_o3`).
 - ✅ (CG2) With `double.bits = 32`, literals are emitted from `Number.float_value` (the text rounded once with
   `strtof`), not from `double_value` converted to float, which rounds twice (`cg2_double32_literal_rounded_once`).
 - ✅ (CG1) Integer overflow wraps: execution tests at every `int.bits` (`-(-128)` with `int.bits = 8`, `INT_MAX + 1`,
@@ -325,16 +397,19 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   not run), `-g` lexical blocks, IR shape (`cg3_ir_shape`) and a configuration matrix (`cg3_matrix_*`). `cli.sh`
   compiles and runs 99998 nested if / else (20000 under ASan) and a 20000-branch else-if chain (one `if.end`),
   checks that LLVM's `mem2reg` turns a variable written in both branches into a `phi`, and stops `gdb` in a branch.
-- The function ticket must terminate the last block of a function when the lowering of its body leaves it without
-  terminator (an `if.end` that no branch reaches when both branches return).
-- The function ticket must call `convertValue` for arguments (parameter type) and returns (`target_type`), with
-  execution tests for both (an `int` argument to a `double` parameter, an `int` value returned from a function
-  returning `double`), and lower each function between `llvmEnterFunction(..., globalScope = 0, ...)` and
-  `llvmLeaveFunction`, which give it its own entry block for allocas, block depth and scope in the variable table
-  (parameters may hide a global of the same name).
-- String comparisons and nested functions with captures must each come with execution tests (equal prefixes, empty
-  strings, non-ASCII bytes; a nested function that writes a captured local, recursion inside a nested function, two
-  nesting levels).
+- ✅ (CG4) Functions: the last block of a body without terminator ends in `unreachable` (`cg4_returns_in_branches`);
+  arguments and returns call `convertValue` (`cg4_promotion_arguments`, `cg4_promotion_return`, also with
+  `int.bits = 8` and `double.bits = 32`); each function is lowered between `llvmEnterFunction(..., globalScope = 0,
+  ...)` and `llvmLeaveFunction` (parameters hide a global of the same name: `cg4_params_are_locals`). Recursion
+  (fibonacci, factorial, 10000 calls deep), nested calls, call statements of every type, argument order, panics inside
+  functions, IR shape, debug info and a configuration matrix have execution tests; `utils/examples/example.code` runs
+  and its output is compared with `utils/examples/example.expected` at `opt.level = 0, 1, 3` and with `-g` (CLI suite,
+  and CI). `cli.sh` compiles 20000 nested functions (5000 under ASan), 49999 nested calls (the parser's limit, also
+  under ASan) and stops `gdb` in a nested function to read and write a captured variable.
+- ✅ (CG4) String comparisons (`cg4_string_compare_*`: equal prefixes, empty strings, non-ASCII bytes) and nested
+  functions with captures (`cg4_nested_captures`: a nested function that writes a captured local, recursion inside a
+  nested function, two nesting levels, captures inherited through sibling calls; `cg4_nested_param_hides_capture`,
+  `cg4_function_in_block_captures`) have execution tests.
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
@@ -345,7 +420,7 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | ID | Limitation |
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
-| C2 | function declarations, returns and call statements, string literals, `string` operations (concatenation, comparison, `print`) and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet"). Declaring, copying and reading `string` variables works |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |
+| C7 | the semantic analysis looks names up through every enclosing scope, so its time grows with the square of the nesting depth of functions and blocks (20000 nested functions take about 1.4 s in `sema`, against 60 ms in `codegen`). Code generation is linear |

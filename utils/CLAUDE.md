@@ -38,7 +38,7 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 | `src/Lexical/includes/Token.h` | `docs/lexical.md` | token table (name + id) |
 | `src/Semantic/Semantic.c` | `utils/docgen/diagrams/semantic.dot`, `docs/semantic.md` | `SEM#xxx` IDs = those in `logSemantic()`; type tables; scopes; typed AST; gaps |
 | `src/main.c`, `src/CodeGen/`, `src/Driver/` | `utils/docgen/diagrams/pipeline.dot`, `docs/codegen.md` | order and status (colors) of the phases; status table of code generation |
-| `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | `docs/codegen.md` | lowering status, lowering notes (variables, control flow), semantics table, requirements for the lowering tickets, known limitations (C…) |
+| `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | `docs/codegen.md` | lowering status, lowering notes (variables, control flow, functions and captures, strings), semantics table, requirements for the lowering tickets, known limitations (C…) |
 | `src/Driver/Options.c`, `src/Driver/Config.c` | `docs/codegen.md`, `README.md` | CLI options, configuration keys and defaults |
 | `runtime/` | `docs/codegen.md` | runtime symbols, ABI, double format |
 | new / removed feature, build or CLI change | `README.md` (root), `CHANGELOG.md` | language example, *Features*, *Roadmap*, build/run commands |
@@ -53,12 +53,14 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 - **Status**: ✅ implemented · 🟠 partial · ⬜ not implemented. In the `.dot` files: green = working, orange = partial,
   dashed gray = not implemented (palette in `utils/README.md` and `docs/README.md`).
 - **Gaps / limitations** live in TWO places: the table in the `.md` (G…, L…) and the `⚠` note in the `.dot`.
-  When one is fixed, remove it from both. Never reuse an ID (next free: G10, L8, C6).
+  When one is fixed, remove it from both. Never reuse an ID (next free: G10, L8, C8).
 - Diagrams use the `DejaVu Sans` / `DejaVu Sans Mono` fonts and `rankdir=LR`.
 
 ## Layout of utils/
 
 - `examples/example.code` is used by CI (`.github/workflows`) and by `.vscode/launch.json`: update both if it moves.
+  Its exact output is `examples/example.expected` (checked by `utils/tests/cli.sh` and CI): regenerate it when the
+  example changes, and review the diff.
 - `parsing-overview.png` is the cover image of the root `README.md` (relative path): do not move it.
 - `utils/proposals/`: design notes for future features (`grammar-next.txt`, `memory-management.md`).
   When a proposal is implemented, move its content into `utils/docgen/grammar.ebnf` / `docs/semantic.md` and the note into `oldder/`.
