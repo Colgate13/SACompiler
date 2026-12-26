@@ -5,7 +5,7 @@
 #   SA_RUNTIME  runtime library used to link executables (default: next to the binary;
 #               the ASan binary in bin/asan/ needs SA_RUNTIME=bin/libsa_rt.a)
 #   ASAN=1      fail a case on any AddressSanitizer / UBSan / LeakSanitizer report;
-#               front-end leaks are suppressed by utils/tests/lsan.supp
+#               front-end leaks are suppressed by utils/tests/lsan.supp (by entry point)
 
 # Prints the compiler path, or fails with a hint when it is missing.
 sacompiler_path() {
@@ -25,7 +25,11 @@ sacompiler_path() {
 }
 
 if [[ "${ASAN:-0}" == "1" ]]; then
-  export ASAN_OPTIONS="detect_leaks=1:abort_on_error=0"
+  # lsan.supp matches the front-end entry points (ParserProgram, ...), so the
+  # allocation stacks must be deep enough to contain them: the recursive
+  # descent parser easily exceeds the default of 30 frames. A truncated stack
+  # makes the leak reported, never hidden.
+  export ASAN_OPTIONS="detect_leaks=1:abort_on_error=0:malloc_context_size=255"
   export LSAN_OPTIONS="suppressions=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lsan.supp:print_suppressions=0"
   export UBSAN_OPTIONS="print_stacktrace=1"
   if [[ -z "${SA_RUNTIME:-}" ]]; then

@@ -201,7 +201,7 @@ total            26.709
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
 | execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
-| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails) | `make test-asan` |
+| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers) | `make test-asan` |
 | formatting | `make format-check` |
 | grammar | `make docs-check` |
 

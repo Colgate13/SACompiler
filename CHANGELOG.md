@@ -26,7 +26,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   on output files and on stdout (dumps, `-o -`, `--print-config`, `--help`, the AST JSON file) exit with 1 and a
   diagnostic, never with LLVM's fatal error.
 - Diagnostics are colored only when stderr is a terminal (`NO_COLOR`, `CLICOLOR_FORCE`).
-- `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by `utils/tests/lsan.supp`.
+- `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by entry point in `utils/tests/lsan.supp`.
+- Fixed: the AST JSON writer leaked the location of every `Term` and the object of an empty statement list.
 - Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in
   `utils/tests/run/` (`make test-run`); `make test` runs them all, `make test-asan` runs them with sanitizers,
   `make check` is the full quality gate. CI installs LLVM 19 and runs the gate, including `make format-check`.
