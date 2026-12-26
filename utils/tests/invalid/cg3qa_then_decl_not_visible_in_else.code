@@ -1,0 +1,3 @@
+// expect: Variable 't' not declared
+var int y;
+if (y) var int t; else t = 2;

@@ -1,0 +1,3 @@
+// expect: after 'else'
+var int x;
+if (x) print(1); else else print(2);

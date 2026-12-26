@@ -1,0 +1,3 @@
+// expect: Expected (
+var int x;
+if x print(1);
