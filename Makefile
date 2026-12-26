@@ -1,46 +1,116 @@
 # SACompiler build
 #
-#   make              build bin/SACompiler
-#   make test         run the test suite
-#   make test-asan    run the test suite with AddressSanitizer + UBSan
-#   make docs         regenerate docs/ (needs python3, graphviz, imagemagick)
-#   make docs-check   validate the grammar only (needs python3)
-#   make format       format src/ with clang-format
-#   make format-check fail if src/ is not formatted
-#   make clean        remove build output
+#   make               build bin/SACompiler and the runtime bin/libsa_rt.a
+#   make test          every suite: front-end, CLI, runtime and execution
+#   make test-asan     the same suites with an AddressSanitizer + UBSan compiler
+#   make test-frontend valid / invalid / type-inference cases
+#   make test-cli      command line, configuration and observability
+#   make test-runtime  runtime unit tests (built with ASan + UBSan)
+#   make test-run      compile, run and check the output of utils/tests/run/
+#   make check         the full quality gate (warnings as errors, every suite,
+#                      sanitizers, formatting and documentation)
+#   make docs          regenerate docs/ (needs python3, graphviz, imagemagick)
+#   make docs-check    validate the grammar only (needs python3)
+#   make format        format src/, runtime/ and the C tests with clang-format
+#   make format-check  fail if they are not formatted
+#   make clean         remove build output
 
-CC      = clang
-CFLAGS  ?= -g -Wall -Wextra
-LDLIBS   = -Llibs -lcjson
-CPPFLAGS = -Ilibs/includes
+CC           = clang
+LLVM_CONFIG ?= llvm-config-19
+CLANG_FORMAT ?= clang-format
+WARNINGS     = -Wall -Wextra
+CFLAGS      ?= -g $(WARNINGS)
 
-BIN_DIR = bin
-TARGET  = $(BIN_DIR)/SACompiler
+# Evaluated on use, so targets that do not build the compiler need no LLVM
+LLVM_CPPFLAGS = $(shell $(LLVM_CONFIG) --cppflags)
+LLVM_LDFLAGS  = $(shell $(LLVM_CONFIG) --ldflags)
+LLVM_LIBS     = $(shell $(LLVM_CONFIG) --libs core analysis target native passes)
+LLVM_LIBDIR   = $(shell $(LLVM_CONFIG) --libdir)
+LLVM_CHECK    = @command -v $(LLVM_CONFIG) >/dev/null || { \
+                  echo "$(LLVM_CONFIG) not found: install LLVM 19 (llvm-19-dev) or set LLVM_CONFIG" >&2; exit 1; }
+
+CPPFLAGS = -Ilibs/includes $(LLVM_CPPFLAGS)
+LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -Wl,-rpath,$(LLVM_LIBDIR)
+
+BIN_DIR  = bin
+TARGET   = $(BIN_DIR)/SACompiler
+ASAN_DIR = $(BIN_DIR)/asan
+ASAN_TARGET = $(ASAN_DIR)/SACompiler
+SANITIZE = -fsanitize=address,undefined -fno-omit-frame-pointer
 
 SOURCES = src/Error/Error.c \
           src/Lexical/Scanners.c src/Lexical/Token.c src/Lexical/Utils.c src/Lexical/lexicalAnalyzer.c \
           src/Parser/Parser.c src/Parser/Ast.c src/Parser/AstJson.c src/Parser/Utils.c \
           src/Semantic/Semantic.c \
-          src/CodeGen/CodeGen.c \
+          src/Driver/Config.c src/Driver/Options.c src/Driver/Phase.c src/Driver/Link.c \
+          src/CodeGen/CodeGen.c src/CodeGen/LLVM/LLVMBackend.c \
           src/main.c
-HEADERS = $(wildcard src/*/includes/*.h)
-FORMAT_FILES = $(SOURCES) $(HEADERS)
+HEADERS = $(wildcard src/*/includes/*.h src/*/*/includes/*.h)
 
-.PHONY: all test test-asan docs docs-check format format-check clean
+RUNTIME_SOURCES = runtime/sa_rt.c runtime/sa_rt_main.c
+RUNTIME_HEADERS = runtime/include/sa_rt.h
+RUNTIME_OBJECTS = $(RUNTIME_SOURCES:runtime/%.c=$(BIN_DIR)/runtime/%.o)
+RUNTIME_LIB     = $(BIN_DIR)/libsa_rt.a
+RUNTIME_TEST    = utils/tests/runtime/test_sa_rt.c
 
-all: $(TARGET)
+FORMAT_FILES = $(SOURCES) $(HEADERS) $(RUNTIME_SOURCES) $(RUNTIME_HEADERS) $(RUNTIME_TEST)
+
+.PHONY: all asan test test-asan test-frontend test-cli test-runtime test-run \
+        check docs docs-check format format-check clean
+
+all: $(TARGET) $(RUNTIME_LIB)
 
 $(TARGET): $(SOURCES) $(HEADERS) | $(BIN_DIR)
+	$(LLVM_CHECK)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
+
+$(ASAN_TARGET): $(SOURCES) $(HEADERS)
+	$(LLVM_CHECK)
+	mkdir -p $(ASAN_DIR)
+	$(CC) -g $(WARNINGS) $(SANITIZE) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
+
+asan: $(ASAN_TARGET) $(RUNTIME_LIB)
+
+$(BIN_DIR)/runtime/%.o: runtime/%.c $(RUNTIME_HEADERS)
+	mkdir -p $(BIN_DIR)/runtime
+	$(CC) $(CFLAGS) -std=c11 -O2 -fPIC -c -o $@ $<
+
+$(RUNTIME_LIB): $(RUNTIME_OBJECTS)
+	rm -f $@
+	ar rcs $@ $^
 
 $(BIN_DIR):
 	mkdir -p $@
 
-test: $(TARGET)
+# Every suite uses $(SACOMPILER) and links executables with $(SA_RUNTIME)
+test-frontend: all
 	bash utils/tests/run.sh
 
-test-asan:
-	ASAN=1 bash utils/tests/run.sh
+test-cli: all
+	bash utils/tests/cli.sh
+
+test-runtime: $(BIN_DIR)
+	$(CC) -g -std=c11 $(WARNINGS) $(SANITIZE) -o $(BIN_DIR)/test_sa_rt \
+	  runtime/sa_rt.c $(RUNTIME_TEST)
+	$(BIN_DIR)/test_sa_rt
+
+test-run: all
+	bash utils/tests/run_exec.sh
+
+test: test-frontend test-cli test-runtime test-run
+
+test-asan: asan
+	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/run.sh
+	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/cli.sh
+	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/run_exec.sh
+
+check:
+	$(MAKE) clean
+	$(MAKE) all CFLAGS="-g $(WARNINGS) -Werror"
+	$(MAKE) test
+	$(MAKE) test-asan
+	$(MAKE) format-check
+	$(MAKE) docs-check
 
 docs:
 	python3 utils/docgen/build.py
@@ -49,10 +119,10 @@ docs-check:
 	python3 utils/docgen/build.py --check
 
 format:
-	clang-format -i $(FORMAT_FILES)
+	$(CLANG_FORMAT) -i $(FORMAT_FILES)
 
 format-check:
-	clang-format --dry-run --Werror $(FORMAT_FILES)
+	$(CLANG_FORMAT) --dry-run --Werror $(FORMAT_FILES)
 
 clean:
 	rm -rf $(BIN_DIR)

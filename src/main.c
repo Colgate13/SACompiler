@@ -1,50 +1,227 @@
-#include "./CodeGen/includes/CodeGen.h"
+// SACompiler driver: parses the command line, then runs
+//   lex -> parse -> sema (typed AST) -> codegen (back-end) -> emit -> link
+// stopping where --stop-after says, printing what --dump asks for and
+// logging / timing every phase (-v, --time-phases). See docs/codegen.md.
+
+#include "./CodeGen/includes/Backend.h"
+#include "./Driver/includes/Config.h"
+#include "./Driver/includes/Link.h"
+#include "./Driver/includes/Options.h"
+#include "./Driver/includes/Phase.h"
 #include "./Error/includes/Error.h"
 #include "./Lexical/includes/lexicalAnalyzer.h"
 #include "./Parser/includes/Ast.h"
 #include "./Parser/includes/AstJson.h"
 #include "./Parser/includes/Parser.h"
 #include "./Semantic/includes/Semantic.h"
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
-#define MAX_LINE_SIZE 1024
+#define DRIVER_COMPONENT "Driver"
+
+// --dump=tokens / --stop-after=lex: a separate pass over the file, since the
+// parser pulls tokens on demand. Lexical errors stop the compiler as usual.
+static void lexOnly(const char *path, int print) {
+  LexicalAnalyzer *lexer = createLexicalAnalyzer(path);
+  for (;;) {
+    Token token = nextToken(lexer);
+    if (token.type == TOKEN_TYPE_END_LINE) {
+      continue;
+    }
+    if (print) {
+      printf("%u:%u\t%s\t%s\n", lexer->lineCount + 1, lexer->positionCount,
+             tokenTypeName(token.type),
+             token.type == TOKEN_TYPE_END ? "<eof>" : token.value);
+    }
+    free(token.value);
+    if (token.type == TOKEN_TYPE_END) {
+      break;
+    }
+  }
+  destroyLexicalAnalyzer(lexer);
+}
+
+static char *temporaryObjectPath(void) {
+  const char *directory = getenv("TMPDIR");
+  if (directory == NULL || *directory == '\0') {
+    directory = "/tmp";
+  }
+  size_t size = strlen(directory) + sizeof "/sacompiler-XXXXXX.o";
+  char *path = malloc(size);
+  if (path == NULL) {
+    fatalError(DRIVER_COMPONENT, "out of memory");
+  }
+  snprintf(path, size, "%s/sacompiler-XXXXXX.o", directory);
+  int fd = mkstemps(path, 2);
+  if (fd < 0) {
+    fatalError(DRIVER_COMPONENT, "cannot create a temporary file in '%s'",
+               directory);
+  }
+  close(fd);
+  return path;
+}
+
+static const BackendArtifact emitArtifact[] = {
+    [EMIT_LLVM] = BACKEND_ARTIFACT_IR,
+    [EMIT_ASM] = BACKEND_ARTIFACT_ASM,
+    [EMIT_OBJ] = BACKEND_ARTIFACT_OBJECT,
+};
+
+// Code generation, emission and linking. Returns the process exit code.
+static int runBackEnd(const CompilerOptions *options, Program *program,
+                      PhaseLog *log) {
+  const Backend *backend = backendDefault();
+  CodeGenOptions codegenOptions = {.sourcePath = options->inputPath,
+                                   .config = &options->config,
+                                   .debugInfo = options->debugInfo,
+                                   .verbose = options->verbose};
+
+  phaseBegin(log, "codegen");
+  phaseNote(log, "back-end: %s (%s)", backend->name, backend->description);
+  void *state = backend->create(&codegenOptions);
+  if (state == NULL) {
+    return 1;
+  }
+  if (backend->lower(state, program) != 0 || backend->optimize(state) != 0) {
+    backend->destroy(state);
+    return 1;
+  }
+  phaseEnd(log);
+
+  if ((options->dumps & DUMP_LLVM) &&
+      backend->emit(state, BACKEND_ARTIFACT_IR, "-") != 0) {
+    backend->destroy(state);
+    return 1;
+  }
+  if ((options->dumps & DUMP_ASM) &&
+      backend->emit(state, BACKEND_ARTIFACT_ASM, "-") != 0) {
+    backend->destroy(state);
+    return 1;
+  }
+  if (options->stopAfter == PHASE_CODEGEN) {
+    backend->destroy(state);
+    return 0;
+  }
+
+  char *outputPath = defaultOutputPath(options);
+  int status = 0;
+
+  if (options->emit != EMIT_EXE) {
+    phaseBegin(log, "emit");
+    phaseNote(log, "writing %s to %s", emitKindName(options->emit), outputPath);
+    status = backend->emit(state, emitArtifact[options->emit], outputPath);
+    phaseEnd(log);
+    backend->destroy(state);
+    free(outputPath);
+    return status == 0 ? 0 : 1;
+  }
+
+  char *runtimePath = findRuntime(options);
+  if (runtimePath == NULL) {
+    backend->destroy(state);
+    free(outputPath);
+    return 1;
+  }
+
+  char *objectPath = temporaryObjectPath();
+  phaseBegin(log, "emit");
+  phaseNote(log, "writing object file %s", objectPath);
+  status = backend->emit(state, BACKEND_ARTIFACT_OBJECT, objectPath);
+  phaseEnd(log);
+  backend->destroy(state);
+
+  if (status == 0) {
+    phaseBegin(log, "link");
+    status = linkExecutable(options->linker, objectPath, runtimePath,
+                            outputPath, log);
+    phaseEnd(log);
+  }
+  if (status == 0) {
+    phaseNote(log, "wrote executable %s", outputPath);
+  }
+
+  unlink(objectPath);
+  free(objectPath);
+  free(runtimePath);
+  free(outputPath);
+  return status == 0 ? 0 : 1;
+}
 
 int main(int argc, char *argv[]) {
-  if (LOGS == 1) {
-    printf("Parser\n");
-    printf("File attach: %s\n", argv[1]);
-    printf("Output file ast: %s\n", argv[2]);
+  CompilerOptions options;
+  switch (parseOptions(argc, argv, &options)) {
+  case OPTIONS_EXIT_OK:
+    return 0;
+  case OPTIONS_EXIT_ERROR:
+    return 1;
+  case OPTIONS_RUN:
+    break;
   }
 
-  if (argc < 2) {
-    throwError(1, "File attach not found\n");
-    exit(1);
+  PhaseLog log;
+  phaseLogInit(&log, options.verbose, options.timePhases);
+  phaseNote(&log, "input: %s", options.inputPath);
+  phaseNote(&log, "stop after: %s, emit: %s", stopPhaseName(options.stopAfter),
+            emitKindName(options.emit));
+  if (options.verbose) {
+    fprintf(stderr, "[SACompiler] configuration:\n");
+    configPrint(&options.config, stderr);
   }
 
-  // Create lexical analyzer
-  LexicalAnalyzer *lexicalAnalyzer = createLexicalAnalyzer(argv[1]);
+  if ((options.dumps & DUMP_TOKENS) || options.stopAfter == PHASE_LEX) {
+    phaseBegin(&log, "lex");
+    lexOnly(options.inputPath, (options.dumps & DUMP_TOKENS) != 0);
+    phaseEnd(&log);
+    if (options.stopAfter == PHASE_LEX) {
+      phaseReport(&log);
+      return 0;
+    }
+  }
 
-  // Create parser using lexical analyzer
+  // The parser drives the lexer, so "parse" includes lexing
+  phaseBegin(&log, "parse");
+  LexicalAnalyzer *lexicalAnalyzer = createLexicalAnalyzer(options.inputPath);
   Parser *parser = createParser(lexicalAnalyzer);
   ParserProgram(parser);
+  phaseEnd(&log);
+  Program *program = parser->ast->program;
 
-  // Create semantic
-  Semantic *semantic = createSemantic(parser);
-  SemanticAnalysis(semantic);
-
-  // // Generate code
-  // CodeGen(parser->ast, "./out-code.c", CODE_GEN_STRATEGY_C);
-
-  // Optional 2nd argument: write the AST as JSON (used by CI and for debugging)
-  if (argc >= 3) {
-    AstJsonConsumer(*parser->ast->program, argv[2]);
+  if (options.dumps & DUMP_AST) {
+    AstJsonWrite(*program, stdout);
   }
 
-  // Destroy`s
-  destroySemantic(semantic);
+  Semantic *semantic = NULL;
+  int status = 0;
+  if (options.stopAfter >= PHASE_SEMA) {
+    phaseBegin(&log, "sema");
+    semantic = createSemantic(parser);
+    SemanticAnalysis(semantic);
+    phaseEnd(&log);
+    if (options.dumps & DUMP_TYPED_AST) {
+      AstJsonWrite(*program, stdout);
+    }
+  }
+
+  // Legacy 2nd argument: the AST as JSON, typed when sema ran
+  if (options.astJsonPath != NULL) {
+    AstJsonConsumer(*program, (char *)options.astJsonPath);
+  }
+
+  if (options.stopAfter >= PHASE_CODEGEN) {
+    status = runBackEnd(&options, program, &log);
+  }
+
+  if (semantic != NULL) {
+    destroySemantic(semantic);
+  }
   destroyParser(parser);
   destroyLexicalAnalyzer(lexicalAnalyzer);
 
-  return 0;
+  if (status == 0) {
+    phaseReport(&log);
+  }
+  return status;
 }

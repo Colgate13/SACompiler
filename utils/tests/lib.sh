@@ -1,0 +1,34 @@
+# Shared helpers for the SACompiler test scripts (sourced, not executed).
+#
+# Environment:
+#   SACOMPILER  compiler binary (default: bin/SACompiler, or bin/asan/SACompiler with ASAN=1)
+#   SA_RUNTIME  runtime library used to link executables (default: next to the binary;
+#               the ASan binary in bin/asan/ needs SA_RUNTIME=bin/libsa_rt.a)
+#   ASAN=1      fail a case on any AddressSanitizer / UBSan report (leaks are ignored)
+
+# Prints the compiler path, or fails with a hint when it is missing.
+sacompiler_path() {
+  local compiler="${SACOMPILER:-}"
+  if [[ -z "$compiler" ]]; then
+    if [[ "${ASAN:-0}" == "1" ]]; then
+      compiler="./bin/asan/SACompiler"
+    else
+      compiler="./bin/SACompiler"
+    fi
+  fi
+  if [[ ! -x "$compiler" ]]; then
+    echo "compiler not found at $compiler (run 'make', or 'make asan' for ASAN=1)" >&2
+    return 1
+  fi
+  echo "$compiler"
+}
+
+if [[ "${ASAN:-0}" == "1" ]]; then
+  export ASAN_OPTIONS="detect_leaks=0:abort_on_error=0"
+  export UBSAN_OPTIONS="print_stacktrace=1"
+  if [[ -z "${SA_RUNTIME:-}" ]]; then
+    export SA_RUNTIME="$PWD/bin/libsa_rt.a"
+  fi
+fi
+
+sanitizer_failed() { grep -qE 'ERROR: AddressSanitizer|runtime error:' "$1"; }

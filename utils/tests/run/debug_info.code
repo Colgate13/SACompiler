@@ -1,0 +1,9 @@
+// -g attaches DWARF debug information to the generated module.
+// compile-flags: -g
+// check-ir: define i32 @sa_main() !dbg
+// check-ir: !llvm.dbg.cu
+// check-ir: DICompileUnit(language: DW_LANG_C, file:
+// check-ir: producer: "SACompiler
+// check-ir: DIFile(filename: "debug_info.code"
+// check-ir: !"Dwarf Version", i32 5
+// check-ir: DISubprogram(name: "sa_main"

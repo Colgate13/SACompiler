@@ -1,0 +1,4 @@
+// CG0 skeleton: statements are rejected with a positioned CodeGen error until
+// the lowering tickets implement them.
+// expect-compile-error: print statement is not supported by the LLVM back-end yet
+print(1);

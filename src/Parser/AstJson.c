@@ -552,23 +552,7 @@ cJSON *AstConsumerBlock(Block *block) {
   return jsonBlock;
 }
 
-void createOutputFile(cJSON *json, char *fileOutputAst) {
-  FILE *file = fopen(fileOutputAst, "w");
-  if (file == NULL) {
-    printf("Error opening file!\n");
-    exit(1);
-  }
-
-  char *text = cJSON_Print(json);
-  fprintf(file, "%s", text);
-  cJSON_free(text);
-  fclose(file);
-  if (LOGS == 1) {
-    printf("File output: %s\n", fileOutputAst);
-  }
-}
-
-void AstJsonConsumer(Program program, char *fileOutputAst) {
+static cJSON *programToJson(Program program) {
   cJSON *jsonProgram = cJSON_CreateObject();
   cJSON *jsonStatementTail = AstConsumerStatementTail(program.statement_tail);
 
@@ -578,6 +562,27 @@ void AstJsonConsumer(Program program, char *fileOutputAst) {
   }
   cJSON *jsonLocation = checkLocation(program.location);
   cJSON_AddItemToObject(jsonProgram, "Location", jsonLocation);
-  createOutputFile(jsonProgram, fileOutputAst);
+  return jsonProgram;
+}
+
+void AstJsonWrite(Program program, FILE *out) {
+  cJSON *jsonProgram = programToJson(program);
+  char *text = cJSON_Print(jsonProgram);
+  fprintf(out, "%s\n", text);
+  cJSON_free(text);
   cJSON_Delete(jsonProgram);
+}
+
+void AstJsonConsumer(Program program, char *fileOutputAst) {
+  FILE *file = fopen(fileOutputAst, "w");
+  if (file == NULL) {
+    fprintf(stderr, "<SACompiler> Error: cannot open '%s' for writing\n",
+            fileOutputAst);
+    exit(1);
+  }
+  AstJsonWrite(program, file);
+  fclose(file);
+  if (LOGS == 1) {
+    printf("File output: %s\n", fileOutputAst);
+  }
 }

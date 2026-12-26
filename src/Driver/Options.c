@@ -1,0 +1,401 @@
+#include "./includes/Options.h"
+#include "../Error/includes/Error.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define DRIVER_COMPONENT "Driver"
+#define MAX_INLINE_SETTINGS 64
+
+typedef struct NamedValue {
+  const char *name;
+  int value;
+} NamedValue;
+
+static const NamedValue stopPhases[] = {{"lex", PHASE_LEX},
+                                        {"parse", PHASE_PARSE},
+                                        {"sema", PHASE_SEMA},
+                                        {"codegen", PHASE_CODEGEN}};
+
+static const NamedValue emitKinds[] = {{"llvm", EMIT_LLVM},
+                                       {"asm", EMIT_ASM},
+                                       {"obj", EMIT_OBJ},
+                                       {"exe", EMIT_EXE}};
+
+static const NamedValue dumpKinds[] = {{"tokens", DUMP_TOKENS},
+                                       {"ast", DUMP_AST},
+                                       {"typed-ast", DUMP_TYPED_AST},
+                                       {"llvm", DUMP_LLVM},
+                                       {"asm", DUMP_ASM}};
+
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+void printUsage(FILE *out) {
+  fprintf(
+      out,
+      "Usage: SACompiler [options] <file.code> [ast.json]\n"
+      "\n"
+      "Compiles a .code program to a native executable through LLVM.\n"
+      "\n"
+      "Output:\n"
+      "  -o <path>              output file (default: input name without\n"
+      "                         extension, plus .ll/.s/.o for --emit)\n"
+      "  --emit=<kind>          llvm | asm | obj | exe (default: exe)\n"
+      "  --stop-after=<phase>   lex | parse | sema | codegen\n"
+      "\n"
+      "Observability:\n"
+      "  --dump=<what>[,...]    print to stdout: tokens, ast, typed-ast,\n"
+      "                         llvm, asm (may be repeated)\n"
+      "  --time-phases          print the time of each phase to stderr\n"
+      "  -v, --verbose          log every phase, the configuration and the\n"
+      "                         link command to stderr\n"
+      "  -g                     emit DWARF debug information\n"
+      "\n"
+      "Configuration (defaults < --config file < -C settings):\n"
+      "  --config <file>        read 'key = value' lines ('#' comments)\n"
+      "  -C <key>=<value>       set one key; '-C help' lists the keys\n"
+      "  --print-config         print the effective configuration and exit\n"
+      "\n"
+      "Toolchain:\n"
+      "  --runtime=<path>       runtime library to link (default: "
+      "$SA_RUNTIME,\n"
+      "                         or libsa_rt.a next to the SACompiler binary)\n"
+      "  --linker=<command>     linker driver (default: clang)\n"
+      "\n"
+      "  -h, --help             show this help and exit\n"
+      "  --version              show the version and exit\n"
+      "\n"
+      "The optional second positional argument writes the AST as JSON (typed\n"
+      "when semantic analysis ran); it is kept for compatibility.\n"
+      "Exit status: 0 on success, 1 on any error.\n");
+}
+
+const char *stopPhaseName(StopPhase phase) {
+  for (size_t i = 0; i < COUNT(stopPhases); i++) {
+    if (stopPhases[i].value == (int)phase) {
+      return stopPhases[i].name;
+    }
+  }
+  return "link";
+}
+
+const char *emitKindName(EmitKind kind) {
+  for (size_t i = 0; i < COUNT(emitKinds); i++) {
+    if (emitKinds[i].value == (int)kind) {
+      return emitKinds[i].name;
+    }
+  }
+  return "?";
+}
+
+static void joinNames(const NamedValue *values, size_t count, char *out,
+                      size_t size) {
+  size_t used = 0;
+  out[0] = '\0';
+  for (size_t i = 0; i < count && used < size; i++) {
+    used += (size_t)snprintf(out + used, size - used, "%s%s", i ? ", " : "",
+                             values[i].name);
+  }
+}
+
+static int lookupName(const NamedValue *values, size_t count, const char *name,
+                      const char *option, int *out) {
+  for (size_t i = 0; i < count; i++) {
+    if (strcmp(values[i].name, name) == 0) {
+      *out = values[i].value;
+      return 0;
+    }
+  }
+  char names[128];
+  joinNames(values, count, names, sizeof names);
+  reportError(DRIVER_COMPONENT,
+              "invalid value '%s' for %s (expected one of: %s)", name, option,
+              names);
+  return -1;
+}
+
+static int parseDumpList(const char *list, unsigned int *dumps) {
+  char *copy = strdup(list);
+  if (copy == NULL) {
+    fatalError(DRIVER_COMPONENT, "out of memory");
+  }
+  int status = 0;
+  char *save = NULL;
+  int any = 0;
+  for (char *item = strtok_r(copy, ",", &save); item != NULL;
+       item = strtok_r(NULL, ",", &save)) {
+    int value = 0;
+    any = 1;
+    if (lookupName(dumpKinds, COUNT(dumpKinds), item, "--dump", &value) != 0) {
+      status = -1;
+      break;
+    }
+    *dumps |= (unsigned int)value;
+  }
+  if (!any && status == 0) {
+    reportError(DRIVER_COMPONENT, "--dump needs a value");
+    status = -1;
+  }
+  free(copy);
+  return status;
+}
+
+// Matches "--name=value", "--name value" (consuming the next argument) and,
+// when `shortForm` is set, "-Xvalue" / "-X value". Returns 1 when argv[*index]
+// is this option (value stored or error printed in *value == NULL), 0 when not.
+static int optionValue(int argc, char **argv, int *index, const char *longName,
+                       const char *shortName, const char **value) {
+  const char *arg = argv[*index];
+  const char *rest = NULL;
+
+  if (longName != NULL) {
+    size_t length = strlen(longName);
+    if (strncmp(arg, longName, length) == 0) {
+      if (arg[length] == '=') {
+        rest = arg + length + 1;
+      } else if (arg[length] == '\0') {
+        rest = "";
+      }
+    }
+  }
+  if (rest == NULL && shortName != NULL) {
+    size_t length = strlen(shortName);
+    if (strncmp(arg, shortName, length) == 0) {
+      rest = arg + length;
+    }
+  }
+  if (rest == NULL) {
+    return 0;
+  }
+
+  if (*rest == '\0' && strchr(arg, '=') == NULL) {
+    if (*index + 1 >= argc) {
+      reportError(DRIVER_COMPONENT, "option '%s' needs a value", arg);
+      *value = NULL;
+      return 1;
+    }
+    *index += 1;
+    rest = argv[*index];
+  }
+  if (*rest == '\0') {
+    reportError(DRIVER_COMPONENT, "option '%s' needs a value", arg);
+    *value = NULL;
+    return 1;
+  }
+  *value = rest;
+  return 1;
+}
+
+static OptionsResult usageError(void) {
+  fprintf(stderr, "Run 'SACompiler --help' for usage.\n");
+  return OPTIONS_EXIT_ERROR;
+}
+
+OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
+  memset(options, 0, sizeof *options);
+  options->emit = EMIT_EXE;
+  options->stopAfter = PHASE_LINK;
+  options->linker = "clang";
+  configDefaults(&options->config);
+
+  const char *inlineSettings[MAX_INLINE_SETTINGS];
+  int inlineCount = 0;
+  int printConfig = 0;
+  int configHelp = 0;
+  int emitGiven = 0;
+  int positional = 0;
+  int endOfOptions = 0;
+
+  for (int i = 1; i < argc; i++) {
+    const char *arg = argv[i];
+    const char *value = NULL;
+
+    if (endOfOptions || arg[0] != '-' || arg[1] == '\0') {
+      if (positional == 0) {
+        options->inputPath = arg;
+      } else if (positional == 1) {
+        options->astJsonPath = arg;
+      } else {
+        reportError(DRIVER_COMPONENT, "unexpected argument '%s'", arg);
+        return usageError();
+      }
+      positional++;
+      continue;
+    }
+
+    if (strcmp(arg, "--") == 0) {
+      endOfOptions = 1;
+    } else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
+      printUsage(stdout);
+      return OPTIONS_EXIT_OK;
+    } else if (strcmp(arg, "--version") == 0) {
+      printf("SACompiler %s\n", SACOMPILER_VERSION);
+      return OPTIONS_EXIT_OK;
+    } else if (strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) {
+      options->verbose = 1;
+    } else if (strcmp(arg, "-g") == 0) {
+      options->debugInfo = 1;
+    } else if (strcmp(arg, "--time-phases") == 0) {
+      options->timePhases = 1;
+    } else if (strcmp(arg, "--print-config") == 0) {
+      printConfig = 1;
+    } else if (optionValue(argc, argv, &i, NULL, "-o", &value)) {
+      if (value == NULL) {
+        return usageError();
+      }
+      options->outputPath = value;
+    } else if (optionValue(argc, argv, &i, NULL, "-C", &value)) {
+      if (value == NULL) {
+        return usageError();
+      }
+      if (strcmp(value, "help") == 0) {
+        configHelp = 1;
+      } else if (inlineCount == MAX_INLINE_SETTINGS) {
+        reportError(DRIVER_COMPONENT, "too many -C settings (max %d)",
+                    MAX_INLINE_SETTINGS);
+        return usageError();
+      } else {
+        inlineSettings[inlineCount++] = value;
+      }
+    } else if (optionValue(argc, argv, &i, "--emit", NULL, &value)) {
+      int kind = 0;
+      if (value == NULL ||
+          lookupName(emitKinds, COUNT(emitKinds), value, "--emit", &kind)) {
+        return usageError();
+      }
+      options->emit = (EmitKind)kind;
+      emitGiven = 1;
+    } else if (optionValue(argc, argv, &i, "--stop-after", NULL, &value)) {
+      int phase = 0;
+      if (value == NULL || lookupName(stopPhases, COUNT(stopPhases), value,
+                                      "--stop-after", &phase)) {
+        return usageError();
+      }
+      options->stopAfter = (StopPhase)phase;
+    } else if (optionValue(argc, argv, &i, "--dump", NULL, &value)) {
+      if (value == NULL || parseDumpList(value, &options->dumps) != 0) {
+        return usageError();
+      }
+    } else if (optionValue(argc, argv, &i, "--config", NULL, &value)) {
+      if (value == NULL) {
+        return usageError();
+      }
+      options->configPath = value;
+    } else if (optionValue(argc, argv, &i, "--runtime", NULL, &value)) {
+      if (value == NULL) {
+        return usageError();
+      }
+      options->runtimePath = value;
+    } else if (optionValue(argc, argv, &i, "--linker", NULL, &value)) {
+      if (value == NULL) {
+        return usageError();
+      }
+      options->linker = value;
+    } else {
+      reportError(DRIVER_COMPONENT, "unknown option '%s'", arg);
+      return usageError();
+    }
+  }
+
+  if (configHelp) {
+    configPrintHelp(stdout);
+    return OPTIONS_EXIT_OK;
+  }
+
+  // Inline settings override the file whatever their order on the command line
+  int configFailed = 0;
+  if (options->configPath != NULL &&
+      configLoadFile(&options->config, options->configPath) != 0) {
+    configFailed = 1;
+  }
+  for (int i = 0; i < inlineCount; i++) {
+    if (configApplyInline(&options->config, inlineSettings[i]) != 0) {
+      configFailed = 1;
+    }
+  }
+  if (configFailed) {
+    return OPTIONS_EXIT_ERROR;
+  }
+
+  if (printConfig) {
+    configPrint(&options->config, stdout);
+    return OPTIONS_EXIT_OK;
+  }
+
+  if (options->inputPath == NULL) {
+    reportError(DRIVER_COMPONENT, "no input file");
+    return usageError();
+  }
+
+  // Combinations that cannot do what was asked
+  const StopPhase stop = options->stopAfter;
+  if ((options->dumps & DUMP_AST) && stop < PHASE_PARSE) {
+    reportError(DRIVER_COMPONENT,
+                "--dump=ast needs --stop-after=parse or later");
+    return usageError();
+  }
+  if ((options->dumps & DUMP_TYPED_AST) && stop < PHASE_SEMA) {
+    reportError(DRIVER_COMPONENT,
+                "--dump=typed-ast needs --stop-after=sema or later");
+    return usageError();
+  }
+  if ((options->dumps & (DUMP_LLVM | DUMP_ASM)) && stop < PHASE_CODEGEN) {
+    reportError(
+        DRIVER_COMPONENT,
+        "--dump=llvm and --dump=asm need --stop-after=codegen or later");
+    return usageError();
+  }
+  if (options->astJsonPath != NULL && stop < PHASE_PARSE) {
+    reportError(DRIVER_COMPONENT,
+                "the AST JSON argument needs --stop-after=parse or later");
+    return usageError();
+  }
+  if (stop != PHASE_LINK && (options->outputPath != NULL || emitGiven)) {
+    reportError(DRIVER_COMPONENT,
+                "-o and --emit produce no output with --stop-after=%s",
+                stopPhaseName(stop));
+    return usageError();
+  }
+  if (options->outputPath != NULL && strcmp(options->outputPath, "-") == 0 &&
+      (options->emit == EMIT_OBJ || options->emit == EMIT_EXE)) {
+    reportError(DRIVER_COMPONENT,
+                "'-o -' (stdout) is only allowed with --emit=llvm or asm");
+    return usageError();
+  }
+  return OPTIONS_RUN;
+}
+
+char *defaultOutputPath(const CompilerOptions *options) {
+  if (options->outputPath != NULL) {
+    char *copy = strdup(options->outputPath);
+    if (copy == NULL) {
+      fatalError(DRIVER_COMPONENT, "out of memory");
+    }
+    return copy;
+  }
+
+  const char *base = strrchr(options->inputPath, '/');
+  base = base != NULL ? base + 1 : options->inputPath;
+  size_t length = strlen(base);
+  const char *dot = strrchr(base, '.');
+  int stripped = 0;
+  if (dot != NULL && dot != base) {
+    length = (size_t)(dot - base);
+    stripped = 1;
+  }
+
+  static const char *const extensions[] = {".ll", ".s", ".o", ""};
+  const char *extension = extensions[options->emit];
+  // An input without extension would be overwritten by the executable
+  if (options->emit == EMIT_EXE && !stripped) {
+    extension = ".out";
+  }
+
+  size_t size = length + strlen(extension) + 1;
+  char *path = malloc(size);
+  if (path == NULL) {
+    fatalError(DRIVER_COMPONENT, "out of memory");
+  }
+  snprintf(path, size, "%.*s%s", (int)length, base, extension);
+  return path;
+}

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# SACompiler test runner
+# SACompiler front-end test runner (lexer, parser, semantic analysis)
 #
 #   bash utils/tests/run.sh            # uses ./bin/SACompiler (run `make` first)
-#   ASAN=1 bash utils/tests/run.sh     # builds and uses an AddressSanitizer/UBSan binary
+#   ASAN=1 bash utils/tests/run.sh     # uses bin/asan/SACompiler (`make asan`) and fails on
+#                                      # any AddressSanitizer/UBSan report
 #   bash utils/tests/run.sh -v         # prints the compiler output of failing cases
+#   SACOMPILER=<path> bash ...         # tests another compiler binary
+#
+# Every case runs with --stop-after=sema: no code is generated.
 #
 # Cases:
 #   utils/tests/valid/*.code      must exit 0, and every expression node in the AST
@@ -27,21 +31,9 @@ VERBOSE=0
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-COMPILER="./bin/SACompiler"
-if [[ "${ASAN:-0}" == "1" ]]; then
-  COMPILER="$TMP/SACompiler-asan"
-  echo "• building with AddressSanitizer..."
-  clang -g -fsanitize=address,undefined -fno-omit-frame-pointer -o "$COMPILER" \
-    src/Error/Error.c src/Lexical/*.c src/Parser/*.c src/Semantic/Semantic.c \
-    src/CodeGen/CodeGen.c src/main.c -Ilibs/includes -Llibs -lcjson || exit 1
-  export ASAN_OPTIONS="detect_leaks=0:abort_on_error=0"
-  export UBSAN_OPTIONS="print_stacktrace=1"
-fi
-
-if [[ ! -x "$COMPILER" ]]; then
-  echo "compiler not found at $COMPILER (run 'make')" >&2
-  exit 1
-fi
+source "$ROOT/utils/tests/lib.sh"
+COMPILER="$(sacompiler_path)" || exit 1
+FRONTEND=(--stop-after=sema)
 
 pass=0
 fail=0
@@ -55,7 +47,6 @@ report_fail() { # name reason output_file
 }
 
 first_error() { grep -a -m1 -E 'Error' "$1" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-100; }
-sanitizer_failed() { grep -qE 'ERROR: AddressSanitizer|runtime error:' "$1"; }
 
 # Reads the AST JSON. Mode "unknown": paths of nodes left untyped.
 # Mode "prints": the inferred type of every print expression, in source order.
@@ -81,7 +72,7 @@ PY
 run_valid() { # file
   local f="$1" name="${1#utils/}" out="$TMP/out.txt" json="$TMP/ast.json"
   rm -f "$json"
-  "$COMPILER" "$f" "$json" >"$out" 2>&1
+  "$COMPILER" "${FRONTEND[@]}" "$f" "$json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 0 ]]; then
     report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"
@@ -104,7 +95,7 @@ run_invalid() { # file
     return
   fi
   tail -n +2 "$f" >"$src"
-  "$COMPILER" "$src" "$TMP/ast.json" >"$out" 2>&1
+  "$COMPILER" "${FRONTEND[@]}" "$src" "$TMP/ast.json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 1 ]]; then
     report_fail "$name" "expected exit 1, got $code" "$out"
@@ -125,7 +116,7 @@ run_types() { # file
     return
   fi
   tail -n +2 "$f" >"$src"
-  "$COMPILER" "$src" "$json" >"$out" 2>&1
+  "$COMPILER" "${FRONTEND[@]}" "$src" "$json" >"$out" 2>&1
   local code=$?
   if [[ $code -ne 0 ]]; then
     report_fail "$name" "expected exit 0, got $code ($(first_error "$out"))" "$out"

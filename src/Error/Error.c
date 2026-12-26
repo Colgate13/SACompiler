@@ -1,3 +1,4 @@
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,8 +29,8 @@ void throwError(int code, char *message) {
 
   Error Error = {.code = code, .message = message};
 
-  printf("<SACompiler> Error: %d with message: %s\n", Error.code,
-         Error.message);
+  fprintf(stderr, "<SACompiler> Error: %d with message: %s\n", Error.code,
+          Error.message);
   exit(Error.code);
 }
 
@@ -69,4 +70,26 @@ void throwLexicalError(int code, char *message, int line, int column,
   printArrow(Error.metadata.column);
 
   exit(Error.code);
+}
+
+static void vreportError(const char *component, const char *format,
+                         va_list args) {
+  fprintf(stderr, ANSI_COLOR_RED "<SACompiler::%s> Error: ", component);
+  vfprintf(stderr, format, args);
+  fprintf(stderr, ANSI_COLOR_RESET "\n");
+}
+
+void reportError(const char *component, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  vreportError(component, format, args);
+  va_end(args);
+}
+
+_Noreturn void fatalError(const char *component, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  vreportError(component, format, args);
+  va_end(args);
+  exit(1);
 }

@@ -29,6 +29,8 @@ cJSON *AstConsumerReturnStatement(Return *rn);
 cJSON *AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn);
 cJSON *AstConsumerBlock(Block *block);
 cJSON *AstConsumerStatement(Statement *st);
+// Writes the AST (typed when the semantic analysis ran) as JSON
+void AstJsonWrite(Program program, FILE *out);
 void AstJsonConsumer(Program program, char *fileOutputAst);
 
 #endif // AST_JSON_H
