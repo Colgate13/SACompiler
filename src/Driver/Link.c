@@ -22,23 +22,20 @@ static char *copyOrDie(const char *text) {
   return copy;
 }
 
-char *findRuntime(const CompilerOptions *options) {
-  const char *source = "--runtime";
+char *runtimeCandidate(const CompilerOptions *options, const char **source) {
   char *path = NULL;
+  *source = "--runtime";
 
   if (options->runtimePath != NULL) {
     path = copyOrDie(options->runtimePath);
   } else if (getenv("SA_RUNTIME") != NULL && *getenv("SA_RUNTIME") != '\0') {
-    source = "SA_RUNTIME";
+    *source = "SA_RUNTIME";
     path = copyOrDie(getenv("SA_RUNTIME"));
   } else {
-    source = "the SACompiler directory";
+    *source = "the SACompiler directory";
     char self[PATH_MAX];
     ssize_t length = readlink("/proc/self/exe", self, sizeof self - 1);
     if (length < 0) {
-      reportError(LINK_COMPONENT,
-                  "cannot locate the runtime library: %s (use --runtime)",
-                  strerror(errno));
       return NULL;
     }
     self[length] = '\0';
@@ -52,6 +49,18 @@ char *findRuntime(const CompilerOptions *options) {
       fatalError(LINK_COMPONENT, "out of memory");
     }
     snprintf(path, size, "%s%s", self, RUNTIME_LIBRARY);
+  }
+  return path;
+}
+
+char *findRuntime(const CompilerOptions *options) {
+  const char *source = NULL;
+  char *path = runtimeCandidate(options, &source);
+  if (path == NULL) {
+    reportError(LINK_COMPONENT,
+                "cannot locate the runtime library: %s (use --runtime)",
+                strerror(errno));
+    return NULL;
   }
 
   if (access(path, R_OK) != 0) {

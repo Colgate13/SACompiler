@@ -9,6 +9,11 @@
 // heap string, or NULL after printing an error when the file is not readable.
 char *findRuntime(const CompilerOptions *options);
 
+// The path findRuntime would check, without checking it: a heap string, or
+// NULL when the SACompiler directory cannot be found (errno is set). *source
+// names where the path came from.
+char *runtimeCandidate(const CompilerOptions *options, const char **source);
+
 // Runs `<linker> <object> <runtime> -o <output>` (the linker driver adds libc
 // and the C start files). Returns 0 or -1 after printing the error.
 int linkExecutable(const char *linker, const char *objectPath,

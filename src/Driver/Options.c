@@ -1,5 +1,6 @@
 #include "./includes/Options.h"
 #include "../Error/includes/Error.h"
+#include "./includes/Link.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -257,8 +258,28 @@ static int checkOutputPaths(const CompilerOptions *options) {
                   options->astJsonPath);
       status = -1;
     }
-    // --config files are inputs too (the runtime library is checked once it
-    // is located, in the driver)
+    // The runtime library is an input of the link: neither the executable
+    // nor the AST JSON file (written before the link) may overwrite it
+    if (options->emit == EMIT_EXE) {
+      const char *source = NULL;
+      char *runtime = runtimeCandidate(options, &source);
+      if (runtime != NULL && pathsSameFile(output, runtime)) {
+        reportError(DRIVER_COMPONENT,
+                    "output file '%s' is the same as the runtime library '%s'",
+                    output, runtime);
+        status = -1;
+      }
+      if (runtime != NULL && options->astJsonPath != NULL &&
+          pathsSameFile(options->astJsonPath, runtime)) {
+        reportError(DRIVER_COMPONENT,
+                    "the AST JSON file '%s' is the same as the runtime "
+                    "library '%s' (from %s)",
+                    options->astJsonPath, runtime, source);
+        status = -1;
+      }
+      free(runtime);
+    }
+    // --config files are inputs too
     for (int i = 0; i < options->configCount; i++) {
       if (pathsSameFile(output, options->configPaths[i])) {
         reportError(DRIVER_COMPONENT,
