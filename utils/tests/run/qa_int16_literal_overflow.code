@@ -1,0 +1,4 @@
+// A literal over the configured int.bits stops compilation in sema (SEM#018).
+// compile-flags: -C int.bits=16
+// expect-compile-error: does not fit in a 16-bit int
+print(32768);

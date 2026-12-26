@@ -1,0 +1,4 @@
+// QA (fails today): too small literals must name the lower bound as "minimum".
+// compile-flags: -C int.bits=8
+// expect-compile-error: minimum -128
+print(-129);

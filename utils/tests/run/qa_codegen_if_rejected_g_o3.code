@@ -1,0 +1,4 @@
+// An empty if is still a statement: rejected by the skeleton, with -g and -O3.
+// compile-flags: -g -C opt.level=3
+// expect-compile-error: if statement is not supported by the LLVM back-end yet
+if (1) { }

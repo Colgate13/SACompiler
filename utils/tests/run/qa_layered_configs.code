@@ -1,0 +1,3 @@
+// Two config files (CRLF, BOM) layered, then -C: the program builds and runs.
+// compile-flags: --config utils/tests/run/configs/crlf.cfg --config utils/tests/run/configs/bom.cfg -C opt.level=3
+// expect-exit: 0

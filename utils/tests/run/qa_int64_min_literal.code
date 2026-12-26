@@ -1,0 +1,4 @@
+// The lowest int.bits=64 literal is accepted by sema, then reaches the skeleton.
+// compile-flags: -C int.bits=64
+// expect-compile-error: print statement is not supported
+print(-9223372036854775808);
