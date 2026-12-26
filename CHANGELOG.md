@@ -8,6 +8,14 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Code generation (CG2): variables and doubles. Top-level variables are internal LLVM globals (`@g.<name>`,
+  zero-initialized), variables declared in blocks are `alloca`s in the entry block set to their zero value where they
+  are declared; blocks open a scope (sibling blocks may reuse a name with another type). Assignments, variable reads,
+  `double` `+ - * /` (IEEE 754, no panic on `/ 0.0`), `double` comparisons (C's NaN rules), unary `-` on `double`
+  (`fneg`), int → double promotion (`sitofp`) wherever the typed AST says so, `print(double)` (`sa_print_double`, or
+  `sa_print_float` with `double.bits = 32`, whose literals come from the text rounded once). With `-g`: DWARF global and
+  local variables and a lexical block per `{}`, so `gdb` prints them. Division, modulo, overflow and `INT_MIN / -1`
+  are now tested with run-time operands at every `int.bits`.
 - Code generation (CG1): `print` of `int` expressions compiles to a native executable: `int` literals sized by
   `int.bits`, `+ - *` with two's-complement wrapping, `/` truncating toward zero and `%` with the sign of the dividend,
   division and modulo by zero panic through `sa_panic` (`<file>:<line>: panic: division by zero`, exit 101) unless
@@ -35,6 +43,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   diagnostic, never with LLVM's fatal error.
 - Diagnostics are colored only when stderr is a terminal (`NO_COLOR`, `CLICOLOR_FORCE`).
 - `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by entry point in `utils/tests/lsan.supp`.
+- Fixed: the semantic analysis leaked the copy of the file name of every symbol when its scope closed (found by
+  LeakSanitizer through 99997 nested blocks, whose stacks are too deep for the entry-point suppressions).
 - Fixed: the AST JSON writer leaked the location of every `Term` and the object of an empty statement list.
 - Fixed: statement positions were taken after the statement was parsed when SACompiler was built with gcc (C leaves
   the evaluation order of call arguments unspecified). CI now also builds and tests with gcc.

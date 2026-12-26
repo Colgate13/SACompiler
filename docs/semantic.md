@@ -126,6 +126,8 @@ What is ready and what is still to be decided:
 
 1. ✅ every expression node is typed (see [Typed AST](#typed-ast)): print format, int → double promotion and number-to-string
    conversion in `"str" + n` can be decided from the AST alone;
-2. names: shadowing is forbidden, but sibling scopes may reuse a name with different types (the three `test` in `example.code`),
-   so the target needs block scoping or unique names;
-3. to define: the result of `/` between ints, the value of `!`, and truthiness in `if (int)` (non-zero?).
+2. ✅ names: shadowing is forbidden, but sibling scopes may reuse a name with different types (the three `test` in
+   `example.code`); the LLVM lowering keeps its own block-scoped variable table, so each declaration has its own storage
+   ([`codegen.md`](codegen.md#lowering-srccodegenllvmllvmlowerc));
+3. ✅ decided in [`codegen.md`](codegen.md#language-semantics-in-generated-code): `/` between ints truncates toward
+   zero, `!x` is `x == 0`, `if (x)` tests `x != 0`.

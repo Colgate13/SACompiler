@@ -18,8 +18,8 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | Driver (CLI, config, phase log) | `src/main.c`, `src/Driver/` | ✅ | options, `-C` / `--config`, dumps, `--stop-after`, `-v`, `--time-phases` |
 | Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
-| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction; subprograms of user functions come with their lowering |
-| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of an `int` expression: `int` literals, `+ - * / %`, the six comparisons, unary `- + !`, division-by-zero panic (CG1). Every other statement, and `double` / `string` values, variables and calls inside expressions, are rejected with a positioned `CodeGen` error |
+| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, a `DILexicalBlock` per `{}` block; subprograms of user functions come with their lowering |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of `int` and `double` (CG1, CG2); variable declarations, assignments and blocks; `int` and `double` literals, variable reads, `+ - * / %`, the six comparisons, unary `- + !`, int → double promotion, division-by-zero panic. `if`, functions, returns and call statements, `string` operations, string literals and calls inside expressions are rejected with a positioned `CodeGen` error |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
@@ -51,6 +51,18 @@ declared on first use (`nounwind`; `sa_panic` also `noreturn cold`). Integer `/`
 `srem` is ever emitted; a constant divisor other than `0` and `-1` gets a plain `sdiv` / `srem`. The expression
 functions recurse once per nesting level and keep small frames (helpers that need arrays are `noinline`).
 
+Variables are resolved by the lowering's own scope table (`VariableScope` in `includes/LLVMInternal.h`): a stack of
+bindings (name, type, storage) with a hash table whose bucket chains run innermost first. A block remembers the stack
+height and pops back to it at its closing brace, so a name declared in sibling blocks, possibly with different types,
+gets separate storage, and a top-level declaration after a block may reuse a name the block used. The semantic
+analysis has already rejected undeclared names and shadowing, so a failed lookup is an internal compiler error.
+Top-level declarations (block depth 0 in `sa_main`) become globals; every other declaration becomes an `alloca`
+placed after the previous one at the start of the entry block (one slot per declaration, whatever loop or branch it
+is in later). A binary operator whose partial result is `double` (`TermTail` / `ArithmeticExpressionTail`
+`inferred_type`) converts each `int` operand with `sitofp` first, so `1 / 2 + 0.5` divides integers and `1 / 2.0`
+does not. One helper (`convertValue`) performs every implicit conversion from the AST types; assignments call it with
+`target_type`, and the function ticket will call it for arguments (parameter type) and returns (`target_type`).
+
 ## Language semantics in generated code
 
 These rules are the contract for the lowering. Each one is covered by execution tests as it is implemented.
@@ -62,9 +74,13 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | `double` | IEEE `double` (`f64`), or `float` with `double.bits = 32` |
 | Literals | checked by the semantic analysis against the configuration (SEM#018): an `int` literal must be at most `2^(int.bits-1) - 1`, or `2^(int.bits-1)` directly after a unary `-` (so `-128` is valid with `int.bits = 8`); a `double` literal must be finite in `double.bits`. Out-of-range literals are compile errors, never silently wrapped |
 | `string` | pointer to a NUL-terminated byte string (`ptr`) |
-| Globals | top-level variables are LLVM globals, zero-initialized (`0`, `0.0`, `""`) |
-| Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers |
-| `int` → `double` | `sitofp`, guided by `target_type` (assignments, returns) and by the parameter type (arguments) |
+| Globals | top-level variables are `internal` LLVM globals named `g.<name>` (`.` cannot appear in an identifier, so a variable called `sa_print_int`, `sa_main` or `main` never clashes with a runtime or C symbol), zero-initialized (`0`, `0.0`, `""`, the last a pointer to a private empty string) |
+| Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers. A local is set to its zero value (`0`, `0.0`, `""`) where it is declared, every time the declaration runs, so reading it before an assignment is defined |
+| Blocks | `{ ... }` opens a scope: its variables are visible to the statements and nested blocks after their declaration and disappear at `}`. The language forbids shadowing (SEM#001), but sibling blocks may declare the same name, even with different types; each declaration has its own storage |
+| `int` → `double` | `sitofp`, guided by the typed AST: `target_type` in assignments (✅), the partial result type of `+ - * /` and the operand types of comparisons (✅), `target_type` of returns and the parameter type of arguments (with the function ticket). With `int.bits = 64` the conversion rounds to nearest like C (`2^53 + 1` → `9007199254740992.0`); with `double.bits = 32` it converts straight to `float` |
+| `double` arithmetic | `fadd`, `fsub`, `fmul`, `fdiv`, `fneg` on `double` (`float` with `double.bits = 32`), IEEE 754 round-to-nearest, no fast-math flags. `x / 0.0` is `inf`, `-inf` or `nan`, never a panic; `%` on `double` is a semantic error (SEM#005). Unary `-` is `fneg`, so `-0.0` keeps its sign |
+| `double` comparisons | like C: `fcmp oeq / olt / ole / ogt / oge` (false when an operand is NaN) and `fcmp une` for `!=` (true when an operand is NaN), then `zext` to `int` 0 / 1 |
+| `double` literals | `LLVMConstReal` of `Number.double_value`; with `double.bits = 32`, of `Number.float_value` (the text rounded once by `strtof`), so a literal just below `FLT_MAX` + half an ulp is `FLT_MAX`, not infinity |
 | Integer overflow | two's-complement wrapping in `int.bits`, like `-fwrapv`: `+`, `-`, `*` and unary `-` are emitted without `nsw` / `nuw`, so `-(-128)` with `int.bits = 8` is `-128` at run time, and the optimizer may not assume overflow away. Constant expressions follow the same rule (no compile error); only literals are range-checked (SEM#018) |
 | `/` on `int` | truncates toward zero (`sdiv`); `%` is `srem` (sign of the dividend) |
 | Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)`; `file` is the source path as given on the command line and `line` the line where the divisor starts. With `checks.div_zero = false` the result is undefined (plain `sdiv` / `srem`, no check) |
@@ -253,16 +269,22 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   open for the function ticket: each function gets its own `DISubprogram` with its real line (today only `sa_main`
   exists, with line and scope line 1, and the unit uses `DW_LANG_C`); at `opt.level > 0` the verifier rejects
   inlinable calls without a debug location.
-- With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
-  not from `double_value` converted to float, which rounds twice.
+- ✅ (CG2) With `double.bits = 32`, literals are emitted from `Number.float_value` (the text rounded once with
+  `strtof`), not from `double_value` converted to float, which rounds twice (`cg2_double32_literal_rounded_once`).
 - ✅ (CG1) Integer overflow wraps: execution tests at every `int.bits` (`-(-128)` with `int.bits = 8`, `INT_MAX + 1`,
   `INT_MIN - 1`, products that overflow) at `opt.level = 0` and `3` (`cg1_overflow_wraps_*`); division and modulo by
   zero (panic, exit 101, `file:line` on stderr, also at `opt.level = 1..3` and with `-g`); `INT_MIN / -1` and
   `INT_MIN % -1` at every `int.bits`, `opt.level = 0` and `3`, `checks.div_zero` on and off
   (`cg1_int_min_div_minus1_*`). CG1 has no variables, so every operand is a constant and LLVM's IR builder folds the
   operations: the run-time paths (zero check, `-1` guard) are emitted for non-constant divisors but only exercised
-  once variables exist. The variables ticket must repeat the division, modulo, overflow and `INT_MIN / -1` cases with
-  run-time operands.
+  once variables exist. ✅ (CG2) The division, modulo, overflow and `INT_MIN / -1` cases are repeated with operands
+  held in variables, at every `int.bits`, `opt.level = 0` and `3` and `checks.div_zero` on and off
+  (`cg2_runtime_*`); at `opt.level = 0` the guards run (`cg2_runtime_guards_emitted` checks they are emitted). At
+  `opt.level = 3` the optimizer may still fold values stored in internal globals; those cases check that it does not
+  exploit undefined behavior.
+- The function ticket must call `convertValue` for arguments (parameter type) and returns (`target_type`), with
+  execution tests for both, and give each function its own scope in the variable table (parameters may hide a global
+  of the same name).
 - String comparisons and nested functions with captures must each come with execution tests (equal prefixes, empty
   strings, non-ASCII bytes; a nested function that writes a captured local, recursion inside a nested function, two
   nesting levels).
@@ -276,6 +298,6 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | ID | Limitation |
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
-| C2 | only `print` of `int` expressions is lowered: variable declarations, assignments, `if`, blocks, functions, returns and call statements, and `double` / `string` values, variable references and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet") |
+| C2 | `if`, function declarations, returns and call statements, string literals, `string` operations (concatenation, comparison, `print`) and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet"). Declaring, copying and reading `string` variables works |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
