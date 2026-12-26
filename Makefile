@@ -1,45 +1,58 @@
-# Compiler and Linker
-CC = clang
+# SACompiler build
+#
+#   make              build bin/SACompiler
+#   make test         run the test suite
+#   make test-asan    run the test suite with AddressSanitizer + UBSan
+#   make docs         regenerate docs/ (needs python3, graphviz, imagemagick)
+#   make docs-check   validate the grammar only (needs python3)
+#   make format       format src/ with clang-format
+#   make format-check fail if src/ is not formatted
+#   make clean        remove build output
 
-# Directories
+CC      = clang
+CFLAGS  ?= -g -Wall -Wextra
+LDLIBS   = -Llibs -lcjson
+CPPFLAGS = -Ilibs/includes
+
 BIN_DIR = bin
-LEXICAL_DIR = src/Lexical
-PARSER_DIR = src/Parser
-SEMANTIC_DIR = src/Semantic
-ERROR_DIR = src/Error
+TARGET  = $(BIN_DIR)/SACompiler
 
-# Paths to include headers and libraries
-LIBS_ARGS = -Ilibs/includes -Llibs -lcjson
+SOURCES = src/Error/Error.c \
+          src/Lexical/Scanners.c src/Lexical/Token.c src/Lexical/Utils.c src/Lexical/lexicalAnalyzer.c \
+          src/Parser/Parser.c src/Parser/Ast.c src/Parser/AstJson.c src/Parser/Utils.c \
+          src/Semantic/Semantic.c \
+          src/CodeGen/CodeGen.c \
+          src/main.c
+HEADERS = $(wildcard src/*/includes/*.h)
+FORMAT_FILES = $(SOURCES) $(HEADERS)
 
-# Compiler flags
-CFLAGS = -g -Wall -Wextra
+.PHONY: all test test-asan docs docs-check format format-check clean
 
-# Source files for different components
-LEXICAL_SOURCES = $(LEXICAL_DIR)/Scanners.c $(LEXICAL_DIR)/Token.c $(LEXICAL_DIR)/Utils.c $(LEXICAL_DIR)/lexicalAnalyzer.c
-PARSER_SOURCES = $(PARSER_DIR)/Parser.c $(PARSER_DIR)/Ast.c $(PARSER_DIR)/AstJson.c $(PARSER_DIR)/Utils.c
-SEMANTIC_SOURCES = $(SEMANTIC_DIR)/Semantic.c
-ERROR_SOURCES = $(ERROR_DIR)/Error.c
-SACompiler = $(ERROR_SOURCES) $(LEXICAL_SOURCES) $(PARSER_SOURCES) $(SEMANTIC_SOURCES) src/CodeGen/CodeGen.c src/main.c
+all: $(TARGET)
 
-# Top-level rule to create the binary directory and build the main program
-all: $(BIN_DIR) SACompiler
+$(TARGET): $(SOURCES) $(HEADERS) | $(BIN_DIR)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
-# Build the main compiler executable
-SACompiler: $(SACompiler)
-	@echo "Building SACompiler..."
-	$(CC) $(CFLAGS) -o $(BIN_DIR)/SACompiler $^ $(LIBS_ARGS)
-
-# Rule to create the binary directory if it does not exist
 $(BIN_DIR):
-	@echo "Creating binary directory..."
 	mkdir -p $@
 
-# Clean up build artifacts
-clean:
-	@echo "Cleaning up..."
-	rm -rf $(BIN_DIR)
+test: $(TARGET)
+	bash utils/tests/run.sh
 
-# Refresh shared library links
-cleanCache:
-	@echo "Refreshing shared library cache..."
-	sudo ldconfig
+test-asan:
+	ASAN=1 bash utils/tests/run.sh
+
+docs:
+	python3 utils/docgen/build.py
+
+docs-check:
+	python3 utils/docgen/build.py --check
+
+format:
+	clang-format -i $(FORMAT_FILES)
+
+format-check:
+	clang-format --dry-run --Werror $(FORMAT_FILES)
+
+clean:
+	rm -rf $(BIN_DIR)
