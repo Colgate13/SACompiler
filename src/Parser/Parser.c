@@ -128,12 +128,18 @@ StatementTail *ParserStatementTail(Parser *parser) {
   // Built in a loop, not by recursion: the number of statements in a file or
   // block is not bounded by the stack. The list ends with a node whose
   // statement is NULL (end of file or "}").
+  // The location is taken before the statement is parsed. It must be held in
+  // a local: C leaves the evaluation order of call arguments unspecified, and
+  // gcc evaluates them right to left. Every node built from a location and a
+  // sub-parse below follows the same rule.
+  Location *location = cl(parser);
   StatementTail *head =
-      createStatementTail(cl(parser), ParserStatement(parser, 0));
+      createStatementTail(location, ParserStatement(parser, 0));
   StatementTail *last = head;
 
   while (last->statement != NULL) {
-    last->next = createStatementTail(cl(parser), ParserStatement(parser, 0));
+    location = cl(parser);
+    last->next = createStatementTail(location, ParserStatement(parser, 0));
     last = last->next;
   }
   return head;
@@ -175,32 +181,35 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
     return NULL;
   }
 
+  // Location of the statement's first token, taken before the sub-parse
+  Location *start = cl(parser);
+
   if (tokenValueIs(parser, keywords[FN])) {
     return createStatement_FunctionDeclarationStatement(
-        cl(parser), ParserFunctionDeclarationStatement(parser));
+        start, ParserFunctionDeclarationStatement(parser));
   }
 
   if (tokenValueIs(parser, keywords[IF])) {
-    return createStatement_IfStatement(cl(parser), ParserIfStatement(parser));
+    return createStatement_IfStatement(start, ParserIfStatement(parser));
   }
 
   else if (tokenValueIs(parser, keywords[PRINT])) {
-    Statement *statement = createStatement_PrintStatement(
-        cl(parser), ParserPrintStatement(parser));
+    Statement *statement =
+        createStatement_PrintStatement(start, ParserPrintStatement(parser));
     expectSemicolon(parser, "print");
     return statement;
   }
 
   else if (tokenValueIs(parser, keywords[VAR])) {
     Statement *statement = createStatement_VariableDeclaration(
-        cl(parser), ParserVariableDeclaration(parser));
+        start, ParserVariableDeclaration(parser));
     expectSemicolon(parser, "variable declaration");
     return statement;
   }
 
   else if (tokenValueIs(parser, keywords[RETURN])) {
-    Statement *statement = createStatement_ReturnStatement(
-        cl(parser), ParserReturnStatement(parser));
+    Statement *statement =
+        createStatement_ReturnStatement(start, ParserReturnStatement(parser));
     expectSemicolon(parser, "return");
     return statement;
   }
@@ -208,7 +217,7 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
   else if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0) {
     // <assignment> --> IDENTIFIER "=" <expression> ";"
     // <call_statement> --> <function_call> ";"
-    Location *location = cl(parser);
+    Location *location = start;
     Identifier *identifier = createIdentifier(location, parser->token.value);
 
     controlNextToken(parser);
@@ -228,7 +237,7 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
   }
 
   else if (checkToken(parser, "TOKEN_TYPE_LEFT_BRACES") == 0) {
-    return createStatement_BlockStatement(cl(parser), ParserBlock(parser));
+    return createStatement_BlockStatement(start, ParserBlock(parser));
   }
 
   else {
@@ -251,8 +260,9 @@ PrintStatement *ParserPrintStatement(Parser *parser) {
 
   if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") == 0) {
 
+    Location *location = cl(parser);
     PrintStatement *printStatement =
-        createPrintStatement(cl(parser), ParserExpression(parser));
+        createPrintStatement(location, ParserExpression(parser));
 
     if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") == 0) {
       controlNextToken(parser);
@@ -455,7 +465,8 @@ OperatorRelational *ParserOperatorRelational(Parser *parser) {
     controlNextToken(parser);
     logToken(parser);
 
-    return createOperatorRelational(cl(parser), operator,
+    Location *location = cl(parser);
+    return createOperatorRelational(location, operator,
                                     ParserArithmeticExpression(parser));
   }
 
@@ -525,7 +536,8 @@ Factor *ParserFactor(Parser *parser) {
 
     // <function_call>: an identifier immediately followed by "("
     if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") == 0) {
-      return createFactor_FunctionCall(cl(parser),
+      Location *location = cl(parser);
+      return createFactor_FunctionCall(location,
                                        ParserFunctionCall(parser, identifier));
     }
 
@@ -545,7 +557,8 @@ Factor *ParserFactor(Parser *parser) {
     controlNextToken(parser);
     logToken(parser);
 
-    return createFactor_UnaryOperator(cl(parser), unary_operator,
+    Location *location = cl(parser);
+    return createFactor_UnaryOperator(location, unary_operator,
                                       ParserFactor(parser));
   }
   // Error
@@ -606,7 +619,8 @@ ParameterTail *ParserParameterTail(Parser *parser) {
     if (checkToken(parser, "TOKEN_TYPE_COMMA") == 0) {
       controlNextToken(parser);
       logToken(parser);
-      return createParameterTail(cl(parser), parameter,
+      Location *location = cl(parser);
+      return createParameterTail(location, parameter,
                                  ParserParameterTail(parser));
     } else {
       // If there is no comma, we assume the parameter list has ended.
