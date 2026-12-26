@@ -32,10 +32,8 @@ void removeNewline(char *str) {
   if (str == NULL) {
     return;
   }
-  unsigned long length = strlen(str);
-  if (length > 0 && str[length - 1] == '\n') {
-    str[length - 1] = '\0';
-  }
+  // Strips "\n", "\r\n" or a lone "\r"
+  str[strcspn(str, "\r\n")] = '\0';
 }
 
 void printArrow(int column) {

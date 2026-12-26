@@ -40,6 +40,16 @@ static Token emitToken(unsigned short int type, char *term) {
   return constructToken(type, value);
 }
 
+// A NUL byte would end the line early and silently hide everything after it
+static void rejectNulByte(const char *line, size_t length,
+                          unsigned int lineIndex) {
+  size_t visible = strlen(line);
+  if (visible != length) {
+    throwLexicalError(1, "Error: NUL byte in source", (int)lineIndex,
+                      (int)visible, (char *)line);
+  }
+}
+
 Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
   if (lexicalAnalyzer->newLine) {
     lexicalAnalyzer->positionCount = 0;
@@ -56,7 +66,9 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
   unsigned short int currentState = INITIAL_STATE;
   unsigned short int numberHasDot = 0;
   const char *line = lexicalAnalyzer->line;
-  size_t lineLength = strlen(line);
+  // Set once per line by readLine: strlen() here would make each token cost
+  // the length of the line. rejectNulByte() made the two lengths agree.
+  size_t lineLength = lexicalAnalyzer->lineLength;
 
   // Goes one position past the '\0' so a token ending at the end of the line
   // still reaches its "emit" state (2, 4, 6).
@@ -244,11 +256,15 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
 Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
   if (lexicalAnalyzer->globalTokensCount == 0 && !lexicalAnalyzer->line &&
       !lexicalAnalyzer->isEOF) {
-    lexicalAnalyzer->line = readLine(lexicalAnalyzer->file);
+    lexicalAnalyzer->line =
+        readLine(lexicalAnalyzer->file, &lexicalAnalyzer->lineLength);
 
     // Empty file: no line to scan
     if (lexicalAnalyzer->line == NULL) {
       lexicalAnalyzer->isEOF = 1;
+    } else {
+      rejectNulByte(lexicalAnalyzer->line, lexicalAnalyzer->lineLength,
+                    lexicalAnalyzer->lineCount);
     }
   }
 
@@ -271,7 +287,8 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
       return token;
     }
 
-    char *line = readLine(lexicalAnalyzer->file);
+    size_t lineLength = 0;
+    char *line = readLine(lexicalAnalyzer->file, &lineLength);
 
     if (line == NULL) {
       lexicalAnalyzer->isEOF = 1;
@@ -286,8 +303,12 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
       continue;
     }
 
+    // lineCount is incremented when this line is scanned
+    rejectNulByte(line, lineLength, lexicalAnalyzer->lineCount + 1);
+
     free(lexicalAnalyzer->line); // nothing else points to the previous line
     lexicalAnalyzer->line = line;
+    lexicalAnalyzer->lineLength = lineLength;
     lexicalAnalyzer->newLine = 1;
   }
 }
@@ -313,6 +334,7 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   lexicalAnalyzer->newLine = 0;
   lexicalAnalyzer->globalTokensCount = 0;
   lexicalAnalyzer->line = NULL;
+  lexicalAnalyzer->lineLength = 0;
   lexicalAnalyzer->isEOF = 0;
   lexicalAnalyzer->lineCount = 0;
   lexicalAnalyzer->positionCount = 0;

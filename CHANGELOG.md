@@ -34,6 +34,10 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   are a parser error instead of a stack overflow. The compiler runs on a thread with a 256 MiB stack.
 - Fixed: a nested `if` without `else` as the then-branch (`if (a) if (b) x;`) was a parser error.
 - Fixed: lines longer than 1023 characters were read in chunks (wrong line numbers, tokens cut in two; L7).
+- Fixed: a line longer than 65535 bytes made the lexer loop forever or re-read the line (the column was an
+  `unsigned short`); columns are now `size_t` and the lexer no longer calls `strlen` once per token.
+- Fixed: a NUL byte in the source silently dropped the rest of its line; it is now the lexical error
+  `NUL byte in source`. CR-only (old Mac) line ends are line ends, not one long line.
 - Fixed: with `double.bits = 32` a literal just below `FLT_MAX` + half an ulp was rejected (double rounding); the text
   is now rounded once with `strtof` (`Number.float_value`).
 - `-o` (or the AST JSON path) naming a `--config` file or the runtime library is refused before anything is written.

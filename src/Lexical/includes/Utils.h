@@ -4,6 +4,6 @@
 #include <stdio.h>
 
 size_t charCount(FILE *attachFile);
-char *readLine(FILE *file);
+char *readLine(FILE *file, size_t *length);
 
 #endif

@@ -642,6 +642,20 @@ printf 'var int a;\na = 1;\000 a = $;\n' >"$W/nul_byte.code"
 trun 10 --stop-after=sema nul_byte.code
 expect "a NUL byte in the source is diagnosed, not a silent truncation" 1 "Line 2"
 
+# CR-only (old Mac) and CRLF line ends count lines like LF
+printf 'var int x;\rx = 1;\rx = @;\r' >"$W/cr_only.code"
+trun 10 --stop-after=sema cr_only.code
+expect "CR-only line ends: an error on the third line reports Line 3" 1 "Line 3, Column 5"
+printf 'var int x;\r\nx = 1;\r\nx = @;\r\n' >"$W/crlf.code"
+trun 10 --stop-after=sema crlf.code
+expect "CRLF line ends: an error on the third line reports Line 3" 1 "Line 3, Column 5"
+printf 'var int x;\rx = 1;\rprint(x);\r' >"$W/cr_only_ok.code"
+trun 10 --stop-after=sema cr_only_ok.code
+expect "a valid program with CR-only line ends compiles" 0
+printf '\000print(1);\n' >"$W/nul_first.code"
+trun 10 --stop-after=sema nul_first.code
+expect "a NUL byte at the start of the first line is diagnosed" 1 "NUL byte" "Line 1, Column 1"
+
 # double.bits = 32: just below FLT_MAX + half an ulp still rounds to FLT_MAX
 printf 'var double d;\nd = 340282356779733661637539395458142568447.0;\n' >"$W/flt_max_below_mid.code"
 run -C double.bits=32 --stop-after=sema flt_max_below_mid.code

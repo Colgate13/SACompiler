@@ -7,7 +7,8 @@
 
 ## How it works
 
-- The file is read **line by line** (`readLine`, with `getline`: a line has no length limit).
+- The file is read **line by line** (`readLine`): a line has no length limit (the column, `positionCount`, is a
+  `size_t`) and ends at `\n`, `\r\n` or a lone `\r` (old Mac line ends), so line numbers are right for all three.
 - `nextToken()` calls `nextStageState()`, which scans the line from `positionCount`
   running the automaton above and returns **one** `Token { type, value, line, column }`; `line` counts from 0 and
   `column` is the first character of the token, counted from 1 (for `END`, the end of the last line).
@@ -43,6 +44,7 @@ Space, `\t` and `\r` are skipped.
 | `Invalid character 'c'` | a character outside the alphabet (a lone `.`, `[`, `:`, `'`, `@`…). `1.2.3` and `1.` stop here at the `.` |
 | `Unterminated string` | the line ends before the closing `"` |
 | `Unterminated block comment (missing */)` | the file ends inside `/* ... */` |
+| `NUL byte in source` | a NUL byte in a line (reported at its position; otherwise it would hide the rest of the line) |
 | `Token too long` | an identifier, number or string of 1000 characters or more |
 
 ## Keywords
