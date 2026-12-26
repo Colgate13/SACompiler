@@ -1,0 +1,24 @@
+// A program that takes every branch shape, with the default flags; the
+// cg3_matrix_* cases compile the same program with other configurations.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+var int i;
+var double d;
+i = 3;
+d = 0.5;
+if (i > 2) print(1); else print(-1);
+if (i < 2) print(-2); else if (d < i) print(2); else print(-2);
+{
+  var int j;
+  j = i * i;
+  if (j == 9) {
+    if (!(j - 9)) { var int k; k = j - 6; print(k); }
+  }
+}
+if (d > 1) print(-4); else print(4);
+if (i - 3) print(-5); else { if (d * 2 == 1) print(5); }
+if (i % 2 == 1) if (i / 2 == 1) print(6); else print(-6);

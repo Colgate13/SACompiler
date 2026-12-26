@@ -1,0 +1,16 @@
+// With -g, a branch that is not a block gets a DWARF lexical block of its
+// own, so locals declared as the whole then and else statements live in
+// separate scopes; the program runs the same as without -g.
+// compile-flags: -g
+// expect-output: 3
+// check-ir: #dbg_declare(ptr %t
+// check-ir: #dbg_declare(ptr %t1
+// check-ir: !DILocalVariable(name: "t", scope:
+// check-ir: !DILexicalBlock(scope:
+// check-ir: line: 15, column: 8)
+// check-ir: !DILocalVariable(name: "t", scope:
+// check-ir: line: 15, column: 24)
+var int k;
+k = 3;
+if (k) var int t; else var double t;
+if (k) print(k);

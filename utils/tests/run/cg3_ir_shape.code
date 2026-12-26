@@ -1,0 +1,21 @@
+// IR shape: a comparison is branched on directly (no zext and compare with
+// 0), a plain int is compared with 0, and an else-if chain shares one if.end
+// that comes after every block of the chain.
+// check-ir: %cmp = icmp slt i32
+// check-ir: br i1 %cmp, label %if.then, label %if.else
+// check-ir: if.then:
+// check-ir: br label %if.end
+// check-ir: if.else:
+// check-ir: icmp eq i32
+// check-ir: br i1 %cmp2, label %if.then3, label %if.else4
+// check-ir: if.end:
+// check-ir: preds = %if.else4, %if.then3, %if.then
+// check-ir: icmp ne i32 %a6, 0
+// check-ir: br i1 %cond, label %if.then7, label %if.end5
+// check-ir: ret i32 0
+// expect-output: 2
+// expect-output: 3
+var int a;
+a = 1;
+if (a < 0) print(1); else if (a == 1) print(2); else print(0);
+if (a) print(3);

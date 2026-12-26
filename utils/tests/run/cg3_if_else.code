@@ -1,0 +1,13 @@
+// Exactly one branch of an if / else runs, inline or as a block.
+// expect-output: 10
+// expect-output: 21
+// expect-output: 30
+// expect-output: 41
+var int t;
+var int f;
+t = 7;
+f = 0;
+if (t) print(10); else print(11);
+if (f) print(20); else print(21);
+if (t) { print(30); } else { print(31); }
+if (f) { print(40); } else { print(41); }

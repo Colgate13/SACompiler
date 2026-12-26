@@ -1020,6 +1020,63 @@ if command -v gdb >/dev/null; then
   expect "cg2: gdb prints globals and locals" 0 "\$1 = 7" "\$2 = 0.5" "\$3 = 14"
 fi
 
+# CG3: control flow
+echo "• CG3: if / else"
+# Nested ifs at the parser limit, each with an else (dangling else: every
+# else pairs with the nearest if), compile and run: the if lowering stays
+# within the stack budget. Constant conditions keep the semantic analysis
+# fast; the branches are still emitted at opt.level = 0. ASAN=1 uses 20000
+# levels, like the CG2 block case.
+if [[ "${ASAN:-0}" == "1" ]]; then CG3_DEPTH=20000; else CG3_DEPTH=99998; fi
+python3 -c "
+n = $CG3_DEPTH
+open('$W/cg3_ifs_max.code', 'w').write('if (1) ' * n + 'print(42);' + ' else print(0);' * n + '\n')
+"
+trun 300 -o cg3_ifs_max cg3_ifs_max.code
+expect "cg3: $CG3_DEPTH nested if / else compile" 0
+check "cg3: and the executable prints 42" test "$( (cd "$W" && ./cg3_ifs_max) 2>&1)" = 42
+
+# A 20000-branch else-if chain is lowered in a loop with one shared if.end;
+# the last branch is the one taken
+python3 -c "
+n = 20000
+open('$W/cg3_elif.code', 'w').write('var int x;\nx = %d;\n' % (n - 1) + ' else '.join('if (x == %d) print(%d);' % (i, i) for i in range(n)) + ' else print(-1);\n')
+"
+trun 120 -o cg3_elif cg3_elif.code
+expect "cg3: a 20000-branch else-if chain compiles" 0
+check "cg3: and takes its last branch" test "$( (cd "$W" && ./cg3_elif) 2>&1)" = 19999
+run --stop-after=codegen --dump=llvm cg3_elif.code
+expect "cg3: --dump=llvm of the chain" 0
+check "cg3: the chain has one if.end" test "$(grep -c '^if\.end[0-9]*:' "$STDOUT")" = 1
+trun 120 -C opt.level=2 -o cg3_elif_o2 cg3_elif.code
+expect "cg3: the chain compiles at opt.level=2" 0
+check "cg3: and still takes its last branch" test "$( (cd "$W" && ./cg3_elif_o2) 2>&1)" = 19999
+
+# mem2reg turns a variable written in both branches into a phi. The whole
+# -O1 pipeline folds this program to a constant (it has no input), so the
+# opt.level=0 IR goes through LLVM's own mem2reg pass (skipped without opt)
+printf 'var int g;\ng = 2;\n{\n  var int a;\n  if (g > 1) a = 10; else a = 20;\n  print(a);\n}\n' >"$W/cg3_phi.code"
+run --emit=llvm -o cg3_phi.ll cg3_phi.code
+expect "cg3: --emit=llvm with branches" 0
+LLVM_OPT="$("${LLVM_CONFIG:-llvm-config-19}" --bindir 2>/dev/null)/opt"
+if [[ -x "$LLVM_OPT" ]]; then
+  "$LLVM_OPT" -S -passes=mem2reg "$W/cg3_phi.ll" -o "$W/cg3_phi_m2r.ll" >"$OUT" 2>&1
+  code=$?
+  expect "cg3: LLVM's mem2reg accepts the IR" 0
+  check "cg3: mem2reg leaves no alloca" bash -c "! grep -q alloca '$W/cg3_phi_m2r.ll'"
+  check "cg3: the variable becomes a phi of both branches" grep -Eq 'phi i32 \[ 10, %if\.then \], \[ 20, %if\.else \]' "$W/cg3_phi_m2r.ll"
+fi
+
+# gdb stops inside a branch and sees a branch local (skipped without gdb)
+printf 'var int n;\nn = 4;\nif (n > 3) {\n  var int half;\n  half = n / 2;\n  print(half);\n} else {\n  print(n);\n}\n' >"$W/cg3_gdb.code"
+run -g -o cg3_gdb cg3_gdb.code
+expect "cg3: -g executable with branches" 0
+if command -v gdb >/dev/null; then
+  (cd "$W" && timeout 60 gdb -nx -batch -ex 'break cg3_gdb.code:6' -ex run -ex 'print half' -ex 'print n' ./cg3_gdb) >"$OUT" 2>&1
+  code=0
+  expect "cg3: gdb stops in the then branch and prints its local" 0 "\$1 = 2" "\$2 = 4"
+fi
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

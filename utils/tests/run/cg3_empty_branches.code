@@ -1,0 +1,12 @@
+// Empty blocks as branches still produce valid control flow.
+// expect-output: 1
+// check-ir: br i1
+// check-ir: if.then:
+// check-ir: br label %if.end
+var int x;
+x = 1;
+if (x) {}
+if (x) {} else {}
+if (!x) {} else if (x) {} else {}
+if (x) { {} } else { { {} } }
+print(x);

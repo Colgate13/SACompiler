@@ -1,0 +1,11 @@
+// Same as cg3_condition_width_i8, optimized.
+// compile-flags: -C int.bits=8 -C opt.level=3
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+var int x;
+x = 100;
+if (x * 2 + 56) print(-1); else print(1);
+x = 127;
+if (x + 1) print(2); else print(-2);
+if (x + 1 < 0) print(3); else print(-3);

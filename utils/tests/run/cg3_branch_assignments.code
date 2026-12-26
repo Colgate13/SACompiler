@@ -1,0 +1,21 @@
+// Branches write globals and locals of enclosing blocks; the writes are
+// visible after the if (no SSA value is lost across the merge).
+// expect-output: 3
+// expect-output: 2
+// expect-output: 1.5
+// expect-output: 4.0
+var int g;
+var double d;
+g = 1;
+{
+  var int acc;
+  acc = 1;
+  if (g == 1) { acc = acc + 2; } else { acc = acc - 2; }
+  print(acc);
+  if (acc > 10) acc = 0; else if (acc > 2) acc = acc - 1;
+  print(acc);
+}
+if (g) d = 1.5; else d = 3;
+print(d);
+if (!g) d = 1.5; else d = 4;
+print(d);

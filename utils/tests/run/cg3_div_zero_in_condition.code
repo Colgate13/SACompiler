@@ -1,0 +1,13 @@
+// A division by zero in a condition panics with the line of the divisor,
+// before either branch runs.
+// expect-output: 1
+// expect-exit: 101
+// expect-stderr: cg3_div_zero_in_condition.code:12: panic: division by zero
+var int z;
+var int x;
+x = 6;
+print(1);
+if (x / 2 == 3)
+  if (x >
+      x / z) print(2);
+print(3);
