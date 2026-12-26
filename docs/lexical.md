@@ -9,8 +9,10 @@
 
 - The file is read **line by line** (`readLine`, up to 1024 bytes per line).
 - `nextToken()` calls `nextStageState()`, which scans the line from `positionCount`
-  running the automaton above and returns **one** `Token { type, value }`.
-- `END_LINE` (end of line) makes `nextToken` read the next line and continue. The parser never sees this token.
+  running the automaton above and returns **one** `Token { type, value, line, column }`; `line` counts from 0 and
+  `column` is the first character of the token, counted from 1 (for `END`, the end of the last line).
+- `END_LINE` (end of line) makes `nextToken` read the next line and continue, in a loop (no recursion, so blank and
+  comment lines are not limited by the stack). The parser never sees this token.
 - Accepting states marked with ↩ (2, 4, 6) **step back one position**: the character that ended the token is read again.
 - Each token keeps an exact-size copy of its text. The work buffer holds `MAX_TERM_SIZE` (1000) characters; a longer token is `Token too long`.
 

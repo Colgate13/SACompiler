@@ -27,12 +27,9 @@
 static void lexOnly(const char *path, int print) {
   LexicalAnalyzer *lexer = createLexicalAnalyzer(path);
   for (;;) {
-    Token token = nextToken(lexer);
-    if (token.type == TOKEN_TYPE_END_LINE) {
-      continue;
-    }
+    Token token = nextToken(lexer); // never TOKEN_TYPE_END_LINE
     if (print) {
-      printf("%u:%u\t%s\t%s\n", lexer->lineCount + 1, lexer->positionCount,
+      printf("%u:%u\t%s\t%s\n", token.line + 1, token.column,
              tokenTypeName(token.type),
              token.type == TOKEN_TYPE_END ? "<eof>" : token.value);
     }
@@ -164,8 +161,11 @@ int main(int argc, char *argv[]) {
   PhaseLog log;
   phaseLogInit(&log, options.verbose, options.timePhases);
   phaseNote(&log, "input: %s", options.inputPath);
-  phaseNote(&log, "stop after: %s, emit: %s", stopPhaseName(options.stopAfter),
-            emitKindName(options.emit));
+  if (options.stopAfter == PHASE_LINK) {
+    phaseNote(&log, "stop after: link, emit: %s", emitKindName(options.emit));
+  } else {
+    phaseNote(&log, "stop after: %s", stopPhaseName(options.stopAfter));
+  }
   if (options.verbose) {
     fprintf(stderr, "[SACompiler] configuration:\n");
     configPrint(&options.config, stderr);

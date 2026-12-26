@@ -12,12 +12,13 @@ typedef struct {
   char *filePath;
   FILE *file;
   char *line;
-  short int globalTokensCount;
+  unsigned long globalTokensCount;
   int newLine;
   unsigned short int positionCount;
   unsigned int lineCount;
   unsigned short int isEOF;
   unsigned short int inBlockComment; // inside /* ... */ (may span lines)
+  unsigned short int tokenStart;     // column (from 0) of the token being built
 } LexicalAnalyzer;
 
 LexicalAnalyzer *createLexicalAnalyzer(const char *filePath);

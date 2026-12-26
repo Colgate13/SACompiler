@@ -1,0 +1,4 @@
+// expect: Expected parameter name after type
+fn int f(int 5) {
+  return 1;
+}

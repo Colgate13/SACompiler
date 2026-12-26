@@ -103,7 +103,7 @@ s = greet(42);
 ```
 $ ./bin/SACompiler greet.code
 <SACompiler::Semantic> Error: Argument 1 of 'greet' ('name') expects 'string', got 'int'
-Position: greet.code, Line 6, Column 12
+Position: greet.code, Line 6, Column 11
 ```
 
 ## Getting started

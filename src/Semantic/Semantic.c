@@ -1,5 +1,6 @@
 #include <stdarg.h>
 
+#include "../Error/includes/Error.h"
 #include "./includes/Semantic.h"
 
 // Global context to track current function during analysis
@@ -21,9 +22,9 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor);
 void semanticError(Location *location, const char *format, ...) {
   va_list args;
   va_start(args, format);
-  fprintf(stderr, "\033[31m<SACompiler::Semantic> Error: ");
+  fprintf(stderr, "%s<SACompiler::Semantic> Error: ", errorColorStart());
   vfprintf(stderr, format, args);
-  fprintf(stderr, "\033[0m\n");
+  fprintf(stderr, "%s\n", errorColorEnd());
   va_end(args);
 
   if (location != NULL) {

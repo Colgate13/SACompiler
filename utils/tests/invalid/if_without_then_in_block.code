@@ -1,0 +1,4 @@
+// expect: Unexpected '}': expected a statement after if (...)
+{
+  if (1)
+}

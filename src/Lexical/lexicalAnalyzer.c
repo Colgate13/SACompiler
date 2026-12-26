@@ -84,6 +84,7 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
 
     switch (currentState) {
     case INITIAL_STATE:
+      lexicalAnalyzer->tokenStart = lexicalAnalyzer->positionCount;
       // Comments are skipped here, so the parser never sees them
       if (currentChar == '/' && nextChar == '/') {
         // "//": ignore the rest of the line
@@ -236,26 +237,39 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
   return constructToken(TOKEN_TYPE_END_LINE, NULL);
 }
 
+// Returns the next token, never TOKEN_TYPE_END_LINE: blank lines, comment
+// lines and line ends are consumed in a loop (not by recursion, so the number
+// of lines is not bounded by the stack).
 Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
-
-  if (lexicalAnalyzer->isEOF) {
-    Token token = constructToken(TOKEN_TYPE_END, NULL);
-    return token;
-  }
-
-  if (lexicalAnalyzer->globalTokensCount == 0 && !lexicalAnalyzer->line) {
+  if (lexicalAnalyzer->globalTokensCount == 0 && !lexicalAnalyzer->line &&
+      !lexicalAnalyzer->isEOF) {
     lexicalAnalyzer->line = readLine(lexicalAnalyzer->file, MAX_LINE_SIZE);
 
     // Empty file: no line to scan
     if (lexicalAnalyzer->line == NULL) {
       lexicalAnalyzer->isEOF = 1;
-      return constructToken(TOKEN_TYPE_END, NULL);
     }
   }
 
-  Token token = token = nextStageState(lexicalAnalyzer);
+  for (;;) {
+    if (lexicalAnalyzer->isEOF) {
+      Token token = constructToken(TOKEN_TYPE_END, NULL);
+      token.line = lexicalAnalyzer->lineCount;
+      const char *last = lexicalAnalyzer->line;
+      token.column = last != NULL ? (unsigned int)strcspn(last, "\r\n") + 1 : 1;
+      return token;
+    }
 
-  if (token.type == TOKEN_TYPE_END_LINE) {
+    Token token = nextStageState(lexicalAnalyzer);
+
+    if (token.type != TOKEN_TYPE_END_LINE) {
+      lexicalAnalyzer->newLine = 0;
+      lexicalAnalyzer->globalTokensCount++;
+      token.line = lexicalAnalyzer->lineCount;
+      token.column = (unsigned int)lexicalAnalyzer->tokenStart + 1;
+      return token;
+    }
+
     char *line = readLine(lexicalAnalyzer->file, MAX_LINE_SIZE);
 
     if (line == NULL) {
@@ -267,19 +281,14 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
                           lexicalAnalyzer->positionCount, "");
         exit(1);
       }
+      // Keep the last line: END reports its position on it
+      continue;
     }
 
     free(lexicalAnalyzer->line); // nothing else points to the previous line
     lexicalAnalyzer->line = line;
     lexicalAnalyzer->newLine = 1;
-    token = nextToken(lexicalAnalyzer);
-  } else {
-    lexicalAnalyzer->newLine = 0;
   }
-
-  lexicalAnalyzer->globalTokensCount++;
-
-  return token;
 }
 
 LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
@@ -307,6 +316,7 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   lexicalAnalyzer->lineCount = 0;
   lexicalAnalyzer->positionCount = 0;
   lexicalAnalyzer->inBlockComment = 0;
+  lexicalAnalyzer->tokenStart = 0;
 
   return lexicalAnalyzer;
 }

@@ -1,3 +1,4 @@
+#include "../Error/includes/Error.h"
 #include "./LLVM/includes/LLVMBackend.h"
 #include "./includes/Backend.h"
 
@@ -23,9 +24,9 @@ const Backend *backendFind(const char *name) {
 void codegenError(const Location *location, const char *format, ...) {
   va_list args;
   va_start(args, format);
-  fprintf(stderr, "\033[31m<SACompiler::CodeGen> Error: ");
+  fprintf(stderr, "%s<SACompiler::CodeGen> Error: ", errorColorStart());
   vfprintf(stderr, format, args);
-  fprintf(stderr, "\033[0m\n");
+  fprintf(stderr, "%s\n", errorColorEnd());
   va_end(args);
 
   if (location != NULL) {

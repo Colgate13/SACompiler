@@ -21,6 +21,10 @@
 typedef struct {
   unsigned short int type;
   char *value;
+  // Start of the token: line counted from 0 (like the lexer), column counted
+  // from 1. For TOKEN_TYPE_END, the end of the last line.
+  unsigned int line;
+  unsigned int column;
 } Token;
 
 Token constructToken(unsigned short int type, char *value);
