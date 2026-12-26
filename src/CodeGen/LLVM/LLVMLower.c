@@ -359,18 +359,18 @@ static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
   if (state->allocaBuilder == NULL) {
     state->allocaBuilder = LLVMCreateBuilderInContext(state->context);
   }
-  LLVMValueRef next = state->lastAlloca != NULL
-                          ? LLVMGetNextInstruction(state->lastAlloca)
-                          : LLVMGetFirstInstruction(state->entryBlock);
+  LLVMValueRef next = state->current.lastAlloca != NULL
+                          ? LLVMGetNextInstruction(state->current.lastAlloca)
+                          : LLVMGetFirstInstruction(state->current.entryBlock);
   if (next != NULL) {
     LLVMPositionBuilderBefore(state->allocaBuilder, next);
   } else {
-    LLVMPositionBuilderAtEnd(state->allocaBuilder, state->entryBlock);
+    LLVMPositionBuilderAtEnd(state->allocaBuilder, state->current.entryBlock);
   }
   // Positioning before an instruction copies its location: allocas get none
   LLVMSetCurrentDebugLocation2(state->allocaBuilder, NULL);
   LLVMValueRef slot = LLVMBuildAlloca(state->allocaBuilder, type, name);
-  state->lastAlloca = slot;
+  state->current.lastAlloca = slot;
   LLVMValueRef store =
       LLVMBuildStore(state->builder, zeroValue(state, declaration->type), slot);
 
@@ -398,9 +398,10 @@ static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
 static NOINLINE int lowerVariableDeclaration(LLVMBackendState *state,
                                              Statement *statement) {
   VariableDeclaration *declaration = statement->variable_declaration;
-  LLVMValueRef storage = state->blockDepth == 0
-                             ? declareGlobal(state, declaration)
-                             : declareLocal(state, declaration);
+  LLVMValueRef storage =
+      state->current.globalScope && state->current.blockDepth == 0
+          ? declareGlobal(state, declaration)
+          : declareLocal(state, declaration);
   pushBinding(&state->variables, declaration->identifier->name,
               declaration->type, llvmType(state, declaration->type), storage);
   return 0;
@@ -473,9 +474,9 @@ static NOINLINE void emitDivZeroCheck(LLVMBackendState *state,
       LLVMBuildICmp(state->builder, LLVMIntEQ, divisor,
                     LLVMConstInt(state->intType, 0, 0), "div.iszero");
   LLVMBasicBlockRef panicBlock = LLVMAppendBasicBlockInContext(
-      state->context, state->function, "div.zero");
-  LLVMBasicBlockRef okBlock =
-      LLVMAppendBasicBlockInContext(state->context, state->function, "div.ok");
+      state->context, state->current.function, "div.zero");
+  LLVMBasicBlockRef okBlock = LLVMAppendBasicBlockInContext(
+      state->context, state->current.function, "div.ok");
   LLVMBuildCondBr(state->builder, isZero, panicBlock, okBlock);
 
   LLVMPositionBuilderAtEnd(state->builder, panicBlock);
@@ -856,7 +857,7 @@ static NOINLINE int lowerBlock(LLVMBackendState *state, Statement *statement) {
         state->diBuilder, outerScope, state->diFile,
         debugLine(statement->location), (unsigned)statement->location->column);
   }
-  state->blockDepth++;
+  state->current.blockDepth++;
 
   int status = 0;
   for (StatementTail *tail = block->statement_tail; tail != NULL;
@@ -870,7 +871,7 @@ static NOINLINE int lowerBlock(LLVMBackendState *state, Statement *statement) {
     }
   }
 
-  state->blockDepth--;
+  state->current.blockDepth--;
   state->diScope = outerScope;
   popBindings(&state->variables, height);
   return status;
@@ -891,6 +892,29 @@ static int lowerStatement(LLVMBackendState *state, Statement *statement) {
     unsupported(statement->location, statementKindName(statement));
     return -1;
   }
+}
+
+void llvmEnterFunction(LLVMBackendState *state, LLVMValueRef function,
+                       LLVMBasicBlockRef entry, LLVMMetadataRef diScope,
+                       int globalScope, FunctionContext *saved) {
+  *saved = state->current;
+  saved->diScope = state->diScope;
+  state->current = (FunctionContext){
+      .function = function,
+      .entryBlock = entry,
+      .lastAlloca = NULL,
+      .blockDepth = 0,
+      .globalScope = globalScope,
+      .scopeHeight = state->variables.count,
+      .diScope = NULL,
+  };
+  state->diScope = diScope;
+}
+
+void llvmLeaveFunction(LLVMBackendState *state, const FunctionContext *saved) {
+  popBindings(&state->variables, state->current.scopeHeight);
+  state->current = *saved;
+  state->diScope = saved->diScope;
 }
 
 int llvmLowerStatements(LLVMBackendState *state, Program *program) {

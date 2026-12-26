@@ -232,15 +232,16 @@ static int llvmLower(void *opaque, Program *program) {
       LLVMAppendBasicBlockInContext(state->context, entry, "entry");
   LLVMPositionBuilderAtEnd(state->builder, body);
 
-  state->function = entry;
-  state->entryBlock = body;
   LLVMMetadataRef scope = NULL;
   if (state->diBuilder != NULL) {
     scope = debugFunction(state, entry, ENTRY_SYMBOL, 1);
-    state->diScope = scope;
   }
 
-  if (llvmLowerStatements(state, program) != 0) {
+  FunctionContext outer;
+  llvmEnterFunction(state, entry, body, scope, 1, &outer);
+  int status = llvmLowerStatements(state, program);
+  llvmLeaveFunction(state, &outer);
+  if (status != 0) {
     return -1;
   }
 

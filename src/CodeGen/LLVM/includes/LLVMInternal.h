@@ -42,6 +42,22 @@ typedef struct VariableScope {
   int bucketCount; // power of two
 } VariableScope;
 
+// Per-function lowering state. Every function (sa_main, and user functions
+// once they are lowered) is entered with llvmEnterFunction, which saves the
+// enclosing context and starts a fresh one, and left with llvmLeaveFunction,
+// which pops the function's variables and restores the enclosing context.
+// Allocas therefore always go to the entry block of the function being
+// lowered, and only sa_main's top level declares globals.
+typedef struct FunctionContext {
+  LLVMValueRef function;
+  LLVMBasicBlockRef entryBlock; // entry block of `function` (allocas)
+  LLVMValueRef lastAlloca;      // allocas are kept in declaration order
+  int blockDepth;          // nesting of blocks / branches inside `function`
+  int globalScope;         // 1 for sa_main: declarations at depth 0 are globals
+  int scopeHeight;         // variables.count when the function was entered
+  LLVMMetadataRef diScope; // enclosing DWARF scope, restored on leave
+} FunctionContext;
+
 typedef struct LLVMBackendState {
   CodeGenOptions options;
   char *triple;
@@ -58,13 +74,10 @@ typedef struct LLVMBackendState {
   LLVMTypeRef i64Type;  // runtime ABI type of `int` (int64_t)
   unsigned pointerBits; // size of a pointer on the target (debug info)
 
-  // Function being lowered (sa_main for top-level statements)
-  LLVMValueRef function;
-  LLVMBasicBlockRef entryBlock; // entry block of `function` (allocas)
+  // Function being lowered (sa_main for top-level statements). Only
+  // llvmEnterFunction / llvmLeaveFunction change it.
+  FunctionContext current;
   LLVMBuilderRef allocaBuilder; // positioned among the entry block allocas
-  LLVMValueRef lastAlloca;      // allocas are kept in declaration order
-  int blockDepth; // nesting of blocks / branches in `function`; top-level
-                  // declarations (depth 0 in sa_main) are globals
 
   // Variables in scope at the point being lowered
   VariableScope variables;
@@ -89,6 +102,17 @@ typedef struct LLVMBackendState {
 // Lowers the statements of the program into the function the builder is
 // positioned in (sa_main). Returns 0, or -1 after reporting the first error.
 int llvmLowerStatements(LLVMBackendState *state, Program *program);
+
+// Starts lowering `function`, whose builder is positioned at the end of
+// `entry`. `diScope` is its DISubprogram (NULL without -g). `globalScope` is
+// 1 only for sa_main. The enclosing context is saved in `saved`.
+void llvmEnterFunction(LLVMBackendState *state, LLVMValueRef function,
+                       LLVMBasicBlockRef entry, LLVMMetadataRef diScope,
+                       int globalScope, FunctionContext *saved);
+
+// Ends the function entered with the matching llvmEnterFunction: pops its
+// variables and restores the enclosing context and DWARF scope
+void llvmLeaveFunction(LLVMBackendState *state, const FunctionContext *saved);
 
 // Frees the lowering state (variable scopes, alloca builder)
 void llvmLowerDispose(LLVMBackendState *state);
