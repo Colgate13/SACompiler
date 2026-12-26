@@ -709,6 +709,76 @@ SACOMPILER="$W/hanging_compiler.sh" SA_COMPILE_TIMEOUT=3 timeout 20 bash "$ROOT/
 code=$?
 expect "runner: a hanging compilation fails the case instead of hanging the suite" 1 "timed out"
 
+
+echo "• QA round 6: AST JSON vs runtime, endless lines, temporary files, paths"
+# The AST JSON file is written before linking: naming the runtime library
+# overwrites it (docs/codegen.md promises every output naming an input is
+# refused before anything is written)
+cp "$RT_LIB" "$W/rt6.a"
+cp "$RT_LIB" "$W/rt6.a.orig"
+run --runtime=rt6.a empty.code rt6.a
+expect "AST JSON naming the --runtime library is refused" 1 "is the same as the runtime library"
+check "the --runtime library is not overwritten by the AST JSON" cmp -s "$W/rt6.a" "$W/rt6.a.orig"
+cp "$RT_LIB" "$W/rt6env.a"
+(cd "$W" && SA_RUNTIME=rt6env.a sa_compile "$COMPILER" empty.code ./rt6env.a >"$OUT" 2>&1)
+code=$?
+expect "AST JSON naming the \$SA_RUNTIME library is refused" 1 "is the same as the runtime library"
+check "the \$SA_RUNTIME library is not overwritten by the AST JSON" cmp -s "$W/rt6env.a" "$W/rt6.a.orig"
+run --emit=llvm --runtime=rt6.a -o rt6.ll empty.code rt6.json
+expect "--emit=llvm does not use the runtime library: no conflict" 0
+
+# A source without a line end is read whole before the NUL check: /dev/zero
+# grows memory without bound (about 100 MiB/s) instead of failing at 1:1
+if [[ "${ASAN:-0}" != "1" ]]; then
+  trun 3 --stop-after=lex /dev/zero
+  expect "a NUL byte stream (/dev/zero) fails fast with 'NUL byte in source'" 1 "NUL byte in source" "Line 1, Column 1"
+fi
+
+# Unterminated string: the column must not depend on the line end style
+printf 'print("ab\ncd");\n' >"$W/unterm_lf.code"
+printf 'print("ab\r\ncd");\n' >"$W/unterm_crlf.code"
+printf 'print("ab\rcd");\n' >"$W/unterm_cr.code"
+run --stop-after=lex unterm_lf.code;   expect "unterminated string, LF: column 10" 1 "Unterminated string" "Line 1, Column 10"
+run --stop-after=lex unterm_crlf.code; expect "unterminated string, CRLF: same column as LF" 1 "Unterminated string" "Line 1, Column 10"
+run --stop-after=lex unterm_cr.code;   expect "unterminated string, CR-only: same column as LF" 1 "Unterminated string" "Line 1, Column 10"
+
+# Temporary object file: a missing TMPDIR is a clear error for executables,
+# unused for --emit=obj, and the object is removed when the link fails
+(cd "$W" && TMPDIR=/nonexistent/qa6 sa_compile "$COMPILER" empty.code >"$OUT" 2>&1)
+code=$?
+expect "missing TMPDIR is a driver error" 1 "cannot create a temporary file in '/nonexistent/qa6'"
+(cd "$W" && TMPDIR=/nonexistent/qa6 sa_compile "$COMPILER" --emit=obj -o qa6.o empty.code >"$OUT" 2>&1)
+code=$?
+expect "--emit=obj needs no temporary file" 0
+mkdir -p "$W/qa6tmp"
+(cd "$W" && TMPDIR="$W/qa6tmp" sa_compile "$COMPILER" --linker=false empty.code >"$OUT" 2>&1)
+code=$?
+expect "failing linker with a private TMPDIR" 1 "linker 'false' failed"
+check "the temporary object is removed after a failed link" test -z "$(ls -A "$W/qa6tmp")"
+mkdir -p "$W/outdir6"
+run -o outdir6 empty.code;             expect "-o naming a directory fails" 1 "linker"
+
+# Paths: spaces, non-ASCII bytes, a leading '-' (after '--')
+cp "$W/empty.code" "$W/my prog ç.code"
+run "my prog ç.code";                  expect "input with spaces and UTF-8" 0
+check "default output keeps spaces and UTF-8" test -x "$W/my prog ç"
+cp "$W/empty.code" "$W/-dash6.code"
+run -- -dash6.code;                    expect "input starting with '-' after '--'" 0
+check "default output starting with '-' is linked" test -x "$W/-dash6"
+run -C int.bits=8 -o 'out $(id) 6' empty.code; expect "-o with shell metacharacters is not expanded" 0
+check "-o with shell metacharacters names the file literally" test -x "$W/out \$(id) 6"
+
+# Unterminated block comment: the excerpt under the position must show a
+# source line (today it is an empty line at the end-of-file position)
+printf 'var int a;\n/* x\nabc\ndef\n' >"$W/qa6_open_comment.code"
+run --stop-after=lex qa6_open_comment.code
+expect "unterminated block comment shows a source line in the excerpt" 1 "Unterminated block comment" "def"
+
+# Config value followed by a comment without a space
+printf 'int.bits = 16# narrow\nopt.level=2#x\n' >"$W/qa6_tightcomment.cfg"
+run --config qa6_tightcomment.cfg --print-config
+expect "comment right after the value" 0 "int.bits = 16" "opt.level = 2"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
