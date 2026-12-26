@@ -351,7 +351,7 @@ run --emit=llvm -o /nonexistent/dir/prog.ll empty.code; expect "--emit=llvm into
 run --stop-after=codegen empty.code;   expect "--stop-after=codegen" 0
 check "--stop-after=codegen writes no object" test ! -e "$W/empty.o.tmp"
 run --stop-after=codegen --emit=llvm empty.code; expect "--emit with stop-after=codegen" 1 "produce no output with --stop-after=codegen"
-run --dump=tokens, --stop-after=lex empty.code; expect "trailing comma in --dump" 0 "TOKEN_TYPE_END"
+run --dump=tokens, --stop-after=lex empty.code; expect "trailing comma in --dump is an empty item" 1 "empty item in --dump list"
 run --dump=llvm,asm --stop-after=codegen empty.code; expect "llvm and asm dumps together" 0 "define i32 @sa_main()" "sa_main:"
 run --dump=asm --emit=obj -o dump.o empty.code; expect "--dump with --emit" 0 "sa_main:"
 check "--dump with --emit still writes the object" test -s "$W/dump.o"
@@ -663,6 +663,14 @@ expect "a literal just below FLT_MAX + half an ulp is accepted with double.bits 
 printf 'var int a;\na = --128;\na = 1 * -128;\na = -0128;\n' >"$W/int8_unary_forms.code"
 run -C int.bits=8 --stop-after=sema int8_unary_forms.code
 expect "-128 after another operator or with leading zeros is accepted with int.bits = 8" 0
+
+# Informational options run only when every other argument is valid
+run --version --bogus; expect "--version with an unknown option fails" 1 "unknown option '--bogus'"
+run --help -C int.bits=99; expect "--help with an invalid -C value fails" 1 "int.bits"
+run --version -C int.bits=16; expect "--version with valid options prints the version" 0 "SACompiler"
+run --dump=tokens,,ast --stop-after=parse empty.code; expect "an empty item in the --dump list is an error" 1 "empty item in --dump list"
+run --dump=,tokens --stop-after=lex empty.code; expect "a leading comma in --dump is an error" 1 "empty item in --dump list"
+run -o a.out -o b.out empty.code; expect "-o given twice is an error" 1 "-o given more than once"
 
 # The runners have no time limit on compilation: one compiler hang (like the
 # long-line bug above) blocks make test and CI until the job is killed

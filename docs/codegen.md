@@ -139,17 +139,17 @@ SACompiler [options] <file.code> [ast.json]
 
 | Option | Meaning |
 |---|---|
-| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names an input of the compilation (the source file, a `--config` file, or for executables the runtime library; same file, also through `./`, a symlink or a hard link) is refused before anything is written, like gcc's "input file is the same as output file" (GNU ld would delete the runtime library before failing) |
+| `-o <path>` | output file (at most once); default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names an input of the compilation (the source file, a `--config` file, or for executables the runtime library; same file, also through `./`, a symlink or a hard link) is refused before anything is written, like gcc's "input file is the same as output file" (GNU ld would delete the runtime library before failing) |
 | `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
 | `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written |
-| `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list, repeatable) |
+| `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list without empty items, repeatable) |
 | `--time-phases` | phase timing table on stderr |
 | `-v`, `--verbose` | phase log, configuration, back-end and link command on stderr |
 | `-g` | DWARF debug information |
 | `--config <file>`, `-C key=value`, `--print-config`, `-C help` | configuration (above) |
 | `--runtime=<path>` | runtime library; default `$SA_RUNTIME`, else `libsa_rt.a` next to the `SACompiler` binary |
 | `--linker=<command>` | linker driver (default: the C compiler SACompiler was built with, `SA_LINKER` / `CC` in the Makefile). Split into words on blanks, with no shell and no quoting, so `--linker='clang -fuse-ld=lld'` passes `-fuse-ld=lld`; a path with spaces cannot be given |
-| `-h`, `--help`, `--version` | usage and version |
+| `-h`, `--help`, `--version` | usage and version; printed only when every other argument (options, `-C` values, `--config` files) is valid |
 | 2nd positional argument | write the AST as JSON to that file (typed when sema ran); kept for compatibility |
 
 Every error exits with status 1. A successful compilation prints nothing on stdout unless a dump is requested.

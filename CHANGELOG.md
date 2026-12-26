@@ -36,6 +36,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - Fixed: lines longer than 1023 characters were read in chunks (wrong line numbers, tokens cut in two; L7).
 - Fixed: a line longer than 65535 bytes made the lexer loop forever or re-read the line (the column was an
   `unsigned short`); columns are now `size_t` and the lexer no longer calls `strlen` once per token.
+- `--help`, `--version` and `-C help` no longer ignore invalid arguments given with them; `-o` given twice and an
+  empty item in a `--dump` list (`tokens,,ast`, a leading or trailing comma) are errors.
 - Fixed: a NUL byte in the source silently dropped the rest of its line; it is now the lexical error
   `NUL byte in source`. CR-only (old Mac) line ends are line ends, not one long line.
 - Fixed: with `double.bits = 32` a literal just below `FLT_MAX` + half an ulp was rejected (double rounding); the text

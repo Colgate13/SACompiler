@@ -122,27 +122,38 @@ static int lookupName(const NamedValue *values, size_t count, const char *name,
   return -1;
 }
 
+// Comma-separated list; an empty item ("tokens,,ast", "ast,") is an error
 static int parseDumpList(const char *list, unsigned int *dumps) {
+  if (*list == '\0') {
+    reportError(DRIVER_COMPONENT, "--dump needs a value");
+    return -1;
+  }
   char *copy = strdup(list);
   if (copy == NULL) {
     fatalError(DRIVER_COMPONENT, "out of memory");
   }
   int status = 0;
-  char *save = NULL;
-  int any = 0;
-  for (char *item = strtok_r(copy, ",", &save); item != NULL;
-       item = strtok_r(NULL, ",", &save)) {
+  char *item = copy;
+  for (;;) {
+    char *comma = strchr(item, ',');
+    if (comma != NULL) {
+      *comma = '\0';
+    }
     int value = 0;
-    any = 1;
+    if (*item == '\0') {
+      reportError(DRIVER_COMPONENT, "empty item in --dump list '%s'", list);
+      status = -1;
+      break;
+    }
     if (lookupName(dumpKinds, COUNT(dumpKinds), item, "--dump", &value) != 0) {
       status = -1;
       break;
     }
     *dumps |= (unsigned int)value;
-  }
-  if (!any && status == 0) {
-    reportError(DRIVER_COMPONENT, "--dump needs a value");
-    status = -1;
+    if (comma == NULL) {
+      break;
+    }
+    item = comma + 1;
   }
   free(copy);
   return status;
@@ -293,6 +304,8 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
   int inlineCount = 0;
   int printConfig = 0;
   int configHelp = 0;
+  int showHelp = 0;
+  int showVersion = 0;
   int emitGiven = 0;
   int positional = 0;
   int endOfOptions = 0;
@@ -317,11 +330,9 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
     if (strcmp(arg, "--") == 0) {
       endOfOptions = 1;
     } else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
-      printUsage(stdout);
-      return OPTIONS_EXIT_OK;
+      showHelp = 1; // after every argument is checked
     } else if (strcmp(arg, "--version") == 0) {
-      printf("SACompiler %s\n", SACOMPILER_VERSION);
-      return OPTIONS_EXIT_OK;
+      showVersion = 1;
     } else if (strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) {
       options->verbose = 1;
     } else if (strcmp(arg, "-g") == 0) {
@@ -332,6 +343,11 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
       printConfig = 1;
     } else if (optionValue(argc, argv, &i, NULL, "-o", &value)) {
       if (value == NULL) {
+        return usageError();
+      }
+      if (options->outputPath != NULL) {
+        reportError(DRIVER_COMPONENT, "-o given more than once ('%s', '%s')",
+                    options->outputPath, value);
         return usageError();
       }
       options->outputPath = value;
@@ -393,11 +409,6 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
     }
   }
 
-  if (configHelp) {
-    configPrintHelp(stdout);
-    return OPTIONS_EXIT_OK;
-  }
-
   // Files are layered in command line order (a later file overrides an
   // earlier one); inline settings override every file whatever their order
   int configFailed = 0;
@@ -413,6 +424,20 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
   }
   if (configFailed) {
     return OPTIONS_EXIT_ERROR;
+  }
+
+  // Informational options run only when every argument is valid
+  if (showHelp) {
+    printUsage(stdout);
+    return OPTIONS_EXIT_OK;
+  }
+  if (showVersion) {
+    printf("SACompiler %s\n", SACOMPILER_VERSION);
+    return OPTIONS_EXIT_OK;
+  }
+  if (configHelp) {
+    configPrintHelp(stdout);
+    return OPTIONS_EXIT_OK;
   }
 
   if (printConfig) {
