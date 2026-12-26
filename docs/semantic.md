@@ -12,7 +12,7 @@
 
 `SemanticAnalysis()` cria o escopo global e chama `analyzeStatement()` para cada statement do programa.
 Cada tipo de statement tem uma função `analyze*`. Expressões são tipadas por
-`inferExpressionType → inferTermType → inferFactorType` (a mesma hierarquia da gramática).
+`inferExpressionType → inferArithmeticExpressionType → inferTermType → inferFactorType` (a mesma hierarquia da gramática).
 Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/Error/`.
 
 ## Regras
@@ -21,8 +21,9 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 |---|---|---|---|
 | SEM#001 | `var T x;` | ❌ `x` já existe em **qualquer** escopo visível. ➕ insere `x` (VARIABLE, `T`) no escopo atual | ✅ |
 | SEM#002 | `x = expr;` | ❌ `x` não declarada. ❌ `tipo(expr) ≠ tipo(x)` (**igualdade exata**, sem promoção). Marca `x` como usada | ✅ |
-| SEM#003 | `if (cond) S [else S]` | ❌ `cond` não é `int`. Abre um escopo novo para `then` e outro para `else` | 🟠 a condição só é checada em parte (ver G2) |
-| SEM#003 | expressão | `term { (+\|-) term }`: tipo resultante pela tabela abaixo | ✅ |
+| SEM#003 | `if (cond) S [else S]` | ❌ `cond` não é `int`. Abre um escopo novo para `then` e outro para `else` | ✅ |
+| SEM#003 | expressão | lado esquerdo (e o direito, se houver operador relacional) inferidos **por inteiro** com `inferArithmeticExpressionType` | ✅ |
+| SEM#004 | operador relacional | ❌ string comparada com não-string. Resultado: `int`. Vale em qualquer lugar (if, atribuição, print, return) | ✅ |
 | SEM#005 | operadores aritméticos | tabelas abaixo. ❌ string com `- * / %`. ❌ `%` com double | ✅ |
 | SEM#006 | identificador em expressão | ❌ não declarado. Devolve o tipo do símbolo e marca como usado | ✅ |
 | SEM#007 | `print(expr);` | infere o tipo da expressão (qualquer tipo é aceito) | ✅ |
@@ -37,7 +38,7 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 
 ## Tabelas de tipos
 
-**`+` e `-`** (`inferExpressionType`)
+**`+` e `-`** (`inferArithmeticExpressionType`)
 
 | | int | double | string |
 |---|---|---|---|
@@ -53,7 +54,7 @@ Erros semânticos usam `fprintf(stderr, …)` e `exit(1)`, sem passar por `src/E
 | **double** | double *(❌ `%`)* | double *(❌ `%`)* | ❌ |
 | **string** | ❌ | ❌ | ❌ |
 
-**Relacionais** `== != < <= > >=` (`inferRelationalExpressionType`): int e double podem ser misturados,
+**Relacionais** `== != < <= > >=` (`inferExpressionType`, SEM#004): int e double podem ser misturados,
 string só com string, e o resultado é sempre `int` (não existe tipo bool).
 
 **Literais:** número com `.` é `double`, sem `.` é `int`. `"..."` é `string`.
@@ -71,7 +72,6 @@ string só com string, e o resultado é sempre `int` (não existe tipo bool).
 
 | # | Gap | Efeito | Onde |
 |---|---|---|---|
-| G2 | o relacional olha só o 1º `term` de cada lado | `if (1 == 1 + c)` com `c` não declarada passa | `inferRelationalExpressionType` |
 | G3 | o unário não valida o tipo | `-"abc"` e `!5.0` passam | `inferFactorType` |
 | G4 | `hasReturn` vale para qualquer `return` em qualquer ramo | uma função pode terminar sem retorno | SEM#010 |
 | G5 | atribuição exige tipo idêntico | `var double d; d = 1;` dá erro | SEM#002 |

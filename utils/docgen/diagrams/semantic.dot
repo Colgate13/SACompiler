@@ -35,15 +35,15 @@ digraph semantic {
     label=<<b>Inferência de tipo</b> (recursiva, segue a gramática)>; fontname="DejaVu Sans"; fontsize=11;
     style="rounded,filled"; fillcolor="#F0FFF4"; color="#9AE6B4"; margin=12;
     node [fillcolor="white"];
-    iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#003/#005: term { +|- term }</font>>];
+    iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#003: aritmética [ relop aritmética ]<br/>SEM#004: ❌ string vs não-string · relacional → int</font>>];
+    iarit [label=<<b>inferArithmeticExpressionType</b><br/><font point-size="9">SEM#005: term { +|- term } (lista inteira)</font>>];
     iterm [label=<<b>inferTermType</b><br/><font point-size="9">SEM#005: factor { *|/|% factor }</font>>];
     ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→tipo do símbolo (❌ não declarado)<br/>( expr ) → recursão · unário → tipo do operando</font>>];
-    irel  [label=<<b>inferRelationalExpressionType</b><br/><font point-size="9">❌ string vs não-string · resultado: int</font>>];
-    iexp -> iterm -> ifac;
+    iexp -> iarit [label=" esquerda / direita"];
+    iarit -> iterm -> ifac;
     ifac -> iexp [style=dashed constraint=false label="( expr )"];
-    irel -> iterm;
   }
-  asg -> iexp; prt -> iexp; ret -> iexp; ifs -> irel;
+  asg -> iexp; prt -> iexp; ret -> iexp; ifs -> iexp;
 
   // ---- tabelas de tipos ----
   types [shape=plaintext style="" label=<
@@ -78,7 +78,6 @@ digraph semantic {
   // ---- gaps conhecidos ----
   gaps [shape=note fillcolor="#FFFAF0" color="#DD6B20" fontsize=10 label=<<table border="0" cellpadding="2" cellspacing="0">
     <tr><td align="left"><b>⚠ Gaps conhecidos</b> (remova a linha quando corrigir)</td></tr>
-    <tr><td align="left">• relacional olha só o 1º termo de cada lado (ignora + - …)</td></tr>
     <tr><td align="left">• unário sem checagem (-"abc" e !5.0 passam)</td></tr>
     <tr><td align="left">• return não é exigido em todos os caminhos</td></tr>
     <tr><td align="left">• int → double na atribuição é rejeitado</td></tr>

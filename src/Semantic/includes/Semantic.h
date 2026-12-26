@@ -69,9 +69,9 @@ Symbol *lookupSymbol(SymbolTable *stack, char *name);
 Semantic *createSemantic(Parser *parser);
 
 Type inferExpressionType(SymbolTable *stack, Expression *expr);
+Type inferArithmeticExpressionType(SymbolTable *stack, ArithmeticExpression *arithmeticExpression);
 Type inferTermType(SymbolTable *stack, Term *term);
 Type inferFactorType(SymbolTable *stack, Factor *factor);
-Type inferRelationalExpressionType(SymbolTable *stack, Expression *expr);
 
 const char *typeToString(Type type);
 void destroySymbolTable(SymbolTable *symbolTable);

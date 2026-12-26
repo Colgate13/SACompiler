@@ -166,8 +166,7 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
 void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   logSemantic("SEM#003 - If statement", "if");
 
-  Type conditionType =
-      inferRelationalExpressionType(stack, ifStatement->expression);
+  Type conditionType = inferExpressionType(stack, ifStatement->expression);
 
   if (conditionType != TYPE_INT) {
     fprintf(stderr, "Error: Invalid type for if statement\n");
@@ -392,36 +391,13 @@ void analyzeFunctionDeclarationStatement(SymbolTable *stack, FunctionDeclaration
   logSemantic("SEM#010 - Function body analyzed", function->identifier->name);
 }
 
-Type inferRelationalExpressionType(SymbolTable *stack, Expression *expr) {
-  if (!expr || !expr->arithmetic_expression) {
-    fprintf(stderr, "Error: invalid relational expression\n");
-    exit(1);
-  }
-
-  Type left = inferTermType(stack, expr->arithmetic_expression->term);
-
-  if (!expr->operator_relational) {
-    // No relational operator, just return the type of the term
-    return left;
-  }
-
-  Type right = inferTermType(
-      stack, expr->operator_relational->arithmetic_expression->term);
-
-  if (left == TYPE_STRING || right == TYPE_STRING) {
-    if (left != right) {
-      fprintf(stderr, "Error: incompatible types in relational operation "
-                      "(string vs non-string)\n");
-      exit(1);
-    }
-  }
-
-  // int vs double, double vs int é ok (implicit conversion)
-  // int vs int, double vs double => ok
-
-  return TYPE_INT; // Expression type is always int for relational expressions
-}
-
+/**
+ * SEM#003 - Expression
+ * <expression> --> <arithmetic_expression> [ <relational_operator> <arithmetic_expression> ]
+ *
+ * Without a relational operator the expression has the type of its arithmetic part.
+ * With one, BOTH sides are fully inferred (every term) and the result is int.
+ */
 Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   logSemantic("SEM#003 - Expression", "expression");
   if (!expr || !expr->arithmetic_expression) {
@@ -429,14 +405,48 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
     exit(1);
   }
 
-  Type base = inferTermType(stack, expr->arithmetic_expression->term);
-  ArithmeticExpressionTail *tail =
-      expr->arithmetic_expression->arithmetic_expression_tail;
+  Type left = inferArithmeticExpressionType(stack, expr->arithmetic_expression);
+
+  if (expr->operator_relational == NULL) {
+    logSemantic("SEM#003 - Expression: type", typeToString(left));
+    return left;
+  }
+
+  // SEM#004 - Relational operators
+  Type right = inferArithmeticExpressionType(
+      stack, expr->operator_relational->arithmetic_expression);
+
+  // string only compares with string; int and double can be mixed
+  if ((left == TYPE_STRING) != (right == TYPE_STRING)) {
+    fprintf(stderr,
+            "Error: incompatible types in relational operation ('%s' vs '%s')\n",
+            typeToString(left), typeToString(right));
+    exit(1);
+  }
+
+  logSemantic("SEM#004 - Relational expression: type", "int");
+  return TYPE_INT; // relational expressions are always int (there is no bool)
+}
+
+/**
+ * SEM#005 - Arithmetic expressions (+ and -)
+ * <arithmetic_expression> --> <term> { <add_operator> <term> }
+ *
+ * Walks the whole term list (term -> arithmetic_expression_tail -> next ...).
+ */
+Type inferArithmeticExpressionType(SymbolTable *stack,
+                                   ArithmeticExpression *arithmeticExpression) {
+  if (!arithmeticExpression) {
+    fprintf(stderr, "Error: invalid arithmetic expression\n");
+    exit(1);
+  }
+
+  Type base = inferTermType(stack, arithmeticExpression->term);
+  ArithmeticExpressionTail *tail = arithmeticExpression->arithmetic_expression_tail;
 
   while (tail != NULL) {
     Type right = inferTermType(stack, tail->term);
 
-    // SEM#005
     if (base == TYPE_STRING || right == TYPE_STRING) {
       if (tail->add_operator != ADD) {
         fprintf(stderr, "Error: invalid operation on strings\n");
@@ -452,7 +462,6 @@ Type inferExpressionType(SymbolTable *stack, Expression *expr) {
     tail = tail->next;
   }
 
-  logSemantic("SEM#003 - Expression: type", typeToString(base));
   return base;
 }
 
