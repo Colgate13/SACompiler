@@ -1,0 +1,31 @@
+// QA9: nested blocks read and write outer locals and globals; a global declared after a block reuses the block's name with another type.
+var int a;
+a = 1;
+{
+  var int b;
+  b = a + 1;
+  a = b * 10;
+  {
+    var double c;
+    c = a + b;
+    print(c);
+    a = a + 1;
+  }
+  print(b);
+}
+print(a);
+{
+  var double b;
+  b = 2.5;
+  print(b);
+}
+var double b;
+print(b);
+b = a;
+print(b);
+// expect-output: 22.0
+// expect-output: 2
+// expect-output: 21
+// expect-output: 2.5
+// expect-output: 0.0
+// expect-output: 21.0

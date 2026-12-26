@@ -1,0 +1,4 @@
+// QA9: double.bits accepts only 32 and 64.
+// compile-flags: -C double.bits=16
+// expect-compile-error: invalid value '16' for 'double.bits' (expected one of: 32, 64)
+print(1.5);

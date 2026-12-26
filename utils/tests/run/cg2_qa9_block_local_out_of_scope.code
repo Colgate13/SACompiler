@@ -1,0 +1,5 @@
+// QA9: a block local is not visible after its block closes.
+// expect-compile-error: Variable 'x' not declared
+// expect-compile-error: Line 5, Column 1
+{ var double x; x = 3.5; }
+x = 4.0;

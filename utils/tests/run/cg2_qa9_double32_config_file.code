@@ -1,0 +1,6 @@
+// QA9: double.bits from a config file; inline -C overrides it (64 wins).
+// compile-flags: --config utils/tests/run/config/qa9_double32.cfg -C double.bits=64
+var double d;
+d = 0.1 + 0.2;
+print(d);
+// expect-output: 0.30000000000000004

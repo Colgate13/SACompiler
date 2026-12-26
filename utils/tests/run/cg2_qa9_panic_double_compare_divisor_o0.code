@@ -1,0 +1,16 @@
+// QA9: an int divisor that is a double comparison (false -> 0) panics with the line where the divisor starts, inside a block, with -g.
+// compile-flags: -g -C opt.level=0
+// expect-output: 10
+// expect-stderr: cg2_qa9_panic_double_compare_divisor_o0.code:14: panic: division by zero
+// expect-exit: 101
+var double d;
+var int i;
+d = 1.5;
+{
+  var int k;
+  k = 10;
+  print(k);
+  i = k /
+    (d < 0.0);
+  print(i);
+}

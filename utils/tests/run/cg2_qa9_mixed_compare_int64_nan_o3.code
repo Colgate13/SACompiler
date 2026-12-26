@@ -1,0 +1,31 @@
+// QA9: same as cg2_qa9_mixed_compare_int64_nan, after the optimizer.
+// compile-flags: -C int.bits=64 -C opt.level=3
+var int i;
+var double d;
+i = 9007199254740993;
+d = 9007199254740992.0;
+print(i == d);
+print(i > d);
+print(i - 1 == d);
+d = 0.0;
+d = d / d;
+print(d == d);
+print(d != d);
+print(d < 1);
+print(i < d);
+print(i >= d);
+d = -0.0;
+print(d == 0);
+print(d < 0);
+print(0 * -1.0);
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: -0.0

@@ -1,0 +1,32 @@
+// QA9: same as cg2_qa9_promotion_after_wrap_i8, after the optimizer.
+// compile-flags: -C int.bits=8 -C opt.level=3
+var int i;
+var double d;
+i = -128;
+d = -i;
+print(d);
+d = (i);
+print(d);
+d = +i;
+print(d);
+d = !i;
+print(d);
+d = i * 2;
+print(d);
+d = i * 2.0;
+print(d);
+d = (i - 1) / 2.0;
+print(d);
+d = i % 3;
+print(d);
+d = (i == -128);
+print(d);
+// expect-output: -128.0
+// expect-output: -128.0
+// expect-output: -128.0
+// expect-output: 0.0
+// expect-output: 0.0
+// expect-output: -256.0
+// expect-output: 63.5
+// expect-output: -2.0
+// expect-output: 1.0
