@@ -1,0 +1,113 @@
+/*
+ * SACompiler runtime: the only library generated programs call into.
+ * See include/sa_rt.h for the ABI and docs/codegen.md for the design.
+ */
+#include "include/sa_rt.h"
+
+#include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SA_NUMBER_BUFFER 64
+
+static const char *orEmpty(const char *value) {
+  return value != NULL ? value : "";
+}
+
+static void *checkedMalloc(size_t size) {
+  void *memory = malloc(size);
+  if (memory == NULL) {
+    sa_panic("out of memory", "<runtime>", 0);
+  }
+  return memory;
+}
+
+static char *copyString(const char *text) {
+  size_t length = strlen(text);
+  char *copy = checkedMalloc(length + 1);
+  memcpy(copy, text, length + 1);
+  return copy;
+}
+
+/*
+ * Formats a double as the shortest decimal that reads back to the same value:
+ *   - fixed notation when the decimal exponent is in [-5, 16], always with at
+ *     least one fractional digit (2.0, 0.1, -3.25, 0.00001);
+ *   - scientific notation otherwise (1e+20, 1.5e-07);
+ *   - inf, -inf and nan for the special values.
+ */
+static void formatDouble(double value, char *out, size_t size) {
+  if (isnan(value)) {
+    snprintf(out, size, "nan");
+    return;
+  }
+  if (isinf(value)) {
+    snprintf(out, size, value < 0 ? "-inf" : "inf");
+    return;
+  }
+
+  char scientific[SA_NUMBER_BUFFER];
+  int digits = 1;
+  for (; digits <= 17; digits++) {
+    snprintf(scientific, sizeof scientific, "%.*e", digits - 1, value);
+    if (strtod(scientific, NULL) == value) {
+      break;
+    }
+  }
+
+  const char *exponentText = strchr(scientific, 'e');
+  int exponent = exponentText != NULL ? atoi(exponentText + 1) : 0;
+
+  if (exponent < -5 || exponent > 16) {
+    snprintf(out, size, "%s", scientific);
+    return;
+  }
+
+  int decimals = digits - 1 - exponent;
+  if (decimals < 1) {
+    decimals = 1;
+  }
+  snprintf(out, size, "%.*f", decimals, value);
+}
+
+void sa_print_int(int64_t value) { printf("%" PRId64 "\n", value); }
+
+void sa_print_double(double value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatDouble(value, buffer, sizeof buffer);
+  puts(buffer);
+}
+
+void sa_print_string(const char *value) { puts(orEmpty(value)); }
+
+char *sa_int_to_str(int64_t value) {
+  char buffer[SA_NUMBER_BUFFER];
+  snprintf(buffer, sizeof buffer, "%" PRId64, value);
+  return copyString(buffer);
+}
+
+char *sa_double_to_str(double value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatDouble(value, buffer, sizeof buffer);
+  return copyString(buffer);
+}
+
+char *sa_str_concat(const char *left, const char *right) {
+  left = orEmpty(left);
+  right = orEmpty(right);
+  size_t leftLength = strlen(left);
+  size_t rightLength = strlen(right);
+  char *result = checkedMalloc(leftLength + rightLength + 1);
+  memcpy(result, left, leftLength);
+  memcpy(result + leftLength, right, rightLength + 1);
+  return result;
+}
+
+_Noreturn void sa_panic(const char *message, const char *file, int64_t line) {
+  fflush(stdout);
+  fprintf(stderr, "%s:%" PRId64 ": panic: %s\n", orEmpty(file), line,
+          orEmpty(message));
+  exit(SA_RT_PANIC_EXIT);
+}
