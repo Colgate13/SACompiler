@@ -1,15 +1,15 @@
 <h1 align="center">SACompiler</h1>
 
 <p align="center">
-   <img src="https://raw.githubusercontent.com/Colgate13/SACompiler/main/utils/parsing-overview.png" alt="SACompiler" width="800"/>
+   <img src="utils/parsing-overview.png" alt="SACompiler" width="800"/>
 </p>
 
-<p align="center">	
+<p align="center">
   <img alt="Repository size" src="https://img.shields.io/github/repo-size/Colgate13/SACompiler?color=774DD6">
 
   <a href="https://github.com/Colgate13/SACompiler/commits">
     <img alt="GitHub last commit" src="https://img.shields.io/github/last-commit/Colgate13/SACompiler?color=774DD6">
-  </a> 
+  </a>
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8257E5">
   <a href="https://github.com/Colgate13/SACompiler/stargazers">
     <img alt="Stargazers" src="https://img.shields.io/github/stars/Colgate13/SACompiler?color=8257E5&logo=github">
@@ -17,11 +17,8 @@
 </p>
 
 <p align="center">
-    <a href="README.md">English</a>
- </p>
-
-  <p align="center">
   <a href="#about">About</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+  <a href="#language">Language</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
   <a href="#technologies">Technologies</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
   <a href="#features">Features</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
   <a href="#docs">Docs</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
@@ -33,85 +30,57 @@
 
 <div id="about"></div>
 
-This project is an my implementation of a basic a Syntactic and lexical SACompiler developed in C using the Clang compiler, designed to construct Abstract Syntax Trees (AST). This project is ideal for students, educators, and developers interested in understanding and applying fundamental concepts of syntactic analysis in compilers.
+SACompiler is my implementation of a compiler front-end written in C (Clang): a **lexical analyzer**,
+a **recursive-descent parser** that builds an Abstract Syntax Tree (AST) and a **semantic analyzer**
+with scopes and type checking. Code generation is the next step. The project is aimed at students,
+educators and developers who want to understand and apply the fundamental concepts of compilers.
 
-Implements this automata/state machine for lexical
 <p align="center">
-   <img src="https://raw.githubusercontent.com/Colgate13/SACompiler/main/utils/Lexical/LexicalAnalizerMachine.png" alt="lexial" width="400"/>
+   <img src="docs/images/pipeline.svg" alt="SACompiler pipeline" width="900"/>
 </p>
 
-For Parser using this [grammar](https://github.com/Colgate13/SACompiler/blob/main/utils/Parser/gram.txt):
+📚 **Full documentation:** [`docs/`](docs/README.md). It covers the lexer automaton, the grammar
+(with syntax diagrams), the AST structure and the semantic rules.
+There is also a [poster with everything](docs/images/overview.png).
 
-```
-<program>            --> "program" <statement_tail> "end;"
+## 🧩 Language
 
-<statement_tail>    --> <statement> <statement_tail>
-                     | ε
+<div id="language"></div>
 
-<statement>          --> <print_statement>
-                    | <variable_declaration>
-                    | <assignment>
-                    | <if_statement>
+```c
+var int a;
+var double pi;
+var string msg;
 
-<block>             --> "{" <statement_tail> "}"
+a = 5;
+pi = 3.14;
+msg = "a = " + a;      // string + int -> string
+print(msg);
 
-// Statements Grammar
-<variable_declaration> --> "var" <type> <identifier> ";"
-<assignment>         --> <identifier> "=" <expression> ";"
-<print_statement>    --> "print(" <expression> ");"
-<if_statement>      --> "if" "(" <expression> ")" <block>
+if (a > 3) {
+  print("a is greater than 3");
+} else print("a is small");
 
-// Expression Grammar (Contais the arithmetic operations and the relational operators)
-<expression>         --> <arithmetic_expression> <operator_relational>
-
-// Relational Operator Grammar
-<operator_relational> --> <relational_operator> <arithmetic_expression>
-                    | ε
-
-// Relational Operator Tokens
-<relational_operator> --> "==" | "!=" | "<" | "<=" | ">" | ">="
-
-// Arithmetic Expression Grammar
-<arithmetic_expression> --> <term> <arithmetic_expression_tail>
-<arithmetic_expression_tail> --> <add_operator> <term> <arithmetic_expression_tail>
-                    | ε
-
-// Arithmetic Operator Tokens
-<add_operator>       --> "+" | "-" // Addition and Subtraction
-<mult_operator>      --> "*" | "/" | "%" // Multiplication, Division and Modulus
-
-<term>               --> <factor> <term_tail>
-<term_tail>          --> <mult_operator> <factor> <term_tail>
-                    | ε
-
-<factor>             --> <number>
-                    | <identifier>
-                    | <string>
-                    | "(" <expression> ")"
-
-// Basic Tokens
-<number>             --> [0-9]+
-<string>             --> '"' [a-zA-Z0-9_]* '"'
-<identifier>         --> [a-zA-Z_][a-zA-Z0-9_]*
-<type>               --> "int"
-                    | "double"
-                    | "string"
-
-
-// Exemples of code that can be parsed by this grammar
-if (identifier1 == identifier2) {
-  print("They are equal");
+fn int square(int n) {  // functions can be declared (calls are not implemented yet)
+  return n * n;
 }
-
-// if (<expression>) { <block> }
-  // -> if ({<arithmetic_expression>} {<operator_relational>}) { <block> }
-    // -> if ({<term> <arithmetic_expression_tail>} {<relational_operator> <arithmetic_expression>}) { <block> }
-      // -> if ({<factor> <term_tail>} {"=" <arithmetic_expression>}) { <block> }
-        // -> if ({<identifier>} {"=" {<term> <arithmetic_expression_tail>}}) { <block> }
-          // -> if ({<identifier>} {"=" {<factor> <term_tail>}}) { <block> }
-            // -> if ({<identifier>} {"=" {<identifier>}}) { <block> }
-              // -> if (<identifier> "=" <identifier>) { <block> } // This is a valid statement
 ```
+
+- Types: `int`, `double`, `string`
+- Statements: `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`
+- Expressions: `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses
+- Comments: `// line` and `/* block */`
+
+| Phase | Docs | Diagram |
+|---|---|---|
+| Lexical analysis | [`docs/lexical.md`](docs/lexical.md) | [lexer automaton](docs/images/lexer.svg) |
+| Grammar / parser | [`docs/grammar.md`](docs/grammar.md) | [all rules](docs/images/grammar.png) |
+| AST | [`docs/grammar.md`](docs/grammar.md) | [AST structs](docs/images/ast.svg) |
+| Semantic analysis | [`docs/semantic.md`](docs/semantic.md) | [rules and types](docs/images/semantic.svg) |
+
+<p align="center">
+   <img src="docs/images/grammar/statement.svg" alt="statement rule" width="420"/>
+</p>
 
 ## Technologies 🐱‍🏍🎂
 
@@ -120,16 +89,23 @@ if (identifier1 == identifier2) {
 - [C](https://www.gnu.org/software/gnu-c-manual/) - C
 - [Clang](https://clang.llvm.org/) - C/C++ Compiler
 - [Make | Makefile](https://www.gnu.org/software/make/) - Make and Makefile
+- [cJSON](https://github.com/DaveGamble/cJSON) - AST output in JSON (bundled in `libs/`)
+- [Graphviz](https://graphviz.org/) + Python - documentation diagrams (`utils/docgen/`)
 
 ### Features
 
 <div id="features"></div>
 
-- [x] Lexical Analyzer
-- [x] Construct Abstract Syntax Trees (AST)
+- [x] Lexical analyzer (state machine)
+- [x] Recursive-descent parser building the AST
+- [x] `int`, `double` and `string` types, negative numbers, parentheses
+- [x] `if` / `else` (inline, block, `else if`, nested)
+- [x] Function declarations with parameters and `return`
+- [x] Semantic analysis: scopes, declared-before-use, type checking, return type (partial, see [known gaps](docs/semantic.md#gaps-conhecidos))
 - [x] Error handling
-- [x] Output AST in JSON format
-- [x] Output AST in file
+- [x] AST output in JSON
+- [ ] Function calls
+- [ ] Code generation
 
 ## Docs
 
@@ -139,6 +115,7 @@ if (identifier1 == identifier2) {
 
 ```sh
 clang
+make
 ```
 
 ### Build and Run
@@ -148,20 +125,57 @@ git clone https://github.com/Colgate13/SACompiler.git
 cd SACompiler
 make
 
-./bin/SACompiler ./utils/Parser/exemples/general/exemple.code ./ast-output.json
+./bin/SACompiler ./utils/exemples/general/exemple.code ./ast-output.json
 ```
+
+The first argument is the source file. The second is the path of the AST JSON, which is written while
+`LOGS` is `1` in `src/Parser/includes/Parser.h`. More sample programs live in
+[`utils/exemples/general/`](utils/exemples/general/).
+
+### Project structure
+
+```
+src/        compiler source (Lexical, Parser, Semantic, CodeGen, Error)
+libs/       cJSON
+docs/       documentation: final markdown and images only
+utils/      doc generator, example programs, drafts and old material
+```
+
+### Updating the documentation
+
+The images and `docs/grammar.md` are generated from the sources in [`utils/docgen/`](utils/docgen/)
+(grammar in EBNF + Graphviz diagrams). Requires `python3`, `graphviz` and `imagemagick`.
+
+```sh
+python3 utils/docgen/build.py           # regenerate docs/images and docs/grammar.md
+python3 utils/docgen/build.py --check   # only validate the grammar
+```
+
+See [`utils/README.md`](utils/README.md) for which file to edit when the compiler changes.
 
 ## 🚧 TODO - Funcionalidades e Bugs Encontrados
 
 <div id="todo"></div>
 
-Durante o desenvolvimento e testes do SACompiler, foram identificadas várias limitações e bugs que precisam ser corrigidos ou implementados. Esta seção documenta todos os problemas encontrados e funcionalidades que precisam ser desenvolvidas.
+Durante o desenvolvimento e os testes do SACompiler foram identificadas limitações e bugs que precisam
+ser corrigidos ou implementados. As limitações do léxico e os gaps do semântico estão documentados em
+[`docs/lexical.md`](docs/lexical.md#limitações-conhecidas) e [`docs/semantic.md`](docs/semantic.md#gaps-conhecidos).
 
 ### 🛠️ Funcionalidades em Falta
 
+#### **Chamada de Funções**
+- **Status**: declaração de funções ✅ · chamada ⬜
+- **Gramática Necessária**: `function_call = IDENTIFIER "(" [ expression { "," expression } ] ")"` (já está como planejada em [`docs/grammar.md`](docs/grammar.md#function_call))
+- **Prioridade**: Alta
+
+#### **Geração de Código**
+- **Status**: `src/CodeGen/` ainda é um stub
+- **Pré-requisito**: gravar os tipos inferidos na AST (ver [`docs/semantic.md`](docs/semantic.md#para-o-codegen))
+- **Prioridade**: Alta
+
 #### **Mensagens de Erro Mais Detalhadas**
 - **Problema**: Mensagens de erro são genéricas
-- **Melhoria**: Fornecer contexto mais específico sobre o erro. Principalmente no semantico esta bem ruim
+- **Melhoria**: Fornecer contexto mais específico sobre o erro. Principalmente no semântico, que está bem ruim
 - **Prioridade**: Baixa
 
 #### **Otimização do AST**
@@ -171,32 +185,27 @@ Durante o desenvolvimento e testes do SACompiler, foram identificadas várias li
 
 #### **Loops (for, while)**
 - **Funcionalidade**: Implementar estruturas de repetição
-- **Gramática Necessária**: 
-  - `<while_statement> --> "while" "(" <expression> ")" <block>`
-  - `<for_statement> --> "for" "(" <assignment> ";" <expression> ";" <assignment> ")" <block>`
+- **Gramática Necessária**:
+  - `while_statement = "while" "(" expression ")" block`
+  - `for_statement = "for" "(" assignment ";" expression ";" assignment ")" block`
 - **Prioridade**: Baixa
 
-#### **Funções Definidas pelo Usuário**
-- **Funcionalidade**: Permitir definição e chamada de funções.
-- **Gramática Necessária**: `<function> --> "function" <identifier> "(" [<parameters>] ")" <block>`
-- **Prioridade**: Baixa
-
-#### **Transformar printf em uma funcao invez de statement**
-- **Funcionalidade**: Printf como funcao
+#### **Transformar print em uma função em vez de statement**
+- **Funcionalidade**: print como função
 - **Prioridade**: Baixa
 
 #### **Arrays/Vetores**
 - **Funcionalidade**: Suporte a estruturas de dados indexadas
-- **Gramática Necessária**: `<array_declaration> --> "var" <type> <identifier> "[" <number> "]"`
+- **Gramática Necessária**: `array_declaration = "var" type IDENTIFIER "[" NUMBER "]" ";"`
 - **Prioridade**: Baixa
 
-#### **Variable declaration with assignment**
+#### **Declaração de variável com atribuição**
 - **Funcionalidade**: Suporte a declaração de variáveis com atribuição inicial
-- **Gramática Necessária**: `<variable_declaration> --> "var" <type> <identifier> ";" | "var" <type> <identifier> "=" <expression> ";"`
+- **Gramática Necessária**: `variable_declaration = "var" type IDENTIFIER [ "=" expression ] ";"`
 - **Prioridade**: Baixa
 
 ## License
 
 <div id="license"></div>
 
-MIT [LICENSE](LICENSE.md)
+MIT [LICENSE](LICENSE)
