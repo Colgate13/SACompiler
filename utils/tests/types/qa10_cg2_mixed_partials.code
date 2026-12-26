@@ -1,0 +1,7 @@
+// expect-types: double double double int double int
+print(7 / 2 * 2.0);
+print(+1.5);
+print(-(-0.0));
+print(7 / 2 * 2);
+print(1 + (2 < 3) * 0.5);
+print((1.5 < 2) + (2.5 != 2));

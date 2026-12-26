@@ -1,0 +1,5 @@
+// expect: variable 'y' not declared
+{
+  var double y;
+}
+print(y);

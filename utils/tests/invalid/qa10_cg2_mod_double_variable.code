@@ -1,0 +1,4 @@
+// expect: modulo operator '%' cannot be used with double
+var double d;
+var int i;
+i = i % d;

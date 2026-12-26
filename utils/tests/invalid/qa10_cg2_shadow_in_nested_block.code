@@ -1,0 +1,9 @@
+// expect: Variable 'x' already declared in this scope
+var double x;
+{
+  {
+    {
+      var double x;
+    }
+  }
+}
