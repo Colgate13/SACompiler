@@ -597,6 +597,68 @@ python3 -c "open('$W/long_ident.code','w').write('var int ' + ' ' * 1015 + 'abcd
 run --stop-after=sema long_ident.code
 expect "an identifier across the old 1024-byte boundary is one token" 0
 
+
+echo "• QA round 5: lines longer than 65535 bytes, NUL bytes, compile timeouts"
+# trun <seconds> <args...>: like run, but a compiler that does not finish in
+# time is killed (exit 124) instead of hanging the suite
+trun() {
+  local limit="$1"
+  shift
+  (cd "$TMP/work" && timeout "$limit" "$COMPILER" "$@" >"$STDOUT" 2>"$TMP/stderr.txt")
+  code=$?
+  cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+}
+# readLine has no length limit since getline, but the lexer column
+# (positionCount, tokenStart) is an unsigned short: past 65535 bytes on one
+# line it wraps and the lexer loops forever or re-reads the line.
+python3 -c "open('$W/line_60k.code','w').write('var int a;\na = 1;' + ' ' * 60000 + 'a = 2;\n')"
+trun 10 --stop-after=sema line_60k.code
+expect "a 60000-byte line compiles" 0
+python3 -c "open('$W/line_70k_ws.code','w').write('var int a;\na = 1;' + ' ' * 70000 + 'a = 2;\n')"
+trun 10 --stop-after=sema line_70k_ws.code
+expect "a 70000-byte line (blanks between statements) compiles, no hang" 0
+python3 -c "open('$W/line_65528.code','w').write('var int a;\na = 1;' + ' ' * 65528 + 'a = 2;\n')"
+trun 10 --stop-after=sema line_65528.code
+expect "a line just over 65535 bytes is not re-lexed from its start" 0
+python3 -c "open('$W/line_trailing.code','w').write('print(1);' + ' ' * 70000 + '\n')"
+trun 10 --stop-after=sema line_trailing.code
+expect "70000 trailing blanks on a line compile, no hang" 0
+python3 -c "open('$W/line_block_comment.code','w').write('/* ' + 'c' * 70000 + ' */\nprint(1);\n')"
+trun 10 --stop-after=sema line_block_comment.code
+expect "a 70000-byte block comment on one line compiles, no hang" 0
+python3 -c "open('$W/line_far_error.code','w').write('var int a;\n' + ' ' * 70000 + 'a = \$;\n')"
+trun 10 --stop-after=sema line_far_error.code
+expect "an error at column 70005 reports that column" 1 "Invalid character" "Line 2, Column 70005"
+python3 -c "open('$W/line_70k_tokens.code','w').write('var int a;\n' + '{}' * 35000 + '\nprint(1);\n')"
+trun 10 --stop-after=lex --dump=tokens line_70k_tokens.code
+expect "tokens past column 65535 keep their column" 0 "2:70000	TOKEN_TYPE_RIGHT_BRACE"
+python3 -c "open('$W/line_70k_line_comment.code','w').write('// ' + 'c' * 70000 + '\nprint(1);\n')"
+trun 10 --stop-after=sema line_70k_line_comment.code
+expect "a 70000-byte line comment compiles" 0
+
+# A NUL byte in a config file is an error; in the source the rest of the line
+# after it is silently dropped (here an invalid character is never seen)
+printf 'var int a;\na = 1;\000 a = $;\n' >"$W/nul_byte.code"
+trun 10 --stop-after=sema nul_byte.code
+expect "a NUL byte in the source is diagnosed, not a silent truncation" 1 "Line 2"
+
+# double.bits = 32: just below FLT_MAX + half an ulp still rounds to FLT_MAX
+printf 'var double d;\nd = 340282356779733661637539395458142568447.0;\n' >"$W/flt_max_below_mid.code"
+run -C double.bits=32 --stop-after=sema flt_max_below_mid.code
+expect "a literal just below FLT_MAX + half an ulp is accepted with double.bits = 32" 0
+printf 'var int a;\na = --128;\na = 1 * -128;\na = -0128;\n' >"$W/int8_unary_forms.code"
+run -C int.bits=8 --stop-after=sema int8_unary_forms.code
+expect "-128 after another operator or with leading zeros is accepted with int.bits = 8" 0
+
+# The runners have no time limit on compilation: one compiler hang (like the
+# long-line bug above) blocks make test and CI until the job is killed
+printf '#!/bin/sh\nsleep 60\n' >"$W/hanging_compiler.sh"
+chmod +x "$W/hanging_compiler.sh"
+printf '// expect-output: 1\nprint(1);\n' >"$R/hang.code"
+SACOMPILER="$W/hanging_compiler.sh" timeout 20 bash "$ROOT/utils/tests/run_exec.sh" "$R/hang.code" >"$OUT" 2>&1
+code=$?
+expect "runner: a hanging compilation fails the case instead of hanging the suite" 1 "timed out"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
