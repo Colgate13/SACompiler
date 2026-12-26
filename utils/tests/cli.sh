@@ -460,6 +460,66 @@ check "'.code' gives '.code.ll'" test -s "$W/.code.ll"
 run -- empty.code;                     expect "'--' ends the options" 0
 check "'--' then the input links empty" test -x "$W/empty"
 
+echo "• QA round 4: outputs that name other inputs, nesting depth, float rounding"
+# An output that names the --config file or the runtime library destroys it:
+# both are inputs of the compilation, like the source file that is refused.
+printf 'opt.level = 1\n' >"$W/keep.cfg"
+cp "$W/keep.cfg" "$W/keep.cfg.orig"
+run --config keep.cfg -o keep.cfg empty.code
+expect "-o naming the --config file is refused" 1 "is the same as"
+check "the --config file is left intact" cmp -s "$W/keep.cfg" "$W/keep.cfg.orig"
+RT_LIB="$(dirname "$COMPILER")/libsa_rt.a"
+if [[ ! -f "$RT_LIB" ]]; then RT_LIB="$ROOT/bin/libsa_rt.a"; fi
+cp "$RT_LIB" "$W/myrt.a"
+run --runtime=myrt.a -o myrt.a empty.code
+expect "-o naming the runtime library is refused by the driver" 1 "<SACompiler::Driver> Error"
+check "the runtime library is not deleted by the failed link" test -s "$W/myrt.a"
+run --emit=llvm -o out4.ll -- empty.code out4.ll
+expect "AST JSON path equal to -o after '--' is refused" 1 "is the same as the output file"
+
+# Deeply nested source must give a diagnostic, never a crash (stack overflow)
+python3 -c "open('$W/deep_parens.code','w').write('print(' + '(' * 200000 + '1' + ')' * 200000 + ');\n')"
+run --stop-after=sema deep_parens.code
+expect "200000 nested parentheses do not crash the compiler" 1 "Error"
+python3 -c "open('$W/deep_blocks.code','w').write('{' * 200000 + '}' * 200000 + '\n')"
+run --stop-after=sema deep_blocks.code
+expect "200000 nested blocks do not crash the compiler" 1 "Error"
+python3 -c "open('$W/deep_unary.code','w').write('print(' + '-' * 200000 + '1);\n')"
+run --stop-after=sema deep_unary.code
+expect "200000 unary minus do not crash the compiler" 1 "Error"
+python3 -c "open('$W/nest_ok.code','w').write('print(' + '(' * 2000 + '1' + ')' * 2000 + ');\n' + '{' * 2000 + '}' * 2000 + '\n')"
+run --stop-after=sema nest_ok.code
+expect "2000 nested parentheses and blocks are fine" 0
+
+# double.bits = 32: a decimal below FLT_MAX + half an ulp rounds to FLT_MAX in
+# C (strtof, clang's 'f' suffix); going through double first rounds it up to
+# exactly the halfway point and then to infinity (double rounding).
+printf 'var double d;\nd = 340282356779733661637539395458142568447.0;\n' >"$W/lit.code"
+run -C double.bits=32 --stop-after=sema lit.code
+expect "double.bits=32 rounds like strtof just below the overflow threshold" 0
+
+# configuration file with only a BOM, CRLF comment and trailing spaces
+printf '\xef\xbb\xbf# only a comment\r\n   \r\n' >"$W/bomonly.cfg"
+run --config bomonly.cfg --print-config; expect "BOM + comment + blank CRLF lines are an empty config" 0 "int.bits = 32"
+printf 'int.bits = 16\nint.bits = 8\n' >"$W/dupkey.cfg"
+run --config dupkey.cfg --print-config;  expect "a repeated key in a file: the last line wins" 0 "int.bits = 8"
+run -C int.bits=32=1 --print-config;    expect "'=' inside the value is rejected" 1 "invalid value '32=1'"
+run -C opt.level=-0 --print-config;     expect "opt.level=-0 is rejected" 1 "invalid value '-0'"
+
+# every --emit with every opt.level and -g produces its artefact
+for lvl in 0 1 2 3; do
+  for kind in llvm asm obj exe; do
+    rm -f "$W/m4.out"
+    run --emit=$kind -C opt.level=$lvl -g -o m4.out empty.code
+    expect "--emit=$kind opt.level=$lvl -g" 0
+    check "--emit=$kind opt.level=$lvl -g wrote m4.out" test -s "$W/m4.out"
+  done
+done
+run --emit=llvm -C opt.level=3 -g -o - empty.code
+expect "-g at opt.level=3 marks the unit optimized" 0 "isOptimized: true" "DICompileUnit"
+run --emit=llvm -C opt.level=0 -g -o - empty.code
+expect "-g at opt.level=0 marks the unit not optimized" 0 "isOptimized: false"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
