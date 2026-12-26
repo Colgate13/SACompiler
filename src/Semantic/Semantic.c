@@ -110,6 +110,10 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     // Handle return statement
     analyzeReturnStatement(stack, statement->return_statement);
     break;
+  case CALL_STATEMENT:
+    // f(...); : same checks as a call inside an expression; the value is discarded
+    inferFunctionCallType(stack, statement->function_call);
+    break;
   default:
     fprintf(stderr, "Semantic > Unknown statement type\n");
     exit(1);

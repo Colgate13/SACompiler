@@ -89,6 +89,7 @@ Statement *createStatement_Assignment(Location *location,
   s->block = NULL;
   s->function_declaration = NULL;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
   return s;
@@ -116,6 +117,7 @@ Statement *createStatement_VariableDeclaration(Location *Location,
   s->block = NULL;
   s->function_declaration = NULL;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
   return s;
@@ -143,6 +145,7 @@ Statement *createStatement_PrintStatement(Location *location,
   s->block = NULL;
   s->function_declaration = NULL;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
   return s;
@@ -169,6 +172,7 @@ Statement *createStatement_IfStatement(Location *location, IfStatement *is) {
   s->block = NULL;
   s->function_declaration = NULL;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
   return s;
@@ -195,6 +199,7 @@ Statement *createStatement_BlockStatement(Location *location, Block *block) {
   s->block = block;
   s->function_declaration = NULL;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
   return s;
@@ -206,7 +211,7 @@ Statement *createStatement_BlockStatement(Location *location, Block *block) {
 Statement *createStatement_FunctionDeclarationStatement(Location *location, FunctionStatement *fn) {
   Statement *s = malloc(sizeof(Statement));
 
-  if (fn == NULL) {
+  if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
     exit(1);
   }
@@ -221,6 +226,7 @@ Statement *createStatement_FunctionDeclarationStatement(Location *location, Func
   s->block = NULL;
   s->function_declaration = fn;
   s->return_statement = NULL;
+  s->function_call = NULL;
 
   s->next = NULL;
 
@@ -248,6 +254,7 @@ Statement *createStatement_ReturnStatement(Location *location, Return *rn) {
   s->block = NULL;
   s->function_declaration = NULL;
   s->return_statement = rn;
+  s->function_call = NULL;
 
   s->next = NULL;
 
@@ -804,4 +811,32 @@ Type getLiteralType(char *searchType) {
     printf("Type unknow: %s\n", searchType);
     exit(1);
   }
+}
+
+/**
+ * @Statement  <call_statement> --> <function_call> ";"
+ */
+Statement *createStatement_CallStatement(Location *location, FunctionCall *call) {
+  Statement *s = malloc(sizeof(Statement));
+
+  if (s == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+
+  s->location = location;
+  s->type = CALL_STATEMENT;
+
+  s->assignment = NULL;
+  s->variable_declaration = NULL;
+  s->print_statement = NULL;
+  s->if_statement = NULL;
+  s->block = NULL;
+  s->function_declaration = NULL;
+  s->return_statement = NULL;
+  s->function_call = call;
+
+  s->next = NULL;
+
+  return s;
 }

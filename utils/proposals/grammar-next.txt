@@ -1,3 +1,8 @@
+// STATUS (2026-12): rascunho. Já implementado de forma diferente:
+//   - <expression_statement>: só CHAMADAS podem ficar soltas (call_statement = function_call ";").
+//     "1 + 2;" é erro de sintaxe por decisão de projeto (ver utils/docgen/grammar.ebnf).
+// Ainda não implementado: <expression_opt> no fim do bloco.
+
 ///////////////////////
 // PROGRAM
 ///////////////////////

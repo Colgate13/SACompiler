@@ -26,7 +26,8 @@ digraph ast {
     <tr><td port="i" align="left">if_statement</td></tr>
     <tr><td port="b" align="left">block</td></tr>
     <tr><td port="f" align="left">function_declaration</td></tr>
-    <tr><td port="r" align="left">return_statement</td></tr></table>>];
+    <tr><td port="r" align="left">return_statement</td></tr>
+    <tr><td port="c" align="left">function_call <font point-size="8">(CALL_STATEMENT)</font></td></tr></table>>];
 
   Assignment [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>Assignment</b></td></tr>
@@ -148,6 +149,7 @@ digraph ast {
   Statement:b -> Block;
   Statement:f -> FunctionDeclarationStatement;
   Statement:r -> Return;
+  Statement:c -> FunctionCall [style=dashed];
   IfStatement:t -> Statement [color="#DD6B20" constraint=false];
   IfStatement:el -> Statement [color="#DD6B20" constraint=false];
   Block:st -> StatementTail [color="#DD6B20" constraint=false];

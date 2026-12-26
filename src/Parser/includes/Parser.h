@@ -4,9 +4,10 @@
 #pragma once
 
 #include "../../Lexical/includes/lexicalAnalyzer.h"
-#define LOGS 1
+// 1 = debug logs on stdout (every token, file names). The AST JSON does not depend on it.
+#define LOGS 0
 
-enum EKeywords { PROGRAM = 0, END, VAR, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
+enum EKeywords { VAR = 0, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
 
 enum EStatementsType {
   PRINT_STATEMENT = 0,
@@ -15,7 +16,8 @@ enum EStatementsType {
   IF_STATEMENT,
   BLOCK,
   FUNCTION_DECLARATION_STATEMENT,
-  RETURN_STATEMENT
+  RETURN_STATEMENT,
+  CALL_STATEMENT
 };
 
 typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING } Type;
@@ -257,6 +259,8 @@ typedef struct Statement {
   FunctionDeclarationStatement *function_declaration;
   // |
   Return *return_statement;
+  // |
+  FunctionCall *function_call; // call used as a statement: f(1);
 
   struct Statement *next;
   Location *location;
@@ -302,7 +306,7 @@ IfStatement *ParserIfStatement(Parser *parser);
 FunctionDeclarationStatement *ParserFunctionDeclarationStatement(Parser *parser);
 PrintStatement *ParserPrintStatement(Parser *parser);
 VariableDeclaration *ParserVariableDeclaration(Parser *parser);
-Assignment *ParserAssignment(Parser *parser);
+Assignment *ParserAssignment(Parser *parser, Identifier *identifier);
 
 Parameter *ParserParameter(Parser *parser);
 Return *ParserReturnStatement(Parser *parser);

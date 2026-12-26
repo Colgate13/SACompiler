@@ -1,0 +1,4 @@
+// expect: Unexpected } (no block to close)
+print(1);
+}
+print(2);

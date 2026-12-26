@@ -1,0 +1,2 @@
+// expect: Expected ; after assignment, found 'end of file'
+var int a; a = 1

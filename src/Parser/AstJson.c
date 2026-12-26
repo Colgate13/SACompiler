@@ -418,6 +418,10 @@ cJSON *AstConsumerStatement(Statement *st) {
     cJSON *jsonReturnStatement = AstConsumerReturnStatement(st->return_statement);
     cJSON_AddItemToObject(jsonSt, "ReturnStatement", jsonReturnStatement);
     break;
+  case CALL_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "CallStatement",
+                          AstConsumerFunctionCall(st->function_call));
+    break;
   default:
     printf("Statement type unknow: %d\n", st->type);
     exit(1);
@@ -507,21 +511,23 @@ void createOutputFile(cJSON *json, char *fileOutputAst) {
     exit(1);
   }
 
-  fprintf(file, "%s", cJSON_Print(json));
+  char *text = cJSON_Print(json);
+  fprintf(file, "%s", text);
+  cJSON_free(text);
   fclose(file);
-  printf("File output: %s\n", fileOutputAst);
+  if (LOGS == 1) {
+    printf("File output: %s\n", fileOutputAst);
+  }
 }
 
 void AstJsonConsumer(Program program, char *fileOutputAst) {
   cJSON *jsonProgram = cJSON_CreateObject();
   cJSON *jsonStatementTail = AstConsumerStatementTail(program.statement_tail);
 
-  if (jsonStatementTail == NULL) {
-    printf("StatementTail without statement_tail\n");
-    exit(1);
+  // An empty program (empty file or only comments) has no statements
+  if (jsonStatementTail != NULL) {
+    cJSON_AddItemToObject(jsonProgram, "StatementTail", jsonStatementTail);
   }
-
-  cJSON_AddItemToObject(jsonProgram, "StatementTail", jsonStatementTail);
   cJSON *jsonLocation = checkLocation(program.location);
   cJSON_AddItemToObject(jsonProgram, "Location", jsonLocation);
   createOutputFile(jsonProgram, fileOutputAst);

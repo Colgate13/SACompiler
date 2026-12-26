@@ -17,6 +17,7 @@ Statement *createStatement_IfStatement(Location *location,
 Statement *createStatement_FunctionDeclarationStatement(Location *location, FunctionStatement *fn);
 Statement *createStatement_ReturnStatement(Location *location, Return *rn);
 Statement *createStatement_BlockStatement(Location *location, Block *block);
+Statement *createStatement_CallStatement(Location *location, FunctionCall *call);
 Statement *createStatement_PrintStatement(Location *location,
                                           PrintStatement *ps);
 Statement *createStatement_VariableDeclaration(Location *Location,

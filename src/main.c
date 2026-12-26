@@ -36,8 +36,8 @@ int main(int argc, char *argv[]) {
   // // Generate code
   // CodeGen(parser->ast, "./out-code.c", CODE_GEN_STRATEGY_C);
 
-  // Create output file only for test and debug
-  if (LOGS == 1) {
+  // Optional 2nd argument: write the AST as JSON (used by CI and for debugging)
+  if (argc >= 3) {
     AstJsonConsumer(*parser->ast->program, argv[2]);
   }
 

@@ -15,6 +15,7 @@ Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) ·
 - [`block`](#block)
 - [`variable_declaration`](#variable_declaration)
 - [`assignment`](#assignment)
+- [`call_statement`](#call_statement)
 - [`print_statement`](#print_statement)
 - [`if_statement`](#if_statement)
 - [`function_declaration`](#function_declaration)
@@ -38,7 +39,7 @@ Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) ·
 <a id="program"></a>
 ### `program`
 
-Sequência de statements até EOF. Não existe "program"/"end;" obrigatório: o token "end" apenas encerra a lista, se aparecer.
+Sequência de statements até EOF (um arquivo vazio é um programa válido). "program" e "end" não são palavras-chave. Um "}" sem bloco aberto é erro.
 
 **AST:** `Program -> StatementTail (lista ligada)`
 
@@ -51,13 +52,14 @@ program = { statement } EOF ;
 <a id="statement"></a>
 ### `statement`
 
-O parser decide pelo primeiro token: palavra-chave ("fn", "if", "print", "var", "return"), IDENTIFIER (atribuição) ou "{" (bloco). Comentários "//" e "/* */" também são consumidos aqui (ver lexical.md).
+O parser decide pelo primeiro token: palavra-chave ("fn", "if", "print", "var", "return"), IDENTIFIER ou "{" (bloco). Depois de um IDENTIFIER, "=" é atribuição e "(" é chamada. Comentários são removidos pelo léxico. Statements terminados em ";" exigem o ";" ("Expected ; after ...").
 
 **AST:** `Statement (campo type = EStatementsType)`
 
 ```ebnf
 statement = variable_declaration
           | assignment
+          | call_statement
           | print_statement
           | if_statement
           | block
@@ -83,8 +85,6 @@ block = "{" { statement } "}" ;
 <a id="variable_declaration"></a>
 ### `variable_declaration`
 
-⚠ O ";" final não é validado: o parser descarta o token seguinte, seja ele qual for.
-
 **AST:** `VariableDeclaration`
 
 ```ebnf
@@ -96,8 +96,6 @@ variable_declaration = "var" type IDENTIFIER ";" ;
 <a id="assignment"></a>
 ### `assignment`
 
-⚠ O ";" final não é validado.
-
 **AST:** `Assignment`
 
 ```ebnf
@@ -106,10 +104,21 @@ assignment = IDENTIFIER "=" expression ";" ;
 
 ![assignment](images/grammar/assignment.svg)
 
+<a id="call_statement"></a>
+### `call_statement`
+
+Chamada solta: o valor de retorno é descartado. Só chamadas podem ficar sozinhas: "1 + 2;" ou "a;" são erro de sintaxe.
+
+**AST:** `Statement.function_call (type = CALL_STATEMENT)`
+
+```ebnf
+call_statement = function_call ";" ;
+```
+
+![call_statement](images/grammar/call_statement.svg)
+
 <a id="print_statement"></a>
 ### `print_statement`
-
-⚠ O ";" final não é validado.
 
 **AST:** `PrintStatement`
 
@@ -135,7 +144,7 @@ if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
 <a id="function_declaration"></a>
 ### `function_declaration`
 
-Funções podem ser declaradas, mas ainda NÃO podem ser chamadas.
+Precisa ser declarada antes de ser chamada (recursão funciona). Todo caminho do corpo precisa terminar em return (SEM#016).
 
 **AST:** `FunctionDeclarationStatement`
 
@@ -169,8 +178,6 @@ parameter = type IDENTIFIER ;
 
 <a id="return_statement"></a>
 ### `return_statement`
-
-⚠ O ";" final não é validado.
 
 **AST:** `Return`
 
@@ -242,7 +249,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". Semântico: SEM#012–#015 (função existe, aridade, tipos dos argumentos, função não é valor). ⚠ Chamada como statement solto ("f(1);" sozinho numa linha) ainda não existe.
+Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". Semântico: SEM#012–#015 (função existe, aridade, tipos dos argumentos, função não é valor).
 
 **AST:** `FunctionCall`
 
