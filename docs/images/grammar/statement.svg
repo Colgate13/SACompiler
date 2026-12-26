@@ -32,7 +32,7 @@
 <!-- n6 -->
 <g id="node4" class="node">
 <title>n6</title>
-<g id="a_node4"><a xlink:href="variable_declaration.svg" xlink:title="ir para variable_declaration">
+<g id="a_node4"><a xlink:href="variable_declaration.svg" xlink:title="go to variable_declaration">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="280.1,-283 142.1,-283 142.1,-259 280.1,-259 280.1,-283"/>
 <text text-anchor="middle" x="211.1" y="-267.9" font-family="DejaVu Sans" font-size="12.00">variable_declaration</text>
 </a>
@@ -47,7 +47,7 @@
 <!-- n9 -->
 <g id="node5" class="node">
 <title>n9</title>
-<g id="a_node5"><a xlink:href="assignment.svg" xlink:title="ir para assignment">
+<g id="a_node5"><a xlink:href="assignment.svg" xlink:title="go to assignment">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="254.1,-246 168.1,-246 168.1,-222 254.1,-222 254.1,-246"/>
 <text text-anchor="middle" x="211.1" y="-230.9" font-family="DejaVu Sans" font-size="12.00">assignment</text>
 </a>
@@ -62,7 +62,7 @@
 <!-- n12 -->
 <g id="node6" class="node">
 <title>n12</title>
-<g id="a_node6"><a xlink:href="call_statement.svg" xlink:title="ir para call_statement">
+<g id="a_node6"><a xlink:href="call_statement.svg" xlink:title="go to call_statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="263.1,-209 159.1,-209 159.1,-185 263.1,-185 263.1,-209"/>
 <text text-anchor="middle" x="211.1" y="-193.9" font-family="DejaVu Sans" font-size="12.00">call_statement</text>
 </a>
@@ -77,7 +77,7 @@
 <!-- n15 -->
 <g id="node7" class="node">
 <title>n15</title>
-<g id="a_node7"><a xlink:href="print_statement.svg" xlink:title="ir para print_statement">
+<g id="a_node7"><a xlink:href="print_statement.svg" xlink:title="go to print_statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="267.1,-172 155.1,-172 155.1,-148 267.1,-148 267.1,-172"/>
 <text text-anchor="middle" x="211.1" y="-156.9" font-family="DejaVu Sans" font-size="12.00">print_statement</text>
 </a>
@@ -92,7 +92,7 @@
 <!-- n18 -->
 <g id="node8" class="node">
 <title>n18</title>
-<g id="a_node8"><a xlink:href="if_statement.svg" xlink:title="ir para if_statement">
+<g id="a_node8"><a xlink:href="if_statement.svg" xlink:title="go to if_statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="257.1,-135 165.1,-135 165.1,-111 257.1,-111 257.1,-135"/>
 <text text-anchor="middle" x="211.1" y="-119.9" font-family="DejaVu Sans" font-size="12.00">if_statement</text>
 </a>
@@ -107,7 +107,7 @@
 <!-- n21 -->
 <g id="node9" class="node">
 <title>n21</title>
-<g id="a_node9"><a xlink:href="block.svg" xlink:title="ir para block">
+<g id="a_node9"><a xlink:href="block.svg" xlink:title="go to block">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="238.1,-98 184.1,-98 184.1,-74 238.1,-74 238.1,-98"/>
 <text text-anchor="middle" x="211.1" y="-82.9" font-family="DejaVu Sans" font-size="12.00">block</text>
 </a>
@@ -122,7 +122,7 @@
 <!-- n24 -->
 <g id="node10" class="node">
 <title>n24</title>
-<g id="a_node10"><a xlink:href="function_declaration.svg" xlink:title="ir para function_declaration">
+<g id="a_node10"><a xlink:href="function_declaration.svg" xlink:title="go to function_declaration">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="280.6,-61 141.6,-61 141.6,-37 280.6,-37 280.6,-61"/>
 <text text-anchor="middle" x="211.1" y="-45.9" font-family="DejaVu Sans" font-size="12.00">function_declaration</text>
 </a>
@@ -137,7 +137,7 @@
 <!-- n27 -->
 <g id="node11" class="node">
 <title>n27</title>
-<g id="a_node11"><a xlink:href="return_statement.svg" xlink:title="ir para return_statement">
+<g id="a_node11"><a xlink:href="return_statement.svg" xlink:title="go to return_statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="271.1,-24 151.1,-24 151.1,0 271.1,0 271.1,-24"/>
 <text text-anchor="middle" x="211.1" y="-8.9" font-family="DejaVu Sans" font-size="12.00">return_statement</text>
 </a>

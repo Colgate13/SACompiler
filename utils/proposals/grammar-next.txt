@@ -1,7 +1,7 @@
-// STATUS (2026-12): rascunho. Já implementado de forma diferente:
-//   - <expression_statement>: só CHAMADAS podem ficar soltas (call_statement = function_call ";").
-//     "1 + 2;" é erro de sintaxe por decisão de projeto (ver utils/docgen/grammar.ebnf).
-// Ainda não implementado: <expression_opt> no fim do bloco.
+// STATUS: draft. Already implemented differently:
+//   - <expression_statement>: only CALLS may stand alone (call_statement = function_call ";").
+//     "1 + 2;" is a syntax error by design (see utils/docgen/grammar.ebnf).
+// Not implemented yet: <expression_opt> at the end of a block.
 
 ///////////////////////
 // PROGRAM
@@ -162,7 +162,7 @@
 <type> → "int"
        | "double"
        | "string"
-       | <function_type>          // para retornar funções
+       | <function_type>          // to return functions
 
 <function_type> →
     "func" "(" <type_list_opt> ")" "->" <type>

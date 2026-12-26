@@ -1,24 +1,25 @@
-// Estrutura da AST: espelho das structs em src/Parser/includes/Parser.h
-// Atualize quando: criar/remover struct ou campo, ou criar novo tipo de Statement.
+// AST structure: mirrors the structs in src/Parser/includes/Parser.h
+// Update when: a struct or field is added/removed, or a Statement type is added.
 digraph ast {
   rankdir=LR; bgcolor="white"; pad=0.3; nodesep=0.25; ranksep=0.6;
   node [fontname="DejaVu Sans" fontsize=11 shape=plaintext];
   edge [color="#4A5568" arrowsize=0.6 fontname="DejaVu Sans Mono" fontsize=9 fontcolor="#4A5568"];
 
-  // Macro mental: cabeçalho colorido por categoria
-  //   azul = estrutura/lista · laranja = statement · verde = expressão · amarelo = folha
+  // Header color by category:
+  //   blue = structure/list · orange = statement · green = expression · yellow = leaf
+  //   green monospace fields = written by the semantic analysis (typed AST)
 
   Program [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#BEE3F8"><b>Program</b></td></tr>
     <tr><td port="st" align="left">statement_tail</td></tr></table>>];
 
   StatementTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#BEE3F8"><b>StatementTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td bgcolor="#BEE3F8"><b>StatementTail</b> <font point-size="9">(list)</font></td></tr>
     <tr><td port="s" align="left">statement</td></tr>
     <tr><td port="n" align="left">next</td></tr></table>>];
 
   Statement [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#BEE3F8"><b>Statement</b> <font point-size="9">(union por type)</font></td></tr>
+    <tr><td bgcolor="#BEE3F8"><b>Statement</b> <font point-size="9">(one field set, by type)</font></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">type: EStatementsType</font></td></tr>
     <tr><td port="a" align="left">assignment</td></tr>
     <tr><td port="v" align="left">variable_declaration</td></tr>
@@ -32,7 +33,8 @@ digraph ast {
   Assignment [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>Assignment</b></td></tr>
     <tr><td port="id" align="left">identifier</td></tr>
-    <tr><td port="e" align="left">expression</td></tr></table>>];
+    <tr><td port="e" align="left">expression</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">target_type: Type</font></td></tr></table>>];
 
   VariableDeclaration [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>VariableDeclaration</b></td></tr>
@@ -47,7 +49,7 @@ digraph ast {
     <tr><td bgcolor="#FEEBC8"><b>IfStatement</b></td></tr>
     <tr><td port="e" align="left">expression</td></tr>
     <tr><td port="t" align="left">then_statement</td></tr>
-    <tr><td port="el" align="left">else_statement <font point-size="9">(NULL?)</font></td></tr></table>>];
+    <tr><td port="el" align="left">else_statement <font point-size="9">(may be NULL)</font></td></tr></table>>];
 
   Block [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>Block</b></td></tr>
@@ -55,13 +57,13 @@ digraph ast {
 
   FunctionDeclarationStatement [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>FunctionDeclarationStatement</b></td></tr>
-    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">type: Type (retorno)</font></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">type: Type (return)</font></td></tr>
     <tr><td port="id" align="left">identifier</td></tr>
-    <tr><td port="pt" align="left">parameter_tail <font point-size="9">(NULL?)</font></td></tr>
+    <tr><td port="pt" align="left">parameter_tail <font point-size="9">(may be NULL)</font></td></tr>
     <tr><td port="b" align="left">block</td></tr></table>>];
 
   ParameterTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#BEE3F8"><b>ParameterTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td bgcolor="#BEE3F8"><b>ParameterTail</b> <font point-size="9">(list)</font></td></tr>
     <tr><td port="p" align="left">parameter</td></tr>
     <tr><td port="n" align="left">next</td></tr></table>>];
 
@@ -72,12 +74,14 @@ digraph ast {
 
   Return [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>Return</b></td></tr>
-    <tr><td port="e" align="left">expression</td></tr></table>>];
+    <tr><td port="e" align="left">expression</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">target_type: Type</font></td></tr></table>>];
 
   Expression [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#C6F6D5"><b>Expression</b></td></tr>
     <tr><td port="ae" align="left">arithmetic_expression</td></tr>
-    <tr><td port="or" align="left">operator_relational <font point-size="9">(NULL?)</font></td></tr></table>>];
+    <tr><td port="or" align="left">operator_relational <font point-size="9">(may be NULL)</font></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type</font></td></tr></table>>];
 
   OperatorRelational [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#C6F6D5"><b>OperatorRelational</b></td></tr>
@@ -87,42 +91,48 @@ digraph ast {
   ArithmeticExpression [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#C6F6D5"><b>ArithmeticExpression</b></td></tr>
     <tr><td port="t" align="left">term</td></tr>
-    <tr><td port="tail" align="left">arithmetic_expression_tail</td></tr></table>>];
+    <tr><td port="tail" align="left">arithmetic_expression_tail</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type</font></td></tr></table>>];
 
   ArithmeticExpressionTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#C6F6D5"><b>ArithmeticExpressionTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td bgcolor="#C6F6D5"><b>ArithmeticExpressionTail</b> <font point-size="9">(list)</font></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">op: ADD | SUB</font></td></tr>
     <tr><td port="t" align="left">term</td></tr>
-    <tr><td port="n" align="left">next</td></tr></table>>];
+    <tr><td port="n" align="left">next</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type (partial)</font></td></tr></table>>];
 
   Term [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#C6F6D5"><b>Term</b></td></tr>
     <tr><td port="f" align="left">factor</td></tr>
-    <tr><td port="tail" align="left">term_tail</td></tr></table>>];
+    <tr><td port="tail" align="left">term_tail</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type</font></td></tr></table>>];
 
   TermTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#C6F6D5"><b>TermTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td bgcolor="#C6F6D5"><b>TermTail</b> <font point-size="9">(list)</font></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">op: MULT | DIV | MOD</font></td></tr>
     <tr><td port="f" align="left">factor</td></tr>
-    <tr><td port="n" align="left">next</td></tr></table>>];
+    <tr><td port="n" align="left">next</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type (partial)</font></td></tr></table>>];
 
   Factor [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#C6F6D5"><b>Factor</b> <font point-size="9">(só 1 preenchido)</font></td></tr>
+    <tr><td bgcolor="#C6F6D5"><b>Factor</b> <font point-size="9">(one field set)</font></td></tr>
     <tr><td port="num" align="left">number</td></tr>
     <tr><td port="id" align="left">identifier</td></tr>
     <tr><td port="str" align="left">string</td></tr>
     <tr><td port="e" align="left">expression <font point-size="9">( … )</font></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">unary_operator: char*</font></td></tr>
-    <tr><td port="f" align="left">factor <font point-size="9">(operando do unário)</font></td></tr>
-    <tr><td port="fc" align="left">function_call</td></tr></table>>];
+    <tr><td port="f" align="left">factor <font point-size="9">(unary operand)</font></td></tr>
+    <tr><td port="fc" align="left">function_call</td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">inferred_type: Type</font></td></tr></table>>];
 
   FunctionCall [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#C6F6D5"><b>FunctionCall</b></td></tr>
     <tr><td port="id" align="left">identifier</td></tr>
-    <tr><td port="at" align="left">argument_tail <font point-size="9">(NULL = sem args)</font></td></tr></table>>];
+    <tr><td port="at" align="left">argument_tail <font point-size="9">(NULL = no arguments)</font></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9" color="#2F855A">declaration: resolved callee</font></td></tr></table>>];
 
   ArgumentTail [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
-    <tr><td bgcolor="#BEE3F8"><b>ArgumentTail</b> <font point-size="9">(lista)</font></td></tr>
+    <tr><td bgcolor="#BEE3F8"><b>ArgumentTail</b> <font point-size="9">(list)</font></td></tr>
     <tr><td port="e" align="left">expression</td></tr>
     <tr><td port="n" align="left">next</td></tr></table>>];
 
@@ -135,9 +145,9 @@ digraph ast {
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">name: char*</font></td></tr></table>>];
   String [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEFCBF"><b>String</b></td></tr>
-    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">value: char* (com aspas)</font></td></tr></table>>];
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">value: char* (with quotes)</font></td></tr></table>>];
 
-  note [shape=note style=filled fillcolor="#FFFBEA" color="#D69E2E" fontsize=10 label=<<b>Todo nó</b> tem <font face="DejaVu Sans Mono">Location *location</font><br/>{ line, column, fileName }<br/><br/>⚠ ainda não há campo de <b>tipo inferido</b> nos nós:<br/>o codegen vai precisar (ver docs/semantic.md)<br/><br/><b>Identifier</b> é usado por Assignment, VariableDeclaration,<br/>Parameter, FunctionDeclarationStatement, FunctionCall e Factor>];
+  note [shape=note style=filled fillcolor="#FFFBEA" color="#D69E2E" fontsize=10 label=<<b>Every node</b> has <font face="DejaVu Sans Mono">Location *location</font><br/>{ line, column, fileName }<br/><br/><font color="#2F855A"><b>Green fields</b></font> start as TYPE_UNKNOWN / NULL and are<br/>filled in by the semantic analysis (typed AST, docs/semantic.md)<br/><br/><b>Identifier</b> is used by Assignment, VariableDeclaration,<br/>Parameter, FunctionDeclarationStatement, FunctionCall and Factor>];
 
   Program:st -> StatementTail;
   StatementTail:s -> Statement;

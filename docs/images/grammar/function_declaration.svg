@@ -34,7 +34,7 @@
 <!-- n7 -->
 <g id="node4" class="node">
 <title>n7</title>
-<g id="a_node4"><a xlink:href="type.svg" xlink:title="ir para type">
+<g id="a_node4"><a xlink:href="type.svg" xlink:title="go to type">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="325,-40 271,-40 271,-16 325,-16 325,-40"/>
 <text text-anchor="middle" x="298" y="-24.9" font-family="DejaVu Sans" font-size="12.00">type</text>
 </a>
@@ -93,7 +93,7 @@
 <!-- n15 -->
 <g id="node9" class="node">
 <title>n15</title>
-<g id="a_node9"><a xlink:href="parameter_list.svg" xlink:title="ir para parameter_list">
+<g id="a_node9"><a xlink:href="parameter_list.svg" xlink:title="go to parameter_list">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="650.6,-24 546.6,-24 546.6,0 650.6,0 650.6,-24"/>
 <text text-anchor="middle" x="598.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">parameter_list</text>
 </a>
@@ -125,7 +125,7 @@
 <!-- n18 -->
 <g id="node11" class="node">
 <title>n18</title>
-<g id="a_node11"><a xlink:href="block.svg" xlink:title="ir para block">
+<g id="a_node11"><a xlink:href="block.svg" xlink:title="go to block">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="822.2,-40 768.2,-40 768.2,-16 822.2,-16 822.2,-40"/>
 <text text-anchor="middle" x="795.2" y="-24.9" font-family="DejaVu Sans" font-size="12.00">block</text>
 </a>

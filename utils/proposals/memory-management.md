@@ -1,20 +1,22 @@
-# Sistema de Gerenciamento de Memória (Rust-like)
+# Automatic memory management (proposal)
 
-Este documento descreve a arquitetura para implementar um sistema de gerenciamento automático de memória inspirado no Rust, onde variáveis são liberadas automaticamente após seu último uso.
+> Status: design note, not implemented. It depends on code generation.
 
-## Visão Geral
+This document describes an architecture for automatic memory management inspired by Rust, where variables are released automatically after their last use.
 
-O objetivo é inserir `free()` automaticamente no código gerado, liberando memória assim que uma variável não for mais necessária.
+## Overview
+
+The goal is to insert `free()` automatically in the generated code, releasing memory as soon as a variable is no longer needed.
 
 ```
-Source Code → Lexer → Parser → Semantic → Liveness Analysis → CodeGen (com frees)
+Source Code → Lexer → Parser → Semantic → Liveness Analysis → CodeGen (with frees)
 ```
 
 ---
 
-## 1. Extensão da Symbol Table
+## 1. Extending the symbol table
 
-### Estrutura Atual
+### Current structure
 
 ```c
 typedef struct Symbol {
@@ -27,12 +29,12 @@ typedef struct Symbol {
 } Symbol;
 ```
 
-### Estrutura Proposta
+### Proposed structure
 
 ```c
 typedef struct UsePoint {
-  Location *location;           // onde foi usada
-  unsigned int statementIndex;  // índice do statement
+  Location *location;           // where it was used
+  unsigned int statementIndex;  // statement index
   struct UsePoint *next;
 } UsePoint;
 
@@ -41,26 +43,26 @@ typedef struct Symbol {
   SymbolKind kind;
   Type type;
 
-  // === NOVO: Tracking de uso ===
-  UsePoint *uses;               // lista de todos os usos
-  UsePoint *lastUse;            // ponteiro para o último uso
-  unsigned int useCount;        // quantas vezes foi usada
+  // === NEW: use tracking ===
+  UsePoint *uses;               // list of every use
+  UsePoint *lastUse;            // pointer to the last use
+  unsigned int useCount;        // how many times it was used
   unsigned short int isUsed;
 
-  // === NOVO: Memory management ===
-  unsigned short int needsFree; // se precisa de free (heap allocated)
-  unsigned short int wasFreed;  // se já foi liberada
+  // === NEW: memory management ===
+  unsigned short int needsFree; // whether it needs free (heap allocated)
+  unsigned short int wasFreed;  // whether it was already freed
 
-  Location *location;           // onde foi declarada
+  Location *location;           // where it was declared
   struct Symbol *next;
 } Symbol;
 ```
 
 ---
 
-## 2. Coleta de Usos Durante Análise Semântica
+## 2. Collecting uses during semantic analysis
 
-### Função para Registrar Uso
+### Recording a use
 
 ```c
 void recordUse(Symbol *symbol, Location *loc, unsigned int stmtIndex) {
@@ -72,7 +74,7 @@ void recordUse(Symbol *symbol, Location *loc, unsigned int stmtIndex) {
   use->statementIndex = stmtIndex;
   use->next = NULL;
 
-  // Adiciona no final da lista
+  // Append to the end of the list
   if (symbol->uses == NULL) {
     symbol->uses = use;
   } else {
@@ -84,15 +86,15 @@ void recordUse(Symbol *symbol, Location *loc, unsigned int stmtIndex) {
   }
 
   symbol->useCount++;
-  symbol->lastUse = use;  // sempre atualiza para o mais recente
+  symbol->lastUse = use;  // always points to the most recent one
 }
 ```
 
-### Modificação em `inferFactorType`
+### Change in `inferFactorType`
 
 ```c
 Type inferFactorType(SymbolTable *stack, Factor *factor, unsigned int stmtIndex) {
-  // ... código existente ...
+  // ... existing code ...
 
   if (factor->identifier != NULL) {
     Symbol *symbol = lookupSymbol(stack, factor->identifier->name);
@@ -102,28 +104,28 @@ Type inferFactorType(SymbolTable *stack, Factor *factor, unsigned int stmtIndex)
       exit(1);
     }
 
-    // NOVO: Registra o uso
+    // NEW: record the use
     recordUse(symbol, factor->location, stmtIndex);
 
     symbol->isUsed = 1;
     return symbol->type;
   }
 
-  // ... resto do código ...
+  // ... rest of the code ...
 }
 ```
 
 ---
 
-## 3. Determinação de Alocação (Heap vs Stack)
+## 3. Deciding the allocation (heap vs stack)
 
-| Tipo | Alocação em C | Precisa `free()`? |
+| Type | Allocation in C | Needs `free()`? |
 |------|---------------|-------------------|
-| `int` | Stack: `int x;` | Não |
-| `double` | Stack: `double x;` | Não |
-| `string` | Heap: `char *s = strdup(...);` | **Sim** |
+| `int` | Stack: `int x;` | No |
+| `double` | Stack: `double x;` | No |
+| `string` | Heap: `char *s = strdup(...);` | **Yes** |
 
-### Função para Determinar Necessidade de Free
+### Deciding whether a symbol needs free
 
 ```c
 void determineNeedsFree(Symbol *symbol) {
@@ -142,9 +144,9 @@ void determineNeedsFree(Symbol *symbol) {
 
 ---
 
-## 4. Análise de Liveness (Nova Fase)
+## 4. Liveness analysis (new phase)
 
-### Estrutura
+### Structure
 
 ```c
 typedef struct LivenessAnalyzer {
@@ -157,19 +159,19 @@ void analyzeLiveness(LivenessAnalyzer *analyzer);
 void destroyLivenessAnalyzer(LivenessAnalyzer *analyzer);
 ```
 
-### Algoritmo Básico
+### Basic algorithm
 
 ```c
 void analyzeLiveness(LivenessAnalyzer *analyzer) {
-  // Para cada símbolo na tabela
+  // For each symbol in the table
   SymbolTable *scope = analyzer->symbolTable;
 
   while (scope != NULL) {
     Symbol *sym = scope->symbols;
 
     while (sym != NULL) {
-      // O lastUse já foi calculado durante semantic analysis
-      // Aqui podemos fazer validações adicionais
+      // lastUse was already computed during the semantic analysis
+      // Additional checks can be done here
 
       if (sym->useCount == 0 && sym->isUsed == 0) {
         printf("Warning: variable '%s' declared but never used\n", sym->name);
@@ -187,14 +189,14 @@ void analyzeLiveness(LivenessAnalyzer *analyzer) {
 
 ---
 
-## 5. Code Generation com Frees Automáticos
+## 5. Code generation with automatic frees
 
-### Abordagem 1: Free Após Último Uso (Agressivo)
+### Approach 1: free after the last use (aggressive)
 
 ```c
 void codegen_statement(FILE *out, Statement *stmt, SymbolTable *symbols,
                        unsigned int stmtIndex) {
-  // Emite o código do statement
+  // Emit the statement code
   switch (stmt->type) {
     case ASSIGNMENT_STATEMENT:
       codegen_assignment(out, stmt->assignment);
@@ -205,7 +207,7 @@ void codegen_statement(FILE *out, Statement *stmt, SymbolTable *symbols,
     // ...
   }
 
-  // Verifica se alguma variável teve último uso neste statement
+  // Check whether any variable had its last use in this statement
   emit_frees_for_statement(out, symbols, stmtIndex);
 }
 
@@ -222,7 +224,7 @@ void emit_frees_for_statement(FILE *out, SymbolTable *symbols,
           sym->lastUse != NULL &&
           sym->lastUse->statementIndex == stmtIndex) {
 
-        fprintf(out, "    free(%s); // auto-free após último uso\n", sym->name);
+        fprintf(out, "    free(%s); // auto-free after last use\n", sym->name);
         sym->wasFreed = 1;
       }
 
@@ -234,18 +236,18 @@ void emit_frees_for_statement(FILE *out, SymbolTable *symbols,
 }
 ```
 
-### Abordagem 2: Free no Fim do Scope (Mais Simples)
+### Approach 2: free at the end of the scope (simpler)
 
-Similar ao RAII do C++. Mais seguro e fácil de implementar:
+Similar to C++ RAII. Safer and easier to implement:
 
 ```c
 void codegen_block_end(FILE *out, SymbolTable *scope) {
   Symbol *sym = scope->symbols;
 
-  // Free todas as variáveis declaradas neste scope
+  // Free every variable declared in this scope
   while (sym != NULL) {
     if (sym->needsFree && !sym->wasFreed) {
-      fprintf(out, "    free(%s); // auto-free fim do scope\n", sym->name);
+      fprintf(out, "    free(%s); // auto-free at end of scope\n", sym->name);
       sym->wasFreed = 1;
     }
     sym = sym->next;
@@ -257,29 +259,29 @@ void codegen_block_end(FILE *out, SymbolTable *scope) {
 
 ---
 
-## 6. Tratamento de Control Flow
+## 6. Control flow
 
-### Problema
+### Problem
 
-Com `if` statements, o último uso pode variar dependendo do caminho de execução:
+With `if` statements, the last use can depend on the execution path:
 
 ```c
 var string msg;
 msg = "hello";
 
 if (x) {
-    print(msg);  // último uso SE x == true
+    print(msg);  // last use IF x == true
 }
 
-print(msg);      // último uso SE x == false
+print(msg);      // last use IF x == false
 ```
 
-### Solução: Usar o Último Uso no Pior Caso
+### Solution: use the worst-case last use
 
-O free deve vir **após o último uso possível em todos os caminhos**:
+The free must come **after the last possible use on every path**:
 
 ```c
-// Código gerado:
+// Generated code:
 char *msg = strdup("hello");
 
 if (x) {
@@ -287,10 +289,10 @@ if (x) {
 }
 
 printf("%s\n", msg);
-free(msg);  // free após o último uso possível
+free(msg);  // free after the last possible use
 ```
 
-### Algoritmo para Control Flow
+### Control-flow algorithm
 
 ```c
 unsigned int findLastPossibleUse(Symbol *sym, Ast *ast) {
@@ -310,24 +312,22 @@ unsigned int findLastPossibleUse(Symbol *sym, Ast *ast) {
 
 ---
 
-## 7. Exemplo Completo
+## 7. Complete example
 
-### Input (sua linguagem)
+### Input (SACompiler language)
 
 ```
-program
-  var string nome;
-  var int idade;
+var string name;
+var int age;
 
-  nome = "Gabriel";
-  idade = 25;
+name = "Ada";
+age = 36;
 
-  print(nome);
-  print(idade);
-end;
+print(name);
+print(age);
 ```
 
-### Output (C gerado com memory management)
+### Output (generated C with memory management)
 
 ```c
 #include <stdio.h>
@@ -335,17 +335,17 @@ end;
 #include <string.h>
 
 int main() {
-    char *nome;
-    int idade;
+    char *name;
+    int age;
 
-    nome = strdup("Gabriel");
-    idade = 25;
+    name = strdup("Ada");
+    age = 36;
 
-    printf("%s\n", nome);
-    printf("%d\n", idade);
+    printf("%s\n", name);
+    printf("%d\n", age);
 
-    free(nome);  // auto-free: último uso foi no print acima
-    // idade não precisa de free (stack allocated)
+    free(name);  // auto-free: last use was the print above
+    // age does not need free (stack allocated)
 
     return 0;
 }
@@ -353,7 +353,7 @@ int main() {
 
 ---
 
-## 8. Pipeline Completo do Compilador
+## 8. Full compiler pipeline
 
 ```
 ┌─────────────────────────────────────┐
@@ -373,17 +373,17 @@ int main() {
 │     Input: AST                      │
 │     Output: AST + Symbol Table      │
 │     - Type checking                 │
-│     - Coleta todos os usos          │
-│     - Registra lastUse              │
+│     - Collects every use            │
+│     - Records lastUse               │
 └─────────────────────────────────────┘
                  ↓
 ┌─────────────────────────────────────┐
-│  4. Liveness Analysis (NOVO)        │
+│  4. Liveness Analysis (NEW)         │
 │     Input: AST + Symbol Table       │
 │     Output: Liveness info           │
-│     - Calcula último uso real       │
-│     - Considera control flow        │
-│     - Marca needsFree               │
+│     - Computes the real last use    │
+│     - Takes control flow into account│
+│     - Marks needsFree               │
 └─────────────────────────────────────┘
                  ↓
 ┌─────────────────────────────────────┐
@@ -391,27 +391,27 @@ int main() {
 │     Input: AST + Symbol Table       │
 │            + Liveness info          │
 │     Output: Target code (C/ASM)     │
-│     - Emite declarações             │
-│     - Emite statements              │
-│     - Insere free() automático      │
+│     - Emits declarations            │
+│     - Emits statements              │
+│     - Inserts automatic free()      │
 └─────────────────────────────────────┘
 ```
 
 ---
 
-## 9. Arquivos a Criar/Modificar
+## 9. Files to create / change
 
-| Arquivo | Ação | Descrição |
+| File | Action | Description |
 |---------|------|-----------|
-| `src/Semantic/includes/Semantic.h` | Modificar | Adicionar `UsePoint`, estender `Symbol` |
-| `src/Semantic/Semantic.c` | Modificar | Implementar `recordUse()` |
-| `src/Liveness/Liveness.h` | **Criar** | Header da análise de liveness |
-| `src/Liveness/Liveness.c` | **Criar** | Implementação da análise |
-| `src/CodeGen/CodeGen.c` | Modificar | Usar liveness info para emitir frees |
+| `src/Semantic/includes/Semantic.h` | Change | Add `UsePoint`, extend `Symbol` |
+| `src/Semantic/Semantic.c` | Change | Implement `recordUse()` |
+| `src/Liveness/Liveness.h` | **Create** | Liveness analysis header |
+| `src/Liveness/Liveness.c` | **Create** | Liveness analysis implementation |
+| `src/CodeGen/CodeGen.c` | Change | Use the liveness information to emit frees |
 
 ---
 
-## 10. Referências
+## 10. References
 
 - **Liveness Analysis**: https://en.wikipedia.org/wiki/Live_variable_analysis
 - **Rust Ownership**: https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html

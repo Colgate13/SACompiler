@@ -17,7 +17,7 @@
 <!-- n5 -->
 <g id="node3" class="node">
 <title>n5</title>
-<g id="a_node3"><a xlink:href="term.svg" xlink:title="ir para term">
+<g id="a_node3"><a xlink:href="term.svg" xlink:title="go to term">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="264,-62 210,-62 210,-38 264,-38 264,-62"/>
 <text text-anchor="middle" x="237" y="-46.9" font-family="DejaVu Sans" font-size="12.00">term</text>
 </a>
@@ -63,7 +63,7 @@
 <!-- n9 -->
 <g id="node6" class="node">
 <title>n9</title>
-<g id="a_node6"><a xlink:href="add_operator.svg" xlink:title="ir para add_operator">
+<g id="a_node6"><a xlink:href="add_operator.svg" xlink:title="go to add_operator">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="405.6,-24 307.6,-24 307.6,0 405.6,0 405.6,-24"/>
 <text text-anchor="middle" x="356.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">add_operator</text>
 </a>
@@ -84,7 +84,7 @@
 <!-- n10 -->
 <g id="node7" class="node">
 <title>n10</title>
-<g id="a_node7"><a xlink:href="term.svg" xlink:title="ir para term">
+<g id="a_node7"><a xlink:href="term.svg" xlink:title="go to term">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="479.6,-24 425.6,-24 425.6,0 479.6,0 479.6,-24"/>
 <text text-anchor="middle" x="452.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">term</text>
 </a>

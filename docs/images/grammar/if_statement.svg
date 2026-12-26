@@ -46,7 +46,7 @@
 <!-- n9 -->
 <g id="node5" class="node">
 <title>n9</title>
-<g id="a_node5"><a xlink:href="expression.svg" xlink:title="ir para expression">
+<g id="a_node5"><a xlink:href="expression.svg" xlink:title="go to expression">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="364,-40 284,-40 284,-16 364,-16 364,-40"/>
 <text text-anchor="middle" x="324" y="-24.9" font-family="DejaVu Sans" font-size="12.00">expression</text>
 </a>
@@ -73,7 +73,7 @@
 <!-- n13 -->
 <g id="node7" class="node">
 <title>n13</title>
-<g id="a_node7"><a xlink:href="statement.svg" xlink:title="ir para statement">
+<g id="a_node7"><a xlink:href="statement.svg" xlink:title="go to statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="536,-40 458,-40 458,-16 536,-16 536,-40"/>
 <text text-anchor="middle" x="497" y="-24.9" font-family="DejaVu Sans" font-size="12.00">statement</text>
 </a>
@@ -126,7 +126,7 @@
 <!-- n18 -->
 <g id="node11" class="node">
 <title>n18</title>
-<g id="a_node11"><a xlink:href="statement.svg" xlink:title="ir para statement">
+<g id="a_node11"><a xlink:href="statement.svg" xlink:title="go to statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="731.6,-24 653.6,-24 653.6,0 731.6,0 731.6,-24"/>
 <text text-anchor="middle" x="692.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">statement</text>
 </a>

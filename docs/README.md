@@ -1,27 +1,27 @@
-# Documentação do SACompiler
+# SACompiler documentation
 
-Como o compilador funciona hoje: fases, tokens, gramática, AST e regras semânticas.
+How the compiler works today: phases, tokens, grammar, AST and semantic rules.
 
 ![pipeline](images/pipeline.svg)
 
-| Fase | Documento | Diagrama |
+| Phase | Document | Diagram |
 |---|---|---|
-| Visão geral | este arquivo | [`pipeline.svg`](images/pipeline.svg) · [pôster completo](images/overview.png) |
-| 1. Léxico | [`lexical.md`](lexical.md) | [`lexer.svg`](images/lexer.svg) |
-| 2. Gramática / parser | [`grammar.md`](grammar.md) | [`grammar.png`](images/grammar.png) · [uma por regra](images/grammar/) |
-| 3. AST | [`grammar.md`](grammar.md) (linhas **AST:**) | [`ast.svg`](images/ast.svg) |
-| 4. Semântico | [`semantic.md`](semantic.md) | [`semantic.svg`](images/semantic.svg) |
-| 5. CodeGen | *ainda não implementado* | |
+| Overview | this file | [`pipeline.svg`](images/pipeline.svg) · [full poster](images/overview.png) |
+| 1. Lexical analysis | [`lexical.md`](lexical.md) | [`lexer.svg`](images/lexer.svg) |
+| 2. Grammar / parser | [`grammar.md`](grammar.md) | [`grammar.png`](images/grammar.png) · [one per rule](images/grammar/) |
+| 3. AST | [`grammar.md`](grammar.md) (**AST:** lines) | [`ast.svg`](images/ast.svg) |
+| 4. Semantic analysis | [`semantic.md`](semantic.md) | [`semantic.svg`](images/semantic.svg) |
+| 5. Code generation | *not implemented yet* | |
 
-## Legenda de cores
+## Color legend
 
-| Cor | Significado |
+| Color | Meaning |
 |---|---|
-| 🟨 amarelo | terminal literal (`"if"`, `"("`) |
-| 🟦 azul | regra / não-terminal / ponto de entrada |
-| 🟩 verde | token do léxico · fase ou regra funcional |
-| 🟧 laranja | parcial / com gaps |
-| ⬜ cinza tracejado | planejado / não implementado |
-| 🟥 vermelho | erro |
+| 🟨 yellow | literal terminal (`"if"`, `"("`) |
+| 🟦 blue | rule / non-terminal / entry point |
+| 🟩 green | lexer token · working phase or rule |
+| 🟧 orange | partial / has known gaps |
+| ⬜ dashed gray | planned / not implemented |
+| 🟥 red | error |
 
-<sub>As imagens e o `grammar.md` são gerados a partir de `utils/docgen/`. Veja `utils/README.md`.</sub>
+<sub>The images and `grammar.md` are generated from `utils/docgen/`. See [`utils/README.md`](../utils/README.md).</sub>

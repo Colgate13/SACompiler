@@ -1,71 +1,71 @@
-# Análise léxica
+# Lexical analysis
 
-> Espelho de `src/Lexical/` (`lexicalAnalyzer.c`, `Scanners.c`, `Token.h`).
-> Diagrama: [`lexer.svg`](images/lexer.svg).
+> Mirrors `src/Lexical/` (`lexicalAnalyzer.c`, `Scanners.c`, `Token.h`).
+> Diagram: [`lexer.svg`](images/lexer.svg).
 
-![autômato léxico](images/lexer.svg)
+![lexer automaton](images/lexer.svg)
 
-## Como funciona
+## How it works
 
-- O arquivo é lido **linha a linha** (`readLine`, até 1024 bytes por linha).
-- `nextToken()` chama `nextStageState()`, que percorre a linha a partir de `positionCount`
-  executando o autômato acima e devolve **um** `Token { type, value }`.
-- `END_LINE` (fim de linha) faz `nextToken` ler a próxima linha e continuar. O parser nunca vê esse token.
-- Estados de aceitação marcados com ↩ (2, 4, 6) **recuam uma posição**: o caractere que encerrou o token é relido.
-- Cada token guarda uma cópia do tamanho exato do texto. O buffer de trabalho tem `MAX_TERM_SIZE` (1000) e um token maior dá `Token too long`.
+- The file is read **line by line** (`readLine`, up to 1024 bytes per line).
+- `nextToken()` calls `nextStageState()`, which scans the line from `positionCount`
+  running the automaton above and returns **one** `Token { type, value }`.
+- `END_LINE` (end of line) makes `nextToken` read the next line and continue. The parser never sees this token.
+- Accepting states marked with ↩ (2, 4, 6) **step back one position**: the character that ended the token is read again.
+- Each token keeps an exact-size copy of its text. The work buffer holds `MAX_TERM_SIZE` (1000) characters; a longer token is `Token too long`.
 
 ## Tokens
 
-| Token (`Token.h`) | id | Reconhece | Exemplo |
+| Token (`Token.h`) | id | Matches | Example |
 |---|---|---|---|
-| `TOKEN_TYPE_IDENTIFIER` | 0 | `[a-zA-Z_][a-zA-Z0-9_]*`, **inclusive palavras-chave** | `num1`, `my_var`, `print` |
-| `TOKEN_TYPE_NUMBER` | 1 | `[0-9]+` ou `[0-9]+.[0-9]+` (no máximo um ponto, seguido de dígito) | `42`, `3.14` |
-| `TOKEN_TYPE_OPERATOR` | 2 | um de `= < > ! + - * / %`, ou um dos pares `==` `!=` `<=` `>=` | `+`, `==`, `-` |
+| `TOKEN_TYPE_IDENTIFIER` | 0 | `[a-zA-Z_][a-zA-Z0-9_]*`, **keywords included** | `num1`, `my_var`, `print` |
+| `TOKEN_TYPE_NUMBER` | 1 | `[0-9]+` or `[0-9]+.[0-9]+` (at most one dot, followed by a digit) | `42`, `3.14` |
+| `TOKEN_TYPE_OPERATOR` | 2 | one of `= < > ! + - * / %`, or one of the pairs `==` `!=` `<=` `>=` | `+`, `==`, `-` |
 | `TOKEN_TYPE_SEMICOLON` | 3 | `;` | |
-| `TOKEN_TYPE_STRING` | 6 | `"` … `"` (valor **inclui** as aspas) | `"Hello"` |
+| `TOKEN_TYPE_STRING` | 6 | `"` … `"` (the value **includes** the quotes) | `"Hello"` |
 | `TOKEN_TYPE_RIGHT_PARENTHESIS` | 7 | `)` | |
 | `TOKEN_TYPE_LEFT_PARENTHESIS` | 8 | `(` | |
 | `TOKEN_TYPE_LEFT_BRACES` | 9 | `{` | |
 | `TOKEN_TYPE_RIGHT_BRACES` | 10 | `}` | |
 | `TOKEN_TYPE_COMMA` | 11 | `,` | |
-| `TOKEN_TYPE_END_LINE` | 1002 | `\n` ou `\0` (interno) | |
-| `TOKEN_TYPE_END` | 1001 | fim do arquivo | |
-| `TOKEN_TYPE_ASSIGN`, `TOKEN_TYPE_KEYWORDS` | 4, 5 | *definidos mas nunca emitidos* | |
+| `TOKEN_TYPE_END_LINE` | 1002 | `\n` or `\0` (internal) | |
+| `TOKEN_TYPE_END` | 1001 | end of file | |
+| `TOKEN_TYPE_ASSIGN`, `TOKEN_TYPE_KEYWORDS` | 4, 5 | *defined but never emitted* | |
 
-Espaço, `\t` e `\r` são ignorados.
+Space, `\t` and `\r` are skipped.
 
-## Erros léxicos
+## Lexical errors
 
-| Mensagem | Quando |
+| Message | When |
 |---|---|
-| `Invalid character 'c'` | caractere fora do alfabeto (`.` solto, `[`, `:`, `'`, `@`…). `1.2.3` e `1.` caem aqui no `.` |
-| `Unterminated string` | a linha acaba antes de fechar `"` |
-| `Unterminated block comment (missing */)` | o arquivo acaba dentro de `/* ... */` |
-| `Token too long` | identificador, número ou string com 1000 caracteres ou mais |
+| `Invalid character 'c'` | a character outside the alphabet (a lone `.`, `[`, `:`, `'`, `@`…). `1.2.3` and `1.` stop here at the `.` |
+| `Unterminated string` | the line ends before the closing `"` |
+| `Unterminated block comment (missing */)` | the file ends inside `/* ... */` |
+| `Token too long` | an identifier, number or string of 1000 characters or more |
 
-## Palavras-chave
+## Keywords
 
-O léxico **não** separa palavras-chave de identificadores. O parser compara o texto do token com
-`keywords[]` em `src/Parser/Parser.c`:
+The lexer does **not** tell keywords from identifiers. The parser compares the token text with
+`keywords[]` in `src/Parser/Parser.c`:
 
 `var` · `print` · `if` · `int` · `double` · `string` · `else` · `fn` · `return`
 
-(`program` e `end`, da gramática v1, deixaram de ser palavras-chave e são identificadores comuns.)
+(`program` and `end`, from the first version of the grammar, are no longer keywords and are ordinary identifiers.)
 
-## Comentários
+## Comments
 
-São descartados **pelo léxico**, no estado 0, então o parser nunca os vê e eles valem em qualquer lugar:
+They are discarded **by the lexer**, in state 0, so the parser never sees them and they are valid anywhere:
 
-- `//`: ignora o resto da linha.
-- `/* … */`: ignora tudo até `*/`, inclusive várias linhas (flag `inBlockComment` no `LexicalAnalyzer`).
-  O conteúdo **não** é tokenizado.
-- Dentro de uma string (`"a // b"`) não são comentários.
-- `a / b` continua sendo divisão: só `/` seguido de `/` ou `*` abre comentário.
+- `//`: skips the rest of the line.
+- `/* … */`: skips everything up to `*/`, across lines (`inBlockComment` flag in `LexicalAnalyzer`).
+  The content is **not** tokenized.
+- Inside a string (`"a // b"`) they are not comments.
+- `a / b` is still a division: only `/` followed by `/` or `*` opens a comment.
 
-## Limitações conhecidas
+## Known limitations
 
-| # | Limitação | Onde |
+| # | Limitation | Where |
 |---|---|---|
-| L7 | Linhas com mais de 1023 caracteres são lidas em pedaços pelo `fgets`, e cada pedaço conta como uma linha nova | `readLine` |
+| L7 | Lines longer than 1023 characters are read in chunks by `fgets`, and each chunk counts as a new line | `readLine` |
 
-<!-- Ao corrigir uma limitação: remova a linha aqui E a nota em utils/docgen/diagrams/lexer.dot -->
+<!-- When a limitation is fixed: remove its row here AND the note in utils/docgen/diagrams/lexer.dot -->

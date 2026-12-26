@@ -48,7 +48,7 @@
 <!-- n7 -->
 <g id="node5" class="node">
 <title>n7</title>
-<g id="a_node5"><a xlink:href="statement.svg" xlink:title="ir para statement">
+<g id="a_node5"><a xlink:href="statement.svg" xlink:title="go to statement">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="204.6,-24 126.6,-24 126.6,0 204.6,0 204.6,-24"/>
 <text text-anchor="middle" x="165.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">statement</text>
 </a>

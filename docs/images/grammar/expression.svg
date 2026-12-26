@@ -17,7 +17,7 @@
 <!-- n5 -->
 <g id="node3" class="node">
 <title>n5</title>
-<g id="a_node3"><a xlink:href="arithmetic_expression.svg" xlink:title="ir para arithmetic_expression">
+<g id="a_node3"><a xlink:href="arithmetic_expression.svg" xlink:title="go to arithmetic_expression">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="270,-40 122,-40 122,-16 270,-16 270,-40"/>
 <text text-anchor="middle" x="196" y="-24.9" font-family="DejaVu Sans" font-size="12.00">arithmetic_expression</text>
 </a>
@@ -57,7 +57,7 @@
 <!-- n9 -->
 <g id="node6" class="node">
 <title>n9</title>
-<g id="a_node6"><a xlink:href="relational_operator.svg" xlink:title="ir para relational_operator">
+<g id="a_node6"><a xlink:href="relational_operator.svg" xlink:title="go to relational_operator">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="444.6,-24 313.6,-24 313.6,0 444.6,0 444.6,-24"/>
 <text text-anchor="middle" x="379.1" y="-8.9" font-family="DejaVu Sans" font-size="12.00">relational_operator</text>
 </a>
@@ -78,7 +78,7 @@
 <!-- n10 -->
 <g id="node7" class="node">
 <title>n10</title>
-<g id="a_node7"><a xlink:href="arithmetic_expression.svg" xlink:title="ir para arithmetic_expression">
+<g id="a_node7"><a xlink:href="arithmetic_expression.svg" xlink:title="go to arithmetic_expression">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="612.6,-24 464.6,-24 464.6,0 612.6,0 612.6,-24"/>
 <text text-anchor="middle" x="538.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">arithmetic_expression</text>
 </a>

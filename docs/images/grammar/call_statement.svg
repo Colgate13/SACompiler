@@ -17,7 +17,7 @@
 <!-- n5 -->
 <g id="node3" class="node">
 <title>n5</title>
-<g id="a_node3"><a xlink:href="function_call.svg" xlink:title="ir para function_call">
+<g id="a_node3"><a xlink:href="function_call.svg" xlink:title="go to function_call">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="244,-24 152,-24 152,0 244,0 244,-24"/>
 <text text-anchor="middle" x="198" y="-8.9" font-family="DejaVu Sans" font-size="12.00">function_call</text>
 </a>

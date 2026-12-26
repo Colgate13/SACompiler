@@ -1,77 +1,78 @@
-# Contexto: documentação do SACompiler
+# Context: SACompiler documentation
 
-Este arquivo orienta agentes de IA (e humanos) a manter a documentação **sincronizada com `src/`**.
+This file tells AI agents (and humans) how to keep the documentation **in sync with `src/`**.
 
-- `utils/docgen/`: **fontes** e o script (`build.py`, `grammar.ebnf`, `diagrams/*.dot`)
-- `/docs` (raiz do repo): **resultado final**, só markdown e imagens, sem código nem fontes de diagrama
+- `utils/docgen/`: **sources** and the generator (`build.py`, `grammar.ebnf`, `diagrams/*.dot`)
+- `/docs` (repository root): **rendered output**, markdown and images only, no code or diagram sources
 
-A documentação descreve o que o código **faz hoje**, não o que deveria fazer. Divergências
-(bugs, gaps) entram como ⚠ / "limitações" / "gaps", nunca como se estivessem corretas.
+The documentation describes what the code **does today**, not what it should do. Divergences
+(bugs, gaps) are listed as ⚠ / "known limitations" / "known gaps", never presented as correct behavior.
+Everything outside `utils/oldder/` is written in English.
 
-## Regra de ouro
+## Golden rule
 
-Sempre que uma mudança em `src/` alterar gramática, tokens, structs da AST, regras semânticas
-ou o fluxo do `main.c`, atualize as fontes **na mesma tarefa** e rode:
+Whenever a change in `src/` alters the grammar, tokens, AST structs, semantic rules
+or the flow of `main.c`, update the sources **in the same change** and run:
 
 ```bash
 python3 utils/docgen/build.py
 ```
 
-Depois, **abra os PNGs gerados** (`docs/images/*.png`) e confira se o layout ficou legível.
+Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout is readable.
 
-## Fontes vs. gerados
+## Sources vs. generated files
 
-- **Fontes (edite):** `utils/docgen/grammar.ebnf`, `utils/docgen/diagrams/*.dot`, `utils/docgen/build.py`,
-  e os textos escritos à mão em `/docs`: `README.md`, `lexical.md`, `semantic.md`
-- **Gerados (nunca edite à mão):** `docs/grammar.md` e tudo em `docs/images/`
-- Não coloque código, `.dot`, `.ebnf` nem scripts em `/docs`. Lá fica só o resultado final.
+- **Sources (edit):** `utils/docgen/grammar.ebnf`, `utils/docgen/diagrams/*.dot`, `utils/docgen/build.py`,
+  and the hand-written texts in `/docs`: `README.md`, `lexical.md`, `semantic.md`
+- **Generated (never edit by hand):** `docs/grammar.md` and everything in `docs/images/`
+- Do not put code, `.dot`, `.ebnf` or scripts in `/docs`. It holds rendered output only.
 
-## Mapa código → documentação
+## Code → documentation map
 
-| Código | Fonte de doc | O que manter em sincronia |
+| Code | Documentation source | What to keep in sync |
 |---|---|---|
-| `src/Parser/Parser.c` | `utils/docgen/grammar.ebnf` | cada função `Parser*` = uma regra; tags `# @ast` apontam para a struct |
-| `src/Parser/includes/Parser.h` | `utils/docgen/diagrams/ast.dot` | structs, campos, enums (`EStatementsType`, `Type`, operadores) |
-| `src/Lexical/lexicalAnalyzer.c` (`nextStageState`) | `utils/docgen/diagrams/lexer.dot`, `docs/lexical.md` | números dos estados = `currentState`; transições; tabela de tokens |
-| `src/Lexical/Scanners.c` | `utils/docgen/diagrams/lexer.dot`, `docs/lexical.md` | classes de caractere (`op`, letras, espaços) |
-| `src/Lexical/includes/Token.h` | `docs/lexical.md` | tabela de tokens (nome + id) |
-| `src/Semantic/Semantic.c` | `utils/docgen/diagrams/semantic.dot`, `docs/semantic.md` | IDs `SEM#xxx` = os de `logSemantic()`; tabelas de tipos; escopos; gaps |
-| `src/main.c`, `src/CodeGen/` | `utils/docgen/diagrams/pipeline.dot` | ordem das fases e status (cores) |
-| feature nova / removida, mudança de build ou CLI | `README.md` (raiz) | exemplo da linguagem, *Features*, *TODO*, comandos de build/run |
+| `src/Parser/Parser.c` | `utils/docgen/grammar.ebnf` | each `Parser*` function = one rule; `# @ast` tags name the struct |
+| `src/Parser/includes/Parser.h` | `utils/docgen/diagrams/ast.dot` | structs, fields (including the typed-AST fields), enums |
+| `src/Lexical/lexicalAnalyzer.c` (`nextStageState`) | `utils/docgen/diagrams/lexer.dot`, `docs/lexical.md` | state numbers = `currentState`; transitions; token table; lexical errors |
+| `src/Lexical/Scanners.c` | `utils/docgen/diagrams/lexer.dot`, `docs/lexical.md` | character classes (`op`, letters, spaces) |
+| `src/Lexical/includes/Token.h` | `docs/lexical.md` | token table (name + id) |
+| `src/Semantic/Semantic.c` | `utils/docgen/diagrams/semantic.dot`, `docs/semantic.md` | `SEM#xxx` IDs = those in `logSemantic()`; type tables; scopes; typed AST; gaps |
+| `src/main.c`, `src/CodeGen/` | `utils/docgen/diagrams/pipeline.dot` | order and status (colors) of the phases |
+| new / removed feature, build or CLI change | `README.md` (root), `CHANGELOG.md` | language example, *Features*, *Roadmap*, build/run commands |
 
-## Convenções
+## Conventions
 
-- **grammar.ebnf**: EBNF com `{}` repetição, `[]` opcional, `"x"` terminal, `MAIÚSCULO` token do léxico.
-  Linhas `## Seção`, `# descrição`, `# @ast Struct`, `# @planned` (regra não implementada: aparece cinza/tracejada).
-  O `build.py --check` falha em regra indefinida e avisa sobre regra inalcançável a partir de `program`.
-- **IDs semânticos**: não renumere. Regra nova = próximo número livre (hoje o último é SEM#015),
-  e o mesmo ID vai no `logSemantic()` do código.
-- **Status**: ✅ implementado · 🟠 parcial · ⬜ não implementado. Nos `.dot`: verde = ok, laranja = parcial,
-  cinza tracejado = não implementado (paleta em `utils/README.md` e `docs/README.md`).
-- **Gaps/limitações** ficam em DOIS lugares: a tabela do `.md` (G1…, L1…) e a nota `⚠` do `.dot`.
-  Ao corrigir, remova dos dois. Não reaproveite IDs.
-- Idioma da documentação: português. Nomes de código ficam como no código.
-- Diagramas usam a fonte `DejaVu Sans` / `DejaVu Sans Mono` e `rankdir=LR`.
+- **grammar.ebnf**: EBNF with `{}` repetition, `[]` optional, `"x"` terminal, `UPPERCASE` lexer token.
+  Lines `## Section`, `# description`, `# @ast Struct`, `# @planned` (rule not implemented: drawn gray / dashed).
+  `build.py --check` fails on undefined rules and warns about rules unreachable from `program`.
+- **Semantic IDs**: never renumber. A new rule takes the next free number (the last one is SEM#017),
+  and the same ID goes into the `logSemantic()` call in the code.
+- **Status**: ✅ implemented · 🟠 partial · ⬜ not implemented. In the `.dot` files: green = working, orange = partial,
+  dashed gray = not implemented (palette in `utils/README.md` and `docs/README.md`).
+- **Gaps / limitations** live in TWO places: the table in the `.md` (G…, L…) and the `⚠` note in the `.dot`.
+  When one is fixed, remove it from both. Never reuse an ID (next free: G10, L8).
+- Diagrams use the `DejaVu Sans` / `DejaVu Sans Mono` fonts and `rankdir=LR`.
 
-## Estrutura de utils/
+## Layout of utils/
 
-- `exemples/general/exemple.code` é usado pelo CI (`.github/workflows`) e pelo `.vscode/launch.json`: **não mova**.
-- `parsing-overview.png` é a imagem de capa do `README.md` da raiz (caminho relativo): **não mova**.
-- `utils/proposals/`: rascunhos de features futuras (`grammar-next.txt`, `memory-management.md`).
-  Quando uma proposta for implementada, passe o conteúdo para `utils/docgen/grammar.ebnf` / `docs/semantic.md` e mova o rascunho para `oldder/`.
-- `oldder/`: material histórico. Não atualize, só consulte. Novos itens obsoletos vão para lá, na subpasta temática.
+- `examples/example.code` is used by CI (`.github/workflows`) and by `.vscode/launch.json`: update both if it moves.
+- `parsing-overview.png` is the cover image of the root `README.md` (relative path): do not move it.
+- `utils/proposals/`: design notes for future features (`grammar-next.txt`, `memory-management.md`).
+  When a proposal is implemented, move its content into `utils/docgen/grammar.ebnf` / `docs/semantic.md` and the note into `oldder/`.
+- `oldder/`: historical material. Do not update it; only read it. New obsolete items go there, in the matching subfolder.
 
-## Testes
+## Tests
 
-`utils/tests/run.sh` roda no CI (normal + `ASAN=1`). Toda correção ou feature ganha casos em
-`utils/tests/valid/` ou `utils/tests/invalid/` (1ª linha `// expect: <trecho da mensagem>`), e a suíte precisa passar antes do commit.
+`utils/tests/run.sh` runs in CI (normal and `ASAN=1`). Every fix or feature gets cases in
+`utils/tests/valid/`, `utils/tests/invalid/` (first line `// expect: <part of the message>`) or
+`utils/tests/types/` (first line `// expect-types: <types>`), and the suite must pass before committing.
 
-## Checklist rápido
+## Checklist
 
-0. [ ] `make && bash utils/tests/run.sh` e `ASAN=1 bash utils/tests/run.sh` passam, com casos novos para a mudança
-1. [ ] Editei a fonte certa (mapa acima)
-2. [ ] `python3 utils/docgen/build.py` rodou sem erro
-3. [ ] Conferi os PNGs gerados
-4. [ ] Atualizei status / gaps no `.md` **e** no `.dot`
-5. [ ] Se uma feature mudou, atualizei *Features* / *TODO* no `README.md` da raiz (o exemplo dele precisa compilar)
-6. [ ] Se mudei a estrutura de `utils/` ou `/docs`, atualizei `utils/README.md`, `docs/README.md` e este arquivo
+0. [ ] `make test` and `ASAN=1 bash utils/tests/run.sh` pass, with new cases for the change
+1. [ ] I edited the right source (map above)
+2. [ ] `python3 utils/docgen/build.py` ran without errors
+3. [ ] I checked the generated PNGs
+4. [ ] I updated status / gaps in the `.md` **and** the `.dot`
+5. [ ] If a feature changed, I updated *Features* / *Roadmap* in the root `README.md` (its example must compile) and `CHANGELOG.md`
+6. [ ] If I changed the layout of `utils/` or `/docs`, I updated `utils/README.md`, `docs/README.md` and this file

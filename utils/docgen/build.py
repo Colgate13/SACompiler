@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """
-SACompiler: gerador da documentação visual.
+SACompiler documentation generator.
 
-    python3 utils/docgen/build.py          # gera tudo
-    python3 utils/docgen/build.py --check  # só valida a gramática
+    python3 utils/docgen/build.py          # generate everything
+    python3 utils/docgen/build.py --check  # only validate the grammar
 
-Entradas (fontes, em utils/docgen/; edite estas):
-    grammar.ebnf        gramática  -> diagramas de sintaxe + docs/grammar.md
-    diagrams/*.dot      diagramas desenhados à mão (pipeline, léxico, AST, semântico)
+Inputs (sources, in utils/docgen/; edit these):
+    grammar.ebnf        grammar -> syntax diagrams + docs/grammar.md
+    diagrams/*.dot      hand-drawn diagrams (pipeline, lexer, AST, semantic)
 
-Saídas (em docs/ na raiz do repo; geradas, NÃO edite):
-    docs/images/grammar/<regra>.svg   um diagrama de sintaxe por regra
-    docs/images/grammar.png           folha com todas as regras
-    docs/images/<nome>.svg|png        cada .dot de diagrams/
-    docs/images/overview.png          pôster com tudo empilhado
-    docs/grammar.md                   regras + descrições + imagens
+Outputs (in docs/ at the repository root; generated, do NOT edit):
+    docs/images/grammar/<rule>.svg    one syntax diagram per rule
+    docs/images/grammar.png           sheet with every rule
+    docs/images/<name>.svg|png        each .dot in diagrams/
+    docs/images/overview.png          poster with everything stacked
+    docs/grammar.md                   rules + descriptions + images
 
-docs/lexical.md, docs/semantic.md e docs/README.md são escritos à mão (não são gerados).
+docs/lexical.md, docs/semantic.md and docs/README.md are written by hand (not generated).
 
-Dependências: Graphviz (`dot`) e ImageMagick (`magick` ou `convert`), este último só para as folhas PNG.
+Requirements: Graphviz (`dot`) and ImageMagick (`magick` or `convert`), the latter only for the PNG sheets.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent          # utils/docgen
 REPO = ROOT.parent.parent
-OUT = REPO / "docs"                              # documentação final
+OUT = REPO / "docs"                              # final documentation
 GRAMMAR = ROOT / "grammar.ebnf"
 DIAGRAMS = ROOT / "diagrams"
 GRAMMAR_MD = OUT / "grammar.md"
@@ -42,10 +42,10 @@ GRAMMAR_IMAGES = IMAGES / "grammar"
 START_RULE = "program"
 DPI = "110"
 
-# Paleta compartilhada com os .dot manuais (mantenha em sincronia com utils/docgen/diagrams/*.dot)
+# Palette shared with the hand-written .dot files (keep in sync with utils/docgen/diagrams/*.dot)
 C_TERMINAL = "#FFF4CC"   # literal: "if", "("
-C_NONTERM = "#DCEBFF"    # regra
-C_TOKEN = "#DFF5E1"      # classe de token do léxico
+C_NONTERM = "#DCEBFF"    # rule
+C_TOKEN = "#DFF5E1"      # lexer token class
 C_PLANNED = "#EEEEEE"
 C_LINE = "#4A5568"
 FONT = "DejaVu Sans"
@@ -53,7 +53,7 @@ MONO = "DejaVu Sans Mono"
 
 
 # --------------------------------------------------------------------------- #
-# Parser de EBNF                                                              #
+# EBNF parser                                                                 #
 # --------------------------------------------------------------------------- #
 @dataclass
 class Rule:
@@ -76,7 +76,7 @@ TOKEN_RE = re.compile(
 
 
 def lex_ebnf(text: str):
-    """Gera tokens (kind, value, line). Linhas '#'/'##' viram DOC/SECTION."""
+    """Yields tokens (kind, value, line). '#'/'##' lines become DOC/SECTION."""
     text = re.sub(r"\(\*.*?\*\)", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
     for lineno, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
@@ -92,7 +92,7 @@ def lex_ebnf(text: str):
                 break
             m = TOKEN_RE.match(line, pos)
             if not m:
-                raise SyntaxError(f"grammar.ebnf:{lineno}: caractere inesperado {line[pos:].strip()[:10]!r}")
+                raise SyntaxError(f"grammar.ebnf:{lineno}: unexpected character {line[pos:].strip()[:10]!r}")
             pos = m.end()
             kind = m.lastgroup
             yield (kind.upper(), m.group(kind), lineno)
@@ -110,7 +110,7 @@ class EbnfParser:
     def take(self, kind=None, value=None):
         tok = self.toks[self.i]
         if (kind and tok[0] != kind) or (value and tok[1] != value):
-            raise SyntaxError(f"grammar.ebnf:{tok[2]}: esperado {value or kind}, achei {tok[1]!r}")
+            raise SyntaxError(f"grammar.ebnf:{tok[2]}: expected {value or kind}, found {tok[1]!r}")
         self.i += 1
         return tok
 
@@ -169,7 +169,7 @@ class EbnfParser:
             else:
                 break
         if not items:
-            raise SyntaxError(f"grammar.ebnf:{self.peek()[2]}: expressão vazia")
+            raise SyntaxError(f"grammar.ebnf:{self.peek()[2]}: empty expression")
         return items[0] if len(items) == 1 else ("seq", items)
 
 
@@ -219,11 +219,11 @@ def validate(rules: list[Rule]) -> list[str]:
     seen = set()
     for r in rules:
         if r.name in seen:
-            errors.append(f"regra duplicada: {r.name}")
+            errors.append(f"duplicate rule: {r.name}")
         seen.add(r.name)
         for ref in refs(r.expr) - names:
-            errors.append(f"{r.name}: referencia regra inexistente '{ref}'")
-    # alcançabilidade a partir de START_RULE
+            errors.append(f"{r.name}: references undefined rule '{ref}'")
+    # reachability from START_RULE
     by_name = {r.name: r for r in rules}
     reach, stack = set(), [START_RULE]
     while stack:
@@ -234,14 +234,14 @@ def validate(rules: list[Rule]) -> list[str]:
         stack.extend(refs(by_name[n].expr))
     for r in rules:
         if r.name not in reach and not r.planned:
-            warnings.append(f"regra inalcançável a partir de '{START_RULE}': {r.name}")
+            warnings.append(f"rule unreachable from '{START_RULE}': {r.name}")
     for w in warnings:
-        print(f"  aviso: {w}")
+        print(f"  warning: {w}")
     return errors
 
 
 # --------------------------------------------------------------------------- #
-# Diagrama de sintaxe (railroad) em Graphviz                                 #
+# Syntax (railroad) diagram in Graphviz                                      #
 # --------------------------------------------------------------------------- #
 class Railroad:
     def __init__(self, rule: Rule):
@@ -281,7 +281,7 @@ class Railroad:
         fill = C_PLANNED if self.rule.planned else C_NONTERM
         return self.node(
             f'shape=box style="filled" fillcolor="{fill}" label="{v}" URL="{v}.svg" '
-            f'tooltip="ir para {v}"{dashed.replace("rounded,", "")}'
+            f'tooltip="go to {v}"{dashed.replace("rounded,", "")}'
         )
 
     def build(self, expr, src, dst):
@@ -312,14 +312,14 @@ class Railroad:
             j1, j2 = self.junction(), self.junction()
             self.edge(src, j1)
             self.build(expr[1], j1, j2)
-            self.edge(j1, j2, "back")   # desenhado j1->j2 com seta invertida = volta
-            self.edge(j1, j2, "skip")   # zero ocorrências
+            self.edge(j1, j2, "back")   # drawn j1->j2 with a reversed arrow = loop back
+            self.edge(j1, j2, "skip")   # zero occurrences
             self.edge(j2, dst)
         else:
             raise ValueError(k)
 
     def collapse(self):
-        """Remove junções supérfluas (1 entrada normal, 1 saída normal)."""
+        """Removes redundant junctions (1 normal input, 1 normal output)."""
         changed = True
         while changed:
             changed = False
@@ -358,13 +358,13 @@ class Railroad:
                 is_junction_target = self.nodes.get(b, "").startswith("shape=point")
                 out.append(f"  {a} -> {b}" + (" [arrowhead=none]" if is_junction_target else "") + ";")
         if self.rule.planned:
-            out.append('  label="(planejado: ainda não implementado)"; fontcolor="#718096"; fontsize=11; labeljust=l;')
+            out.append('  label="(planned: not implemented yet)"; fontcolor="#718096"; fontsize=11; labeljust=l;')
         out.append("}")
         return "\n".join(out)
 
 
 # --------------------------------------------------------------------------- #
-# Renderização                                                                #
+# Rendering                                                                   #
 # --------------------------------------------------------------------------- #
 def run_dot(source: str, out_base: Path, formats=("svg", "png")):
     for fmt, extra in (("svg", []), ("png", [f"-Gdpi={DPI}"])):
@@ -385,7 +385,7 @@ def magick_cmd() -> list[str] | None:
 def stack_pngs(pngs: list[Path], out: Path, titles: list[str] | None = None, gap=30):
     im = magick_cmd()
     if not im:
-        print("  aviso: ImageMagick não encontrado; pulando", out.name)
+        print("  warning: ImageMagick not found; skipping", out.name)
         return
     args = [*im, "-background", "white"]
     for i, p in enumerate(pngs):
@@ -402,27 +402,27 @@ def stack_pngs(pngs: list[Path], out: Path, titles: list[str] | None = None, gap
 
 def write_grammar_md(rules: list[Rule]):
     lines = [
-        "<!-- ARQUIVO GERADO. NÃO EDITE. Fonte: utils/docgen/grammar.ebnf",
-        "     Regenerar: python3 utils/docgen/build.py -->",
+        "<!-- GENERATED FILE. DO NOT EDIT. Source: utils/docgen/grammar.ebnf",
+        "     Regenerate: python3 utils/docgen/build.py -->",
         "",
-        "# Gramática do SACompiler",
+        "# SACompiler grammar",
         "",
-        "Gramática **real** implementada em `src/Parser/Parser.c`.",
-        "Folha completa: [`grammar.png`](images/grammar.png).",
+        "The grammar **actually** implemented by `src/Parser/Parser.c`.",
+        "Full sheet: [`grammar.png`](images/grammar.png).",
         "",
-        "Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) · 🟩 token do léxico · "
-        "⬜ tracejado = planejado · linha azul = repetição · linha tracejada = pode pular.",
+        "Diagram legend: 🟨 literal terminal · 🟦 rule (clickable in the SVG) · 🟩 lexer token · "
+        "⬜ dashed = planned · blue line = repetition · dashed line = may be skipped.",
         "",
-        "## Índice",
+        "## Contents",
         "",
     ]
-    lines += [f"- [`{r.name}`](#{r.name}){' *(planejado)*' if r.planned else ''}" for r in rules]
+    lines += [f"- [`{r.name}`](#{r.name}){' *(planned)*' if r.planned else ''}" for r in rules]
     section = None
     for r in rules:
         if r.section != section:
             section = r.section
             lines += ["", f"## {section}"]
-        lines += ["", f'<a id="{r.name}"></a>', f"### `{r.name}`" + (" *(planejado)*" if r.planned else ""), ""]
+        lines += ["", f'<a id="{r.name}"></a>', f"### `{r.name}`" + (" *(planned)*" if r.planned else ""), ""]
         if r.docs:
             lines += [" ".join(r.docs), ""]
         if r.ast:
@@ -433,25 +433,25 @@ def write_grammar_md(rules: list[Rule]):
 
 def main():
     check_only = "--check" in sys.argv
-    print(f"• lendo {GRAMMAR.relative_to(REPO)}")
+    print(f"• reading {GRAMMAR.relative_to(REPO)}")
     rules = EbnfParser(GRAMMAR.read_text(encoding="utf-8")).parse()
     errors = validate(rules)
     if errors:
         for e in errors:
-            print(f"  ERRO: {e}")
+            print(f"  ERROR: {e}")
         sys.exit(1)
-    print(f"  {len(rules)} regras OK")
+    print(f"  {len(rules)} rules OK")
     if check_only:
         return
     if not shutil.which("dot"):
-        sys.exit("Graphviz (dot) não encontrado. Instale: sudo apt install graphviz")
+        sys.exit("Graphviz (dot) not found. Install it, e.g. sudo apt install graphviz")
 
     GRAMMAR_IMAGES.mkdir(parents=True, exist_ok=True)
     for old in GRAMMAR_IMAGES.glob("*"):
         old.unlink()
 
-    print(f"• diagramas de sintaxe -> {GRAMMAR_IMAGES.relative_to(REPO)}")
-    with tempfile.TemporaryDirectory() as tmp:   # PNGs por regra só servem para montar a folha
+    print(f"• syntax diagrams -> {GRAMMAR_IMAGES.relative_to(REPO)}")
+    with tempfile.TemporaryDirectory() as tmp:   # per-rule PNGs are only used to build the sheet
         tmp = Path(tmp)
         for r in rules:
             src = Railroad(r).dot()
@@ -459,7 +459,7 @@ def main():
             run_dot(src, tmp / r.name, formats=("png",))
         stack_pngs([tmp / f"{r.name}.png" for r in rules], IMAGES / "grammar.png", gap=12)
 
-    print(f"• diagramas manuais ({DIAGRAMS.relative_to(REPO)}/*.dot)")
+    print(f"• hand-drawn diagrams ({DIAGRAMS.relative_to(REPO)}/*.dot)")
     manual = sorted(DIAGRAMS.glob("*.dot"))
     for d in manual:
         run_dot(d.read_text(encoding="utf-8"), IMAGES / d.stem)
@@ -469,12 +469,12 @@ def main():
     write_grammar_md(rules)
 
     print("• overview.png")
-    order = [("pipeline", "1. Pipeline do compilador"), ("lexer", "2. Análise léxica"),
-             ("ast", "3. AST (saída do parser)"), ("semantic", "4. Análise semântica")]
+    order = [("pipeline", "1. Compiler pipeline"), ("lexer", "2. Lexical analysis"),
+             ("ast", "3. AST (parser output)"), ("semantic", "4. Semantic analysis")]
     parts = [(IMAGES / f"{n}.png", t) for n, t in order if (IMAGES / f"{n}.png").exists()]
-    parts.append((IMAGES / "grammar.png", f"{len(parts) + 1}. Gramática"))
+    parts.append((IMAGES / "grammar.png", f"{len(parts) + 1}. Grammar"))
     stack_pngs([p for p, _ in parts], IMAGES / "overview.png", titles=[t for _, t in parts], gap=60)
-    print("pronto ✔")
+    print("done ✔")
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@
 <!-- n9 -->
 <g id="node5" class="node">
 <title>n9</title>
-<g id="a_node5"><a xlink:href="function_call.svg" xlink:title="ir para function_call">
+<g id="a_node5"><a xlink:href="function_call.svg" xlink:title="go to function_call">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="329.6,-162 237.6,-162 237.6,-138 329.6,-138 329.6,-162"/>
 <text text-anchor="middle" x="283.6" y="-146.9" font-family="DejaVu Sans" font-size="12.00">function_call</text>
 </a>
@@ -95,7 +95,7 @@
 <!-- n26 -->
 <g id="node11" class="node">
 <title>n26</title>
-<g id="a_node11"><a xlink:href="unary_operator.svg" xlink:title="ir para unary_operator">
+<g id="a_node11"><a xlink:href="unary_operator.svg" xlink:title="go to unary_operator">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="217.6,-24 107.6,-24 107.6,0 217.6,0 217.6,-24"/>
 <text text-anchor="middle" x="162.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">unary_operator</text>
 </a>
@@ -134,7 +134,7 @@
 <!-- n21 -->
 <g id="node9" class="node">
 <title>n21</title>
-<g id="a_node9"><a xlink:href="expression.svg" xlink:title="ir para expression">
+<g id="a_node9"><a xlink:href="expression.svg" xlink:title="go to expression">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="323.6,-65 243.6,-65 243.6,-41 323.6,-41 323.6,-65"/>
 <text text-anchor="middle" x="283.6" y="-49.9" font-family="DejaVu Sans" font-size="12.00">expression</text>
 </a>
@@ -167,7 +167,7 @@
 <!-- n27 -->
 <g id="node12" class="node">
 <title>n27</title>
-<g id="a_node12"><a xlink:href="factor.svg" xlink:title="ir para factor">
+<g id="a_node12"><a xlink:href="factor.svg" xlink:title="go to factor">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="310.6,-26 256.6,-26 256.6,-2 310.6,-2 310.6,-26"/>
 <text text-anchor="middle" x="283.6" y="-10.9" font-family="DejaVu Sans" font-size="12.00">factor</text>
 </a>

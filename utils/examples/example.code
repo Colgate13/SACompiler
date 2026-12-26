@@ -249,10 +249,8 @@ fn int square(int n) {
 fn int sumOfSquares(int x, int y) {
   var int sqX;
   var int sqY;
-  // sqX = square(x);
-  // sqY = square(y);
-  sqX = x * x;
-  sqY = y * y;
+  sqX = square(x);
+  sqY = square(y);
   return sqX + sqY;
 }
 
@@ -265,7 +263,7 @@ fn int max(int a, int b) {
   }
 }
 
-// Function with recursive logic (declaration only)
+// Recursive function
 fn int fibonacci(int n) {
   if (n == 0) {
     return 0;
@@ -273,8 +271,7 @@ fn int fibonacci(int n) {
     return 1;
   } else {
     var int result;
-    // result = fibonacci(n - 1) + fibonacci(n - 2);
-    result = 0;
+    result = fibonacci(n - 1) + fibonacci(n - 2);
     return result;
   }
 }
@@ -305,7 +302,7 @@ fn int complexCalc(int x, int y) {
 
 
 // ===================================
-// --- Function Calls (NOT IMPLEMENTED YET) ---
+// --- Function Calls ---
 // ===================================
 
 // Testing basic function calls
@@ -373,3 +370,15 @@ print("(5 + 3) * (5 - 3) =");
 print(complexResult);
 
 print("Functions test complete!");
+
+// Recursion and composition
+print("fibonacci(10) =");
+print(fibonacci(10));
+print(sumOfSquares(3, 4));
+
+// A call can stand alone as a statement (the value is discarded)
+max(1, 2);
+
+// Unary operators: - and + on numbers, ! on int
+print(-average(1, 2, 3));
+print(!(resultAdd > 100));

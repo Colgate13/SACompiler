@@ -1,14 +1,14 @@
-<!-- ARQUIVO GERADO. NÃO EDITE. Fonte: utils/docgen/grammar.ebnf
-     Regenerar: python3 utils/docgen/build.py -->
+<!-- GENERATED FILE. DO NOT EDIT. Source: utils/docgen/grammar.ebnf
+     Regenerate: python3 utils/docgen/build.py -->
 
-# Gramática do SACompiler
+# SACompiler grammar
 
-Gramática **real** implementada em `src/Parser/Parser.c`.
-Folha completa: [`grammar.png`](images/grammar.png).
+The grammar **actually** implemented by `src/Parser/Parser.c`.
+Full sheet: [`grammar.png`](images/grammar.png).
 
-Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) · 🟩 token do léxico · ⬜ tracejado = planejado · linha azul = repetição · linha tracejada = pode pular.
+Diagram legend: 🟨 literal terminal · 🟦 rule (clickable in the SVG) · 🟩 lexer token · ⬜ dashed = planned · blue line = repetition · dashed line = may be skipped.
 
-## Índice
+## Contents
 
 - [`program`](#program)
 - [`statement`](#statement)
@@ -34,14 +34,14 @@ Legenda dos diagramas: 🟨 terminal literal · 🟦 regra (clicável no SVG) ·
 - [`unary_operator`](#unary_operator)
 - [`type`](#type)
 
-## Programa
+## Program
 
 <a id="program"></a>
 ### `program`
 
-Sequência de statements até EOF (um arquivo vazio é um programa válido). "program" e "end" não são palavras-chave. Um "}" sem bloco aberto é erro.
+Sequence of statements up to EOF (an empty file is a valid program). "program" and "end" are not keywords. A "}" with no open block is an error.
 
-**AST:** `Program -> StatementTail (lista ligada)`
+**AST:** `Program -> StatementTail (linked list)`
 
 ```ebnf
 program = { statement } EOF ;
@@ -52,9 +52,9 @@ program = { statement } EOF ;
 <a id="statement"></a>
 ### `statement`
 
-O parser decide pelo primeiro token: palavra-chave ("fn", "if", "print", "var", "return"), IDENTIFIER ou "{" (bloco). Depois de um IDENTIFIER, "=" é atribuição e "(" é chamada. Comentários são removidos pelo léxico. Statements terminados em ";" exigem o ";" ("Expected ; after ...").
+The parser decides on the first token: a keyword ("fn", "if", "print", "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means assignment and "(" means a call. Comments are removed by the lexer. Statements ending in ";" require it ("Expected ; after ...").
 
-**AST:** `Statement (campo type = EStatementsType)`
+**AST:** `Statement (field type = EStatementsType)`
 
 ```ebnf
 statement = variable_declaration
@@ -107,7 +107,7 @@ assignment = IDENTIFIER "=" expression ";" ;
 <a id="call_statement"></a>
 ### `call_statement`
 
-Chamada solta: o valor de retorno é descartado. Só chamadas podem ficar sozinhas: "1 + 2;" ou "a;" são erro de sintaxe.
+A call used as a statement: the return value is discarded. Only calls can stand alone: "1 + 2;" or "a;" are syntax errors.
 
 **AST:** `Statement.function_call (type = CALL_STATEMENT)`
 
@@ -131,7 +131,7 @@ print_statement = "print" "(" expression ")" ";" ;
 <a id="if_statement"></a>
 ### `if_statement`
 
-then/else podem ser qualquer statement (inline ou bloco). "else if" funciona porque o else recebe um if_statement.
+then/else can be any statement (inline or block). "else if" works because the else branch takes an if_statement.
 
 **AST:** `IfStatement (then_statement / else_statement)`
 
@@ -144,7 +144,7 @@ if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
 <a id="function_declaration"></a>
 ### `function_declaration`
 
-Precisa ser declarada antes de ser chamada (recursão funciona). Todo caminho do corpo precisa terminar em return (SEM#016).
+Must be declared before it is called (recursion works). Every path through the body must end in a return (SEM#016).
 
 **AST:** `FunctionDeclarationStatement`
 
@@ -157,7 +157,7 @@ function_declaration = "fn" type IDENTIFIER "(" [ parameter_list ] ")" block ;
 <a id="parameter_list"></a>
 ### `parameter_list`
 
-**AST:** `ParameterTail (lista ligada)`
+**AST:** `ParameterTail (linked list)`
 
 ```ebnf
 parameter_list = parameter { "," parameter } ;
@@ -187,12 +187,12 @@ return_statement = "return" expression ";" ;
 
 ![return_statement](images/grammar/return_statement.svg)
 
-## Expressões
+## Expressions
 
 <a id="expression"></a>
 ### `expression`
 
-No máximo UM operador relacional por expressão (sem && / ||).
+At most ONE relational operator per expression (no && / ||).
 
 **AST:** `Expression (arithmetic_expression + operator_relational?)`
 
@@ -205,9 +205,9 @@ expression = arithmetic_expression [ relational_operator arithmetic_expression ]
 <a id="arithmetic_expression"></a>
 ### `arithmetic_expression`
 
-+ e - (menor precedência, associativo à esquerda).
++ and - (lowest precedence, left-associative).
 
-**AST:** `ArithmeticExpression -> ArithmeticExpressionTail (lista ligada)`
+**AST:** `ArithmeticExpression -> ArithmeticExpressionTail (linked list)`
 
 ```ebnf
 arithmetic_expression = term { add_operator term } ;
@@ -218,9 +218,9 @@ arithmetic_expression = term { add_operator term } ;
 <a id="term"></a>
 ### `term`
 
-*, / e % (maior precedência).
+*, / and % (higher precedence).
 
-**AST:** `Term -> TermTail (lista ligada)`
+**AST:** `Term -> TermTail (linked list)`
 
 ```ebnf
 term = factor { mult_operator factor } ;
@@ -231,7 +231,7 @@ term = factor { mult_operator factor } ;
 <a id="factor"></a>
 ### `factor`
 
-IDENTIFIER seguido de "(" é chamada de função; sem "(" é variável.
+IDENTIFIER followed by "(" is a function call; without "(" it is a variable.
 
 **AST:** `Factor (number | identifier | string | expression | unary_operator+factor | function_call)`
 
@@ -249,7 +249,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Chamada de função dentro de expressões (x = f(1); print(f(2)); if (f(3) > 0) ...). Argumentos vazios usam lookahead: ParserFunctionCall espia o token depois de "(". Semântico: SEM#012–#015 (função existe, aridade, tipos dos argumentos, função não é valor).
+Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value).
 
 **AST:** `FunctionCall`
 
@@ -262,7 +262,7 @@ function_call = IDENTIFIER "(" [ argument_list ] ")" ;
 <a id="argument_list"></a>
 ### `argument_list`
 
-**AST:** `ArgumentTail (lista ligada, um nó por argumento)`
+**AST:** `ArgumentTail (linked list, one node per argument)`
 
 ```ebnf
 argument_list = expression { "," expression } ;
@@ -270,7 +270,7 @@ argument_list = expression { "," expression } ;
 
 ![argument_list](images/grammar/argument_list.svg)
 
-## Operadores e tipos
+## Operators and types
 
 <a id="relational_operator"></a>
 ### `relational_operator`
@@ -312,6 +312,8 @@ mult_operator = "*" | "/" | "%" ;
 
 <a id="unary_operator"></a>
 ### `unary_operator`
+
++ and - need a number, ! needs an int (SEM#017).
 
 **AST:** `Factor.unary_operator (char*)`
 

@@ -34,7 +34,7 @@
 <!-- n7 -->
 <g id="node4" class="node">
 <title>n7</title>
-<g id="a_node4"><a xlink:href="type.svg" xlink:title="ir para type">
+<g id="a_node4"><a xlink:href="type.svg" xlink:title="go to type">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="324,-24 270,-24 270,0 324,0 324,-24"/>
 <text text-anchor="middle" x="297" y="-8.9" font-family="DejaVu Sans" font-size="12.00">type</text>
 </a>

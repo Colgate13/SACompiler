@@ -17,7 +17,7 @@
 <!-- n5 -->
 <g id="node3" class="node">
 <title>n5</title>
-<g id="a_node3"><a xlink:href="factor.svg" xlink:title="ir para factor">
+<g id="a_node3"><a xlink:href="factor.svg" xlink:title="go to factor">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="128,-62 74,-62 74,-38 128,-38 128,-62"/>
 <text text-anchor="middle" x="101" y="-46.9" font-family="DejaVu Sans" font-size="12.00">factor</text>
 </a>
@@ -63,7 +63,7 @@
 <!-- n9 -->
 <g id="node6" class="node">
 <title>n9</title>
-<g id="a_node6"><a xlink:href="mult_operator.svg" xlink:title="ir para mult_operator">
+<g id="a_node6"><a xlink:href="mult_operator.svg" xlink:title="go to mult_operator">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="273.6,-24 171.6,-24 171.6,0 273.6,0 273.6,-24"/>
 <text text-anchor="middle" x="222.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">mult_operator</text>
 </a>
@@ -84,7 +84,7 @@
 <!-- n10 -->
 <g id="node7" class="node">
 <title>n10</title>
-<g id="a_node7"><a xlink:href="factor.svg" xlink:title="ir para factor">
+<g id="a_node7"><a xlink:href="factor.svg" xlink:title="go to factor">
 <polygon fill="#dcebff" stroke="#4a5568" stroke-width="1.1" points="347.6,-24 293.6,-24 293.6,0 347.6,0 347.6,-24"/>
 <text text-anchor="middle" x="320.6" y="-8.9" font-family="DejaVu Sans" font-size="12.00">factor</text>
 </a>

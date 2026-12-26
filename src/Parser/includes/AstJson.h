@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Declaração das funções de conversão
+// AST to JSON conversion functions
 cJSON *AstConsumerTerm(Term *term);
 cJSON *AstConsumerIdentifier(Identifier *identifier);
 cJSON *AstConsumerExpression(Expression *expr);
