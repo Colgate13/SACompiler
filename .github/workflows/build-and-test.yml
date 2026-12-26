@@ -54,6 +54,14 @@ jobs:
       - name: Validate the grammar
         run: make docs-check
 
+      # C leaves the evaluation order of call arguments unspecified: clang and
+      # gcc differ. A gcc build catches code that relies on one of them.
+      - name: Build and test with gcc (warnings are errors)
+        run: |
+          make clean
+          make CC=gcc CFLAGS="-g -Wall -Wextra -Werror"
+          make CC=gcc test-frontend test-cli test-run
+
       - name: Upload the AST of the main example
         uses: actions/upload-artifact@v4
         with:
