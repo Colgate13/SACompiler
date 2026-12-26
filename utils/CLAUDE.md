@@ -38,7 +38,7 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 | `src/Lexical/includes/Token.h` | `docs/lexical.md` | token table (name + id) |
 | `src/Semantic/Semantic.c` | `utils/docgen/diagrams/semantic.dot`, `docs/semantic.md` | `SEM#xxx` IDs = those in `logSemantic()`; type tables; scopes; typed AST; gaps |
 | `src/main.c`, `src/CodeGen/`, `src/Driver/` | `utils/docgen/diagrams/pipeline.dot`, `docs/codegen.md` | order and status (colors) of the phases; status table of code generation |
-| `src/CodeGen/LLVM/LLVMBackend.c` | `docs/codegen.md` | lowering status, semantics table, known limitations (C…) |
+| `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | `docs/codegen.md` | lowering status, lowering notes (variables, control flow), semantics table, requirements for the lowering tickets, known limitations (C…) |
 | `src/Driver/Options.c`, `src/Driver/Config.c` | `docs/codegen.md`, `README.md` | CLI options, configuration keys and defaults |
 | `runtime/` | `docs/codegen.md` | runtime symbols, ABI, double format |
 | new / removed feature, build or CLI change | `README.md` (root), `CHANGELOG.md` | language example, *Features*, *Roadmap*, build/run commands |

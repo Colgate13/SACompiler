@@ -18,8 +18,8 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | Driver (CLI, config, phase log) | `src/main.c`, `src/Driver/` | ✅ | options, `-C` / `--config`, dumps, `--stop-after`, `-v`, `--time-phases` |
 | Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
-| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, a `DILexicalBlock` per `{}` block; subprograms of user functions come with their lowering |
-| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of `int` and `double` (CG1, CG2); variable declarations, assignments and blocks; `int` and `double` literals, variable reads, `+ - * / %`, the six comparisons, unary `- + !`, int → double promotion, division-by-zero panic. `if`, functions, returns and call statements, `string` operations, string literals and calls inside expressions are rejected with a positioned `CodeGen` error |
+| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block; subprograms of user functions come with their lowering |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of `int` and `double` (CG1, CG2); variable declarations, assignments and blocks; `if` / `else` and else-if chains (CG3); `int` and `double` literals, variable reads, `+ - * / %`, the six comparisons, unary `- + !`, int → double promotion, division-by-zero panic. Functions, returns and call statements, `string` operations, string literals and calls inside expressions are rejected with a positioned `CodeGen` error |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
@@ -63,6 +63,31 @@ is in later). A binary operator whose partial result is `double` (`TermTail` / `
 does not. One helper (`convertValue`) performs every implicit conversion from the AST types; assignments call it with
 `target_type`, and the function ticket will call it for arguments (parameter type) and returns (`target_type`).
 
+**Control flow.** `if` is lowered to basic blocks named after their role:
+
+```
+  <condition>                       ; may branch to div.zero panic blocks
+  br i1 %cond, label %if.then, label %if.else   ; %if.end when there is no else
+if.then:  <then statement>   br label %if.end
+if.else:  <else statement>   br label %if.end   ; an else-if repeats the pattern here
+if.end:   <statements after the if>
+```
+
+The condition is an `i1`: a comparison (`a < b`, `x == 0.5`) is branched on directly, without the `zext` to `int`
+and the compare with 0 an expression would get; any other `int` condition is `icmp ne x, 0` in `int.bits`, so with
+`int.bits = 8` a value that wraps to 0 is false. Each branch is a scope, as in the semantic analysis (SEM#003): a
+declaration that is the whole then or else statement (`if (c) var int t; else var double t;`) is a local, even at
+the top level of the program, and is popped after its branch; with `-g` such a branch gets a `DILexicalBlock` of its
+own. An else-if chain is lowered in a loop, not by recursion, and all its branches fall through to one shared
+`if.end`. Each block is moved to the end of the function when the lowering enters it, so the blocks of a nested `if`
+appear inside their branch and `if.end` after the whole chain. A branch only gets its `br` to `if.end` when its last
+block has no terminator yet, so a branch that ends in `return` (function ticket) stays valid. `if.end` is kept even
+when no branch reaches it: the statements after the `if` are then dead code in a block without predecessors, which
+is valid IR, but the function lowering must still terminate that block (`unreachable`, or the `ret` it adds anyway).
+Branches never produce `phi` nodes themselves: variables live in memory and `mem2reg` builds the `phi`s
+(`opt.level ≥ 1`). `LLVMVerifyModule` checks every module after lowering and after optimization, so a block without
+terminator or a branch to a missing block is an internal compiler error, never a silent miscompilation.
+
 The per-function state (function, entry block, last `alloca`, block depth, whether depth 0 declares globals, the
 height of the variable stack and the enclosing DWARF scope) is one `FunctionContext` (`LLVMInternal.h`). Only
 `llvmEnterFunction` / `llvmLeaveFunction` change it: entering saves the enclosing context and starts a fresh one,
@@ -101,7 +126,7 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | `"a" + 1` | the number is converted to a string directly, `int` in decimal (`sa_int_to_str`) and `double` with the format below (`sa_double_to_str`), then `sa_str_concat` |
 | Comparisons | yield `int` 0 / 1 (`icmp` / `fcmp` + `zext`) |
 | `!x` | same as `x == 0` |
-| `if (x)` | the condition (`int`) is true when `x != 0` |
+| `if (x)` | the condition (`int`, SEM#003) is true when `x != 0` in `int.bits`; a comparison is branched on directly. Exactly one branch runs; the conditions of an else-if chain are evaluated in order and stop at the first true one, so a division by zero in a later condition or in a branch that does not run never panics. Each branch is a scope: a declaration that is the whole then or else statement is a local, even at the top level |
 | Calls | call statements discard the value; nested and recursive calls are ordinary LLVM calls |
 
 ### Runtime library (`runtime/`)
@@ -293,6 +318,15 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   (`cg2_runtime_*`); at `opt.level = 0` the guards run (`cg2_runtime_guards_emitted` checks they are emitted). At
   `opt.level = 3` the optimizer may still fold values stored in internal globals; those cases check that it does not
   exploit undefined behavior.
+- ✅ (CG3) `if` / `else`: execution tests for every branch shape (with and without else, inline and block branches,
+  else-if chains with and without a final else, nested ifs and the dangling else, empty branches), every condition
+  shape (non-zero and negative ints, the six comparisons, `!`, arithmetic, `double` and mixed comparisons with NaN),
+  conditions in `int.bits = 8` and `64`, branch scopes, panics in conditions and branches (and none in branches that do
+  not run), `-g` lexical blocks, IR shape (`cg3_ir_shape`) and a configuration matrix (`cg3_matrix_*`). `cli.sh`
+  compiles and runs 99998 nested if / else (20000 under ASan) and a 20000-branch else-if chain (one `if.end`),
+  checks that LLVM's `mem2reg` turns a variable written in both branches into a `phi`, and stops `gdb` in a branch.
+- The function ticket must terminate the last block of a function when the lowering of its body leaves it without
+  terminator (an `if.end` that no branch reaches when both branches return).
 - The function ticket must call `convertValue` for arguments (parameter type) and returns (`target_type`), with
   execution tests for both (an `int` argument to a `double` parameter, an `int` value returned from a function
   returning `double`), and lower each function between `llvmEnterFunction(..., globalScope = 0, ...)` and
@@ -311,7 +345,7 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | ID | Limitation |
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
-| C2 | `if`, function declarations, returns and call statements, string literals, `string` operations (concatenation, comparison, `print`) and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet"). Declaring, copying and reading `string` variables works |
+| C2 | function declarations, returns and call statements, string literals, `string` operations (concatenation, comparison, `print`) and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet"). Declaring, copying and reading `string` variables works |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |

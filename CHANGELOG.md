@@ -8,6 +8,12 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Code generation (CG3): `if` / `else`, inline or block branches, nested ifs and else-if chains, lowered to basic blocks
+  (`if.then`, `if.else`, `if.end`). A comparison condition is branched on directly, any other `int` condition is tested
+  against 0 in `int.bits`. Each branch is a scope (a declaration as the whole branch is a local, even at the top
+  level). An else-if chain is lowered in a loop with one shared `if.end`, so 20000-branch chains compile in linear
+  time; 99998 nested if / else compile within the stack budget. With `-g`, a branch that is not a block gets its own
+  DWARF lexical block.
 - Code generation (CG2): variables and doubles. Top-level variables are internal LLVM globals (`@g.<name>`,
   zero-initialized), variables declared in blocks are `alloca`s in the entry block set to their zero value where they
   are declared; blocks open a scope (sibling blocks may reuse a name with another type). Assignments, variable reads,
