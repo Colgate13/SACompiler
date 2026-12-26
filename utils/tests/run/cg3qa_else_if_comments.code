@@ -1,0 +1,6 @@
+// QA CG3: comments between 'else' and 'if', and an else-if split across lines.
+// expect-output: 2
+var int x;
+if (x) print(1); // c
+else /* c */ if (x == 0)
+  print(2);

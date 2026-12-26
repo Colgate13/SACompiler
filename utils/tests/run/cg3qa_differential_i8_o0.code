@@ -1,0 +1,454 @@
+// QA CG3: random nested if / else program (generator seed 415), expected output
+// produced by the equivalent C program compiled with clang -fwrapv and int8_t.
+// compile-flags: -C int.bits=8 -C opt.level=0
+// expect-output: 2
+// expect-output: -7
+// expect-output: 0
+// expect-output: 0
+// expect-output: 33
+// expect-output: 1
+// expect-output: 3
+// expect-output: 37
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: -1
+// expect-output: 0
+// expect-output: -42
+// expect-output: 0
+// expect-output: 100
+// expect-output: 3
+// expect-output: 0
+var int a;
+var int b;
+var int c;
+var double d;
+var double e;
+a = 3;
+b = -7;
+c = 0;
+d = 0.5;
+e = 0.0 / 0.0;
+{
+  var int l1;
+  print(2);
+}
+c = a;
+c = a;
+print(b);
+if (e <= (5 / -3)) {
+  print(c);
+}
+c = (!(c * c));
+if ((c - (a % -3))) {
+  if (d == (0 / 3)) {
+  } else if (((- c) % 5)) {
+  } else {
+    if (b) {
+    } else {
+      print((- 13));
+      c = (-1 + (b * c));
+    }
+    c = ((b * 100) + (b - c));
+  }
+}
+print(c);
+print((!(a + b)));
+{
+  var int l2;
+  if (l2 <= (!(!c))) {
+    {
+      var int l3;
+      if (e <= (!2)) {
+        b = c;
+      } else if ((!(l3 / 2))) {
+        {
+          var int l4;
+          print((- (100 / -3)));
+          if ((- l3) <= ((-1 % -3) * (- l3))) {
+          }
+        }
+        print(((c * 13) + (3 / 2)));
+      }
+      if (0 >= (-1 - a)) {
+      } else if (d > l2) {
+        print(((- 5) + l2));
+      } else {
+      }
+    }
+    {
+      var int l5;
+      if (((b % 7) - (l2 * a))) {
+        if (d >= (b / -3)) {
+          a = ((1 * l2) - a);
+        }
+        if (((c * 100) % 5)) {
+          l2 = b;
+          l5 = l2;
+        } else {
+          if ((!(l2 - c)) != ((1 * 0) + (b + c))) {
+            l5 = ((a / -3) % -3);
+            print(((b * 1) + (- b)));
+          } else {
+          }
+          if (((b - 5) / 7) <= 100) {
+            print(((l2 * b) - 2));
+          }
+        }
+      } else if (l5) {
+      } else {
+        {
+          var int l6;
+          if (a > ((2 * 3) + (!l2))) {
+            l5 = ((a * l2) % 7);
+          } else {
+          }
+        }
+      }
+      l5 = l5;
+    }
+  } else {
+  }
+  print(a);
+  {
+    var int l7;
+    if ((- (a * 0)) <= (- b)) {
+      b = (0 - (13 + 5));
+      print(((13 % 2) - (b + b)));
+    } else {
+      if (7 == a) {
+        if ((b % -3) > c) {
+          if ((!b)) {
+          } else {
+          }
+        }
+        print(((l7 + -1) / 5));
+      }
+      print(((!1) - l2));
+    }
+  }
+}
+if (e == (b % -3)) {
+}
+if ((- b) != b) {
+  if (b == (2 - (100 - 3))) {
+  }
+  print(1);
+}
+a = (- (b / 5));
+if ((!(2 / 7))) {
+  b = ((!b) + c);
+  if (c <= (a % 3)) {
+    {
+      var int l8;
+      if (e < (- 13)) {
+        print(((l8 / -3) - (1 % 7)));
+        a = (a - b);
+      } else {
+        if ((- a) < 5) {
+          if (13 >= ((l8 % 2) - (b - 0))) {
+            c = ((13 % 5) % 3);
+          } else {
+            a = 13;
+          }
+        }
+      }
+    }
+    if ((!(a + c)) > ((5 + 2) / -3)) {
+      {
+        var int l9;
+        b = b;
+        b = 7;
+        {
+          var int l10;
+          l9 = a;
+        }
+      }
+    } else {
+      a = (-1 + (5 * 100));
+    }
+  } else if (((a / 7) / 3) <= ((13 % 5) * 3)) {
+    a = 2;
+  } else if ((127 + (!100))) {
+  } else {
+  }
+} else {
+  if ((!c) != 1) {
+  } else {
+    a = ((b * a) % -3);
+    a = ((100 + 13) % 7);
+  }
+  if (c == 5) {
+    {
+      var int l11;
+      l11 = (!(- 2));
+      if ((!(c / -3))) {
+        print(100);
+      } else if (b > (7 + b)) {
+      } else if (((b * l11) - 13) < ((- c) % 5)) {
+        a = c;
+        print((a % 3));
+      } else {
+        if ((- (c - c)) < c) {
+        } else {
+          if (-1 < a) {
+            print(((- 2) % 7));
+            l11 = 13;
+          } else {
+          }
+          if (e == (c + 7)) {
+          } else {
+            b = 2;
+          }
+        }
+      }
+    }
+    if (e != (3 + -1)) {
+    } else if (b) {
+    }
+  } else if (3 <= (3 - c)) {
+    if (((3 + 5) + -1)) {
+      if (e >= (-1 * 3)) {
+        if (e > (-1 - a)) {
+        } else {
+          c = (7 * (13 / 3));
+        }
+      } else {
+      }
+    } else if (c) {
+      print(((!13) / 7));
+    } else if (((5 + 7) / 2) >= 1) {
+      {
+        var int l12;
+        c = (!(b - b));
+      }
+      print(13);
+    }
+  } else {
+    a = -1;
+    c = (- 13);
+  }
+}
+b = a;
+print(((!b) + (c % 5)));
+print((!(a * b)));
+print((!(3 / 7)));
+if (a > (c - (- 1))) {
+  b = (a * (-1 - 13));
+}
+print(((c - a) / 2));
+print((c % 2));
+print(b);
+if ((- (b / 7)) >= (- 1)) {
+  {
+    var int l13;
+    if ((- (- 0)) <= 0) {
+      {
+        var int l14;
+        if (l13 < ((!b) * 5)) {
+          if (d <= (l13 + l14)) {
+            print((- (l14 - a)));
+          }
+          if (e >= (a - -1)) {
+          }
+        } else {
+          if (d >= (c % 3)) {
+          } else if (1) {
+          } else {
+          }
+        }
+      }
+      print((!(-1 - a)));
+    } else {
+      if ((- (c - c)) >= ((- 7) - (- c))) {
+      } else if (((2 - l13) % -3) == ((a / 5) * (c + a))) {
+        if ((- (b * 2)) <= (c * (b / 5))) {
+          print(((2 % 2) - (- 7)));
+          print(((!13) * (!b)));
+        } else {
+          if (((0 - b) * l13)) {
+          } else if (((- a) % 3)) {
+            a = (!(0 / -3));
+          } else {
+          }
+          if ((!(- b)) >= (- (- 0))) {
+          } else if ((- (a % 5)) != b) {
+          }
+        }
+        print((- l13));
+      } else {
+        print((!(b % 2)));
+        c = a;
+      }
+    }
+    b = ((c - c) - 1);
+    if (((13 - 100) / 2) < ((a - 0) / 5)) {
+      l13 = ((b * c) / 5);
+      b = 100;
+    }
+  }
+  print(b);
+} else if ((-1 / 2)) {
+}
+if (((b % 2) % 7) == ((a - 127) % -3)) {
+  b = (- (13 / 3));
+  if (2 > a) {
+    print(c);
+    if (b < ((- 100) % 7)) {
+    }
+  } else {
+    if (a != b) {
+      print(-1);
+      if (((5 / -3) + 1) > ((c * 0) / 3)) {
+        if (d > (-1 % 5)) {
+          a = ((1 + 5) * 0);
+          print((2 % 7));
+        } else if (e != b) {
+          a = ((b % 3) * (b % -3));
+          if (e >= b) {
+            c = a;
+          } else if (((-1 / 7) - (!a))) {
+          } else {
+          }
+        } else if (((a % 3) + (- a)) >= (- b)) {
+          if (d != (-1 * c)) {
+          }
+          if ((!0) <= (!(-1 % 2))) {
+            print((a + a));
+          }
+        }
+        a = 3;
+      } else {
+        print(((a - a) + a));
+        if (d <= (7 / 5)) {
+          print(((c + c) * (1 / 7)));
+        } else if (e != (!7)) {
+          if (c < ((100 * c) - (c % 2))) {
+          } else {
+            a = 127;
+          }
+          if (((!b) / 5) != (- 0)) {
+            c = ((7 / 2) % -3);
+          } else {
+            b = (- 3);
+          }
+        } else if (c > (b * b)) {
+          if ((- (- c)) == 1) {
+            c = 2;
+          } else {
+          }
+          if ((- (7 - c))) {
+          } else {
+            print(((!b) % 3));
+          }
+        } else {
+        }
+      }
+    } else if (((-1 - 13) % 5)) {
+      if ((!(c + a)) > (a * 0)) {
+      } else if ((- (a % 3)) == 7) {
+        print(((b % 5) / 7));
+      } else {
+        if (((!b) - (2 % 2)) != (100 * (c / 5))) {
+          a = 2;
+          if ((1 + (c % 7))) {
+            c = ((7 % -3) - (c / 3));
+          } else {
+            b = a;
+          }
+        } else {
+          if (((- c) % -3) == (c - (- b))) {
+          } else {
+          }
+        }
+      }
+    } else if (((!5) % 5) <= ((- b) / -3)) {
+      {
+        var int l15;
+        if (c <= ((l15 / 5) - (5 - c))) {
+        } else if (((-1 + c) * (l15 - c)) != ((13 / 5) % 7)) {
+          a = (- 13);
+        } else {
+        }
+      }
+    } else {
+      print(((- c) * 13));
+      if ((5 % 2)) {
+        if (2 <= (!(- c))) {
+          if (0 != (a * c)) {
+          }
+        } else if ((!(b * 13)) < (- (- b))) {
+          if (b >= c) {
+            a = c;
+          } else if (d < 13) {
+          }
+        } else if (((a * 7) / -3)) {
+        }
+        if (e != a) {
+          c = ((a - a) / 3);
+        }
+      }
+    }
+    if (((a / 7) % 3) == (!(!2))) {
+      print(((!5) - (- 2)));
+      c = ((!b) * (- c));
+    } else {
+    }
+  }
+} else if (((7 * a) * c) >= (1 - (b * b))) {
+  if (c == ((13 + a) + (13 * c))) {
+    a = ((c * 1) % 7);
+  } else if ((!(!a)) >= ((-1 + a) / 2)) {
+    print(a);
+    print(((!a) - (a - a)));
+  } else {
+    {
+      var int l16;
+      a = ((b + c) / -3);
+    }
+    c = b;
+  }
+  c = (!(- 100));
+} else if (((b * c) % 7) == (a / 3)) {
+  if (((a + 5) % 2)) {
+    print((- a));
+    if (((13 % 3) * (a / 7)) >= 7) {
+      print(((!a) - (a % 5)));
+    } else {
+      c = ((-1 * c) * (c * c));
+      if ((13 - 2) <= (- 2)) {
+        if (d <= 13) {
+        } else if (127) {
+          a = (2 * (1 / 5));
+          if (((b - c) + (a + 0)) < c) {
+            print(((b - 7) + (!b)));
+          } else if (e >= a) {
+          } else {
+            c = ((c - c) - a);
+          }
+        }
+      } else {
+        c = ((a % 3) / 2);
+        {
+          var int l17;
+          if (d >= (- 1)) {
+            print((c * (- c)));
+            a = 1;
+          } else if (((l17 % 3) * (- a)) == a) {
+          } else {
+            l17 = ((b - 127) + l17);
+          }
+          print(l17);
+        }
+      }
+    }
+  } else if (((!5) % 2) >= (7 * b)) {
+    print(b);
+  }
+} else if ((b / 2) == 5) {
+  print(((- 3) % 3));
+  a = ((127 / 3) + (b - 127));
+} else {
+}
+a = ((!a) + (c + c));

@@ -1,0 +1,31 @@
+// QA CG3: dangling else, empty branches, nested blocks with locals, parenthesized
+// and unary conditions; every printed value marks the branch that must run.
+// expect-output: 2
+// expect-output: 6
+// expect-output: 7
+// expect-output: 14
+// expect-output: 11
+// expect-output: 12
+// expect-output: 13
+// expect-output: 14
+// expect-output: 15
+// expect-output: 16
+// expect-output: 17
+var int x;
+x = 5;
+if (x) if (x - 5) print(1); else print(2);
+if (x > 3) { if (x < 4) { print(3); } } else print(4);
+if (x) {} else {}
+if (x) { } 
+if (!x) print(5); else if (!!x) print(6);
+if (-x) print(7);
+if (x == 5) { var int y; y = 9; if (y) { var int z; z = y + x; print(z); } else { var int z; z = 1; print(z); } }
+if (x != 5) var int q; else var double q;
+if (0) print(8); else if (0) print(9); else if (0) print(10); else { }
+print(11);
+if (1) { if (1) { if (1) { if (1) { if (0) print(0); else print(12); } } } }
+if (x / 1 == 5) print(13);
+if (x % 2) print(14);
+if ((x)) print(15);
+if (((x > 4))) print(16);
+if (x * 0) print(0); else print(17);

@@ -1,0 +1,42 @@
+// QA CG3: cg3qa_comparison_values.code at opt.level=3 (the optimizer must keep the
+// NaN and wrapping semantics).
+// compile-flags: -C opt.level=3 -g
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+// expect-output: 7
+// expect-output: 8
+// expect-output: 9
+// expect-output: 10
+// expect-output: 11
+// expect-output: 12
+// expect-output: 13
+// expect-output: 14
+// expect-output: 15
+// expect-output: 16
+// expect-output: 17
+var int x;
+var double d;
+x = 5;
+d = 0.0;
+if ((x > 3) + (x < 10) == 2) print(1);
+if ((x > 3) * 7) print(2);
+if (-(x > 3)) print(3);
+if (!(x > 3)) print(0); else print(4);
+if (d == -0.0) print(5);
+if (d < 0.0) print(0); else print(6);
+d = 0.0 / 0.0;
+if (d != d) print(7);
+if (d == d) print(0); else print(8);
+if (d < 1) print(0); else if (d >= 1) print(0); else print(9);
+if (!(d == d)) print(10);
+if (x > 4.5) print(11);
+if (x + 0.5 > 5) print(12);
+if (2147483647 + 1 < 0) print(13);
+if (-2147483648 / -1 < 0) print(14);
+if (-7 / 2 == -3) print(15);
+if (-7 % 2 == -1) print(16);
+if (7 % -2 == 1) print(17);

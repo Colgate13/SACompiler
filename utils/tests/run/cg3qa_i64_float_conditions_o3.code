@@ -1,0 +1,17 @@
+// QA CG3: cg3qa_i64_double_conditions.code with double.bits=32: comparisons are
+// done in float (16777217 rounds to 16777216.0f, 0.1f + 0.2f == 0.3f).
+// compile-flags: -C int.bits=64 -C double.bits=32 -C opt.level=3
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+var int i;
+var double d;
+i = 16777217;
+d = 16777216.0;
+if (i == d) print(1); else print(0);
+i = 9007199254740993;
+if (i > 9007199254740992.0) print(0); else print(2);
+if (i - 1 == 9007199254740992.0) print(3);
+d = 0.1;
+if (d + 0.2 == 0.3) print(4); else print(5);

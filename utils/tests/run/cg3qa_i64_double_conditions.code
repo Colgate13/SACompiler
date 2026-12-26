@@ -1,0 +1,16 @@
+// QA CG3: int -> double conversion in conditions at int.bits=64 (2^53 + 1 rounds).
+// compile-flags: -C int.bits=64
+// expect-output: 0
+// expect-output: 2
+// expect-output: 3
+// expect-output: 5
+var int i;
+var double d;
+i = 16777217;
+d = 16777216.0;
+if (i == d) print(1); else print(0);
+i = 9007199254740993;
+if (i > 9007199254740992.0) print(0); else print(2);
+if (i - 1 == 9007199254740992.0) print(3);
+d = 0.1;
+if (d + 0.2 == 0.3) print(4); else print(5);
