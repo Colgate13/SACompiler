@@ -7,7 +7,7 @@
 
 ## How it works
 
-- The file is read **line by line** (`readLine`, up to 1024 bytes per line).
+- The file is read **line by line** (`readLine`, with `getline`: a line has no length limit).
 - `nextToken()` calls `nextStageState()`, which scans the line from `positionCount`
   running the automaton above and returns **one** `Token { type, value, line, column }`; `line` counts from 0 and
   `column` is the first character of the token, counted from 1 (for `END`, the end of the last line).
@@ -66,8 +66,9 @@ They are discarded **by the lexer**, in state 0, so the parser never sees them a
 
 ## Known limitations
 
+None at the moment (L7, lines longer than 1023 characters read in chunks, was fixed: `readLine` uses `getline`).
+
 | # | Limitation | Where |
 |---|---|---|
-| L7 | Lines longer than 1023 characters are read in chunks by `fgets`, and each chunk counts as a new line | `readLine` |
 
 <!-- When a limitation is fixed: remove its row here AND the note in utils/docgen/diagrams/lexer.dot -->

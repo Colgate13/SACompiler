@@ -67,7 +67,6 @@ digraph lexer {
     <tr><td align="left">"1.2.3" and "1." stop at the "." (Invalid character)</td></tr>
     <tr><td align="left">END_LINE is dropped by nextToken/controlNextToken</td></tr>
     <tr><td align="left">Comments are discarded here: the parser never sees them</td></tr>
-    <tr><td align="left">⚠ a line &gt; 1023 characters is read in chunks (L7)</td></tr>
   </table>>];
   q9 -> notes [style=invis];
 }

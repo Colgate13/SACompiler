@@ -471,17 +471,19 @@
 <!-- Number -->
 <g id="node22" class="node">
 <title>Number</title>
-<polygon fill="#fefcbf" stroke="transparent" points="2546.5,-325.83 2546.5,-345.83 2681.5,-345.83 2681.5,-325.83 2546.5,-325.83"/>
-<text text-anchor="start" x="2589.5" y="-334.03" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">Number</text>
-<text text-anchor="start" x="2550.5" y="-314.63" font-family="DejaVu Sans Mono" font-size="9.00">type: INT | DOUBLE</text>
-<text text-anchor="start" x="2550.5" y="-296.63" font-family="DejaVu Sans Mono" font-size="9.00">int_value | double_value</text>
-<polygon fill="none" stroke="#4a5568" points="2545,-288.83 2545,-346.83 2682,-346.83 2682,-288.83 2545,-288.83"/>
+<polygon fill="#fefcbf" stroke="transparent" points="2530.5,-361.83 2530.5,-381.83 2696.5,-381.83 2696.5,-361.83 2530.5,-361.83"/>
+<text text-anchor="start" x="2589" y="-370.03" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">Number</text>
+<text text-anchor="start" x="2534.5" y="-350.63" font-family="DejaVu Sans Mono" font-size="9.00">type: INT | DOUBLE</text>
+<text text-anchor="start" x="2534.5" y="-332.63" font-family="DejaVu Sans Mono" font-size="9.00">int_value | double_value</text>
+<text text-anchor="start" x="2534.5" y="-314.63" font-family="DejaVu Sans Mono" font-size="9.00">float_value (double.bits = 32)</text>
+<text text-anchor="start" x="2534.5" y="-296.63" font-family="DejaVu Sans Mono" font-size="9.00">out_of_range</text>
+<polygon fill="none" stroke="#4a5568" points="2529.5,-288.83 2529.5,-382.83 2697.5,-382.83 2697.5,-288.83 2529.5,-288.83"/>
 </g>
 <!-- Factor&#45;&gt;Number -->
 <g id="edge38" class="edge">
 <title>Factor:num&#45;&gt;Number</title>
-<path fill="none" stroke="#4a5568" d="M2455,-262.83C2463.45,-262.83 2496.95,-274.27 2530.89,-286.72"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2530.43,-288.78 2536.79,-288.88 2531.88,-284.84 2530.43,-288.78"/>
+<path fill="none" stroke="#4a5568" d="M2455,-262.83C2468.38,-262.83 2491.42,-271.61 2515.82,-283.09"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2515.05,-285.05 2521.37,-285.73 2516.86,-281.25 2515.05,-285.05"/>
 </g>
 <!-- Identifier -->
 <g id="node23" class="node">

@@ -325,9 +325,9 @@
 <!-- notes -->
 <g id="node21" class="node">
 <title>notes</title>
-<polygon fill="#fffbea" stroke="#d69e2e" stroke-width="1.2" points="916.87,-847.38 614.87,-847.38 614.87,-693.38 922.87,-693.38 922.87,-841.38 916.87,-847.38"/>
-<polyline fill="none" stroke="#d69e2e" stroke-width="1.2" points="916.87,-847.38 916.87,-841.38 "/>
-<polyline fill="none" stroke="#d69e2e" stroke-width="1.2" points="922.87,-841.38 916.87,-841.38 "/>
+<polygon fill="#fffbea" stroke="#d69e2e" stroke-width="1.2" points="916.87,-847.88 614.87,-847.88 614.87,-708.88 922.87,-708.88 922.87,-841.88 916.87,-847.88"/>
+<polyline fill="none" stroke="#d69e2e" stroke-width="1.2" points="916.87,-847.88 916.87,-841.88 "/>
+<polyline fill="none" stroke="#d69e2e" stroke-width="1.2" points="922.87,-841.88 916.87,-841.88 "/>
 <text text-anchor="start" x="624.87" y="-834.38" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">Notes</text>
 <text text-anchor="start" x="624.87" y="-819.38" font-family="DejaVu Sans Mono" font-size="10.00">op</text>
 <text text-anchor="start" x="637.87" y="-819.38" font-family="DejaVu Sans" font-size="10.00"> = </text>
@@ -342,7 +342,6 @@
 <text text-anchor="start" x="624.87" y="-747.38" font-family="DejaVu Sans" font-size="10.00">&quot;1.2.3&quot; and &quot;1.&quot; stop at the &quot;.&quot; (Invalid character)</text>
 <text text-anchor="start" x="624.87" y="-732.38" font-family="DejaVu Sans" font-size="10.00">END_LINE is dropped by nextToken/controlNextToken</text>
 <text text-anchor="start" x="624.87" y="-717.38" font-family="DejaVu Sans" font-size="10.00">Comments are discarded here: the parser never sees them</text>
-<text text-anchor="start" x="624.87" y="-702.38" font-family="DejaVu Sans" font-size="10.00">⚠ a line &gt; 1023 characters is read in chunks (L7)</text>
 </g>
 <!-- q9&#45;&gt;notes -->
 <!-- cm&#45;&gt;q0 -->

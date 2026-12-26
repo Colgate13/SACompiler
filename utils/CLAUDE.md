@@ -53,7 +53,7 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 - **Status**: ✅ implemented · 🟠 partial · ⬜ not implemented. In the `.dot` files: green = working, orange = partial,
   dashed gray = not implemented (palette in `utils/README.md` and `docs/README.md`).
 - **Gaps / limitations** live in TWO places: the table in the `.md` (G…, L…) and the `⚠` note in the `.dot`.
-  When one is fixed, remove it from both. Never reuse an ID (next free: G10, L8, C4).
+  When one is fixed, remove it from both. Never reuse an ID (next free: G10, L8, C5).
 - Diagrams use the `DejaVu Sans` / `DejaVu Sans Mono` fonts and `rankdir=LR`.
 
 ## Layout of utils/

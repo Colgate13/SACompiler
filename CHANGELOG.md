@@ -28,6 +28,21 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - Diagnostics are colored only when stderr is a terminal (`NO_COLOR`, `CLICOLOR_FORCE`).
 - `make test-asan` runs LeakSanitizer; front-end leaks are suppressed by entry point in `utils/tests/lsan.supp`.
 - Fixed: the AST JSON writer leaked the location of every `Term` and the object of an empty statement list.
+- Fixed: statement positions were taken after the statement was parsed when SACompiler was built with gcc (C leaves
+  the evaluation order of call arguments unspecified). CI now also builds and tests with gcc.
+- Nesting is limited to 4000 levels (`PARSER_MAX_DEPTH`); deeper source, very long operator chains or argument lists
+  are a parser error instead of a stack overflow. The compiler runs on a thread with a 256 MiB stack.
+- Fixed: a nested `if` without `else` as the then-branch (`if (a) if (b) x;`) was a parser error.
+- Fixed: lines longer than 1023 characters were read in chunks (wrong line numbers, tokens cut in two; L7).
+- Fixed: with `double.bits = 32` a literal just below `FLT_MAX` + half an ulp was rejected (double rounding); the text
+  is now rounded once with `strtof` (`Number.float_value`).
+- `-o` (or the AST JSON path) naming a `--config` file or the runtime library is refused before anything is written.
+- `--linker` is split into words on blanks (no shell), so `--linker='clang -fuse-ld=lld'` works.
+- `sa_panic` leaves out an unknown location instead of printing `:-1:`.
+- The temporary object file is removed even when the driver stops on a fatal error.
+- Execution test runner: every `expect-compile-error` line is checked, `compile-flags` is split with shell quoting,
+  output-changing flags in a run case, unknown directives, missing files and an empty run are errors.
+- `make check` builds the sanitizer compiler and the runtime unit tests with `-Werror` (`ASAN_CFLAGS`).
 - Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in
   `utils/tests/run/` (`make test-run`); `make test` runs them all, `make test-asan` runs them with sanitizers,
   `make check` is the full quality gate. CI installs LLVM 19 and runs the gate, including `make format-check`.

@@ -20,7 +20,7 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c` | 🟠 | compile unit, file and `sa_main` subprogram; per-statement locations come with the lowering |
 | LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMBackend.c` | ⬜ | every statement is rejected with a positioned `CodeGen` error (only empty programs compile) |
-| Linking | `src/Driver/Link.c` | ✅ | `<linker> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default) |
+| Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_panic`, C `main` |
 
 The C-emitting stub that used to live in `src/CodeGen/` was removed.
@@ -139,7 +139,7 @@ SACompiler [options] <file.code> [ast.json]
 
 | Option | Meaning |
 |---|---|
-| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names the input file (same file, also through `./`, a symlink or a hard link) is refused, like gcc's "input file is the same as output file" |
+| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names an input of the compilation (the source file, a `--config` file, or for executables the runtime library; same file, also through `./`, a symlink or a hard link) is refused before anything is written, like gcc's "input file is the same as output file" (GNU ld would delete the runtime library before failing) |
 | `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
 | `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written |
 | `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list, repeatable) |
@@ -148,7 +148,7 @@ SACompiler [options] <file.code> [ast.json]
 | `-g` | DWARF debug information |
 | `--config <file>`, `-C key=value`, `--print-config`, `-C help` | configuration (above) |
 | `--runtime=<path>` | runtime library; default `$SA_RUNTIME`, else `libsa_rt.a` next to the `SACompiler` binary |
-| `--linker=<command>` | linker driver (default: the C compiler SACompiler was built with, `SA_LINKER` / `CC` in the Makefile) |
+| `--linker=<command>` | linker driver (default: the C compiler SACompiler was built with, `SA_LINKER` / `CC` in the Makefile). Split into words on blanks, with no shell and no quoting, so `--linker='clang -fuse-ld=lld'` passes `-fuse-ld=lld`; a path with spaces cannot be given |
 | `-h`, `--help`, `--version` | usage and version |
 | 2nd positional argument | write the AST as JSON to that file (typed when sema ran); kept for compatibility |
 
@@ -201,7 +201,9 @@ total            26.709
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
 | execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
-| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers) | `make test-asan` |
+| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers; token values are matched at their allocation site `emitToken`, because in deeply nested source their stack is longer than the 255 frames LeakSanitizer keeps) | `make test-asan` |
+| the sanitizer compiler and the runtime unit tests with `-Werror` | `make check` passes `ASAN_CFLAGS="-g -Wall -Wextra -Werror"` |
+| build and test with gcc (catches code that depends on clang's evaluation order) | CI only: `make CC=gcc ...` then `make CC=gcc test-frontend test-cli test-run` |
 | formatting | `make format-check` |
 | grammar | `make docs-check` |
 
@@ -216,9 +218,27 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 // expect-compile-error: msg    compilation must fail with this message
 ```
 
+- `compile-flags` is split like a POSIX shell does (`'...'` and `"..."` quote a value with spaces; no expansion). A
+  case that runs the program may not set `-o`, `--emit` or `--stop-after` (the runner needs the executable); a case
+  with `expect-compile-error` may.
+- Every `expect-compile-error` line must be found in the compiler output, in order.
+- A directive-like comment (`// expect-...:`, `// check-...:`, `// compile-...:`) with an unknown name fails the case,
+  so a typo cannot disable a check. A run that finds no case fails (`SA_RUN_DIR=<dir>` selects another directory).
+
+### Requirements for the lowering tickets
+
+- CG1 must attach a `DILocation` (the statement's line and column) to every lowered instruction when `-g` is on, and
+  give each function its own `DISubprogram` with its real line. Today `sa_main` has line and scope line 1 and the unit
+  uses `DW_LANG_C`; at `opt.level > 0` the verifier rejects inlinable calls without a debug location.
+- With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
+  not from `double_value` converted to float, which rounds twice.
+- The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 4000); the compiler runs on a
+  thread with a 256 MiB stack, so it needs no separate limit.
+
 ## Known limitations
 
 | ID | Limitation |
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
 | C2 | statements are not lowered yet: only empty programs compile to an executable |
+| C4 | nesting is limited to 4000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level. Deeper source is a parser error, never a crash |

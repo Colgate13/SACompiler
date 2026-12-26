@@ -139,7 +139,9 @@ digraph ast {
   Number [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEFCBF"><b>Number</b></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">type: INT | DOUBLE</font></td></tr>
-    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">int_value | double_value</font></td></tr></table>>];
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">int_value | double_value</font></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">float_value (double.bits = 32)</font></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">out_of_range</font></td></tr></table>>];
   Identifier [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEFCBF"><b>Identifier</b></td></tr>
     <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">name: char*</font></td></tr></table>>];
