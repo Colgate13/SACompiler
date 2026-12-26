@@ -9,7 +9,8 @@
 # functions, so it is still reported and fails the suite. The stacks must be
 # deep enough to reach these frames: utils/tests/lib.sh sets
 # malloc_context_size=255 (a truncated stack reports the leak, never hides
-# it). Remove a line once that layer frees its memory.
+# it). Remove a line once that layer frees its memory: tracked as debt C5 in
+# docs/codegen.md (parser ownership of tokens, freeing the AST).
 leak:ParserProgram
 leak:SemanticAnalysis
 leak:createSemantic

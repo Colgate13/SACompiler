@@ -22,7 +22,7 @@ digraph pipeline {
   // ---- phases ----
   node [shape=box style="rounded,filled" penwidth=1.4];
   lex [fillcolor="#C6F6D5" label=<<b>1. Lexical</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Lexical/</font><br/><font point-size="10">createLexicalAnalyzer · nextToken<br/>state machine, skips comments</font>>];
-  par [fillcolor="#C6F6D5" label=<<b>2. Parser</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Parser/</font><br/><font point-size="10">ParserProgram<br/>recursive descent, 1 lookahead<br/>⚠ C4 nesting limit 100000 levels</font>>];
+  par [fillcolor="#C6F6D5" label=<<b>2. Parser</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Parser/</font><br/><font point-size="10">ParserProgram<br/>recursive descent, 1 lookahead<br/>⚠ C4 nesting limit 100000 levels<br/>⚠ C5 AST and tokens never freed</font>>];
   sem [fillcolor="#C6F6D5" label=<<b>3. Semantic</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Semantic/</font><br/><font point-size="10">SemanticAnalysis<br/>scopes + types</font>>];
   drv [fillcolor="#C6F6D5" label=<<b>0. Driver</b><br/><font point-size="10" face="DejaVu Sans Mono">src/main.c · src/Driver/</font><br/><font point-size="10">options · -C / --config<br/>--stop-after · -v · --time-phases</font>>];
   gen [fillcolor="#FEEBC8" label=<<b>4. CodeGen</b><br/><font point-size="10" face="DejaVu Sans Mono">src/CodeGen/ (Backend → LLVM)</font><br/><font point-size="10">module · verify · optimize<br/>⚠ C1 run-time strings leak · C2 statements not lowered yet</font>>];

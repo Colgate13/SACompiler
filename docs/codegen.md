@@ -192,7 +192,10 @@ total            26.709
 
 ## Quality gate
 
-`make check` runs everything below; CI (`.github/workflows/build-and-test.yml`) runs the same steps.
+`make check` runs everything below; CI (`.github/workflows/build-and-test.yml`) runs the same steps with the same
+flags (`CFLAGS` and `ASAN_CFLAGS` are set to `-g -Wall -Wextra -Werror` for the whole job). Every compilation in the
+test runners is killed after `SA_COMPILE_TIMEOUT` seconds (default 60) and fails its case, so a compiler that hangs
+cannot block the suite.
 
 | Gate | Command |
 |---|---|
@@ -201,7 +204,7 @@ total            26.709
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
 | execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
-| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp`, so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers; token values are matched at their allocation site `emitToken`, because in deeply nested source their stack is longer than the 255 frames LeakSanitizer keeps) | `make test-asan` |
+| all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp` (debt C5), so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers; token values are matched at their allocation site `emitToken`, because in deeply nested source their stack is longer than the 255 frames LeakSanitizer keeps) | `make test-asan` |
 | the sanitizer compiler and the runtime unit tests with `-Werror` | `make check` passes `ASAN_CFLAGS="-g -Wall -Wextra -Werror"` |
 | build and test with gcc (catches code that depends on clang's evaluation order) | CI only: `make CC=gcc ...` then `make CC=gcc test-frontend test-cli test-run` |
 | formatting | `make format-check` |
@@ -232,6 +235,10 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   uses `DW_LANG_C`; at `opt.level > 0` the verifier rejects inlinable calls without a debug location.
 - With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
   not from `double_value` converted to float, which rounds twice.
+- Integer overflow is not decided yet. The semantic analysis only checks that each literal fits `int.bits`
+  (SEM#018), so `-(-128)` with `int.bits = 8` is accepted and, lowered as a plain negation, wraps at run time. CG1
+  must choose and document the rule (two's-complement wrapping like `-fwrapv`, or a compile error for constant
+  expressions that overflow) and add execution tests for it.
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
@@ -244,3 +251,4 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | C1 | strings created at run time (conversions, concatenation) are never freed |
 | C2 | statements are not lowered yet: only empty programs compile to an executable |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
+| C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
