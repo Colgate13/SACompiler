@@ -1,0 +1,16 @@
+// Strings through functions: parameters, returns, comparisons of call
+// results, recursion that builds a string.
+// expect-output: <ab>
+// expect-output: 1
+// expect-output: 3,2,1,
+// expect-output: equal
+fn string wrap(string s) { return "<" + s + ">"; }
+fn string countdown(int n) {
+  if (n == 0) { return ""; }
+  return n + "," + countdown(n - 1);
+}
+fn int same(string a, string b) { return a == b; }
+print(wrap("ab"));
+print(same(wrap("x"), "<x>"));
+print(countdown(3));
+if (same("k", "k")) print("equal");

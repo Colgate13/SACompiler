@@ -1,0 +1,26 @@
+// Functions with no, one and several parameters return every type.
+// expect-output: 42
+// expect-output: 7
+// expect-output: 2.5
+// expect-output: Hello, World
+// expect-output: 20
+// expect-output: 1.5
+fn int answer() { return 42; }
+fn int add(int x, int y) { return x + y; }
+fn double half(double x) { return x / 2.0; }
+fn string greet(string name) { return "Hello, " + name; }
+fn int calculate(int a, int b, int c) {
+  var int temp;
+  temp = a + b;
+  return temp * c;
+}
+fn double mixed(int a, double b, string s) {
+  if (s == "half") { return b / a; }
+  return b * a;
+}
+print(answer());
+print(add(3, 4));
+print(half(5.0));
+print(greet("World"));
+print(calculate(2, 3, 4));
+print(mixed(2, 3.0, "half"));

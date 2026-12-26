@@ -1,0 +1,16 @@
+// With int.bits = 8, parameters and returns are i8; promotion to double is
+// sitofp from i8, and arithmetic wraps in 8 bits inside functions.
+// compile-flags: -C int.bits=8
+// check-ir: sitofp i8 %v to double
+// check-ir: define internal i8 @fn.inc(i8 %x)
+// expect-output: -128
+// expect-output: -5.0
+// expect-output: 100
+fn int inc(int x) { return x + 1; }
+fn double toD(double d) { return d; }
+fn int keep(int x) { return x; }
+print(inc(127));
+var int v;
+v = -5;
+print(toD(v));
+print(keep(100));

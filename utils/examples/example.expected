@@ -1,0 +1,78 @@
+Hello World!
+Yes
+Start!
+1
+123
+Hello World!
+5
+11
+Hello
+num1 is 1
+num1 is greater than 0
+num1 is greater or equal to 0
+num1 is different from 0
+1
+1
+3.14
+2.5
+5.640000000000001
+7.8500000000000005
+3.3333333333333335
+4.140000000000001
+0.001
+123.456789
+decimalA is positive
+-5
+-3.14
+-5
+-7
+-6
+5
+-15
+8
+16
+17
+2
+17
+inline if works
+first inline if
+second inline if
+if branch inline
+if inline
+if block
+nested if success
+inner else
+multiple statements in if
+100
+End of example!
+5 + 3 =
+8
+10 + 1 =
+11
+Default value:
+42
+3.5 * 2.0 =
+7.0
+Hello, World
+(2 + 3) * 4 =
+20
+3^2 + 4^2 =
+25
+Max of 10 and 20:
+20
+Fibonacci(5):
+5
+Average of 10, 20, 30:
+20.0
+triple(2) + triple(3) =
+15
+Negate 42:
+-42
+(5 + 3) * (5 - 3) =
+16
+Functions test complete!
+fibonacci(10) =
+55
+25
+-2.0
+1

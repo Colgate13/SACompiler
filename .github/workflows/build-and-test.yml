@@ -37,6 +37,11 @@ jobs:
       - name: Compile the main example to a typed AST
         run: ./bin/SACompiler --stop-after=sema --time-phases utils/examples/example.code ./ast.json
 
+      - name: Compile and run the main example, check its output
+        run: |
+          ./bin/SACompiler --time-phases -o example utils/examples/example.code
+          ./example | diff -u utils/examples/example.expected -
+
       - name: Front-end suite
         run: make test-frontend
 

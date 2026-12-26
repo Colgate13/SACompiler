@@ -1,0 +1,16 @@
+// Number-to-string conversion follows the configured widths: an int.bits = 8
+// value is sign-extended to the runtime's int64_t, a double.bits = 32 value
+// uses sa_float_to_str (shortest digits of the float).
+// compile-flags: -C int.bits=8 -C double.bits=32
+// check-ir: sext i8
+// check-ir: call ptr @sa_int_to_str(i64
+// check-ir: call ptr @sa_float_to_str(float
+// expect-output: v=-128
+// expect-output: f=0.1
+// expect-output: t=0.33333334
+var int v;
+v = 127;
+v = v + 1;
+print("v=" + v);
+print("f=" + 0.1);
+print("t=" + 1 / 3.0);

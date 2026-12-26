@@ -1,0 +1,13 @@
+// With double.bits = 32, double parameters and returns are float; int
+// arguments are converted straight to float.
+// compile-flags: -C double.bits=32 -C opt.level=2
+// check-ir: float
+// expect-output: 0.1
+// expect-output: 16777216.0
+// expect-output: x0.5
+fn double tenth() { return 0.1; }
+fn double toF(double v) { return v; }
+fn string tag(double v) { return "x" + v; }
+print(tenth());
+print(toF(16777217));
+print(tag(0.5));

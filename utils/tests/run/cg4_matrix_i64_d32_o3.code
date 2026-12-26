@@ -1,0 +1,21 @@
+// Functions under a configuration matrix point: int.bits = 64, double.bits =
+// 32, opt.level = 3, -g, checks.div_zero = false (no zero divisor here).
+// compile-flags: -C int.bits=64 -C double.bits=32 -C opt.level=3 -C checks.div_zero=false -g
+// expect-output: 9223372036854775807
+// expect-output: -9223372036854775808
+// expect-output: 0.33333334
+// expect-output: 832040
+// expect-output: v=2.5
+fn int big() { return 9223372036854775807; }
+fn int wrap(int x) { return x + 1; }
+fn double third(int n) { return n / 3.0; }
+fn int fib(int n) {
+  if (n < 2) { return n; }
+  return fib(n - 1) + fib(n - 2);
+}
+fn string show(double v) { return "v=" + v; }
+print(big());
+print(wrap(big()));
+print(third(1));
+print(fib(30));
+print(show(2.5));

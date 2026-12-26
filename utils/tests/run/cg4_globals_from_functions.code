@@ -1,0 +1,18 @@
+// Functions read and write the globals declared before them directly (no
+// capture); the writes are visible to the program afterwards.
+// check-ir: define internal i32 @fn.next()
+// expect-output: 1
+// expect-output: 2
+// expect-output: 2
+// expect-output: total: 2
+var int count;
+var string log;
+fn int next() {
+  count = count + 1;
+  log = "total: " + count;
+  return count;
+}
+print(next());
+print(next());
+print(count);
+print(log);

@@ -1,0 +1,16 @@
+// An int argument to a double parameter is converted with sitofp, guided by
+// the parameter type; double arguments are passed unchanged.
+// check-ir: sitofp i32 %i to double
+// expect-output: 7.0
+// expect-output: 1.5
+// expect-output: 0.5
+// expect-output: 6.5
+fn double multiply(double x, double y) { return x * y; }
+fn double divide(double x, double y) { return x / y; }
+fn double avg2(int a, double b) { return (a + b) / 2; }
+var int i;
+i = 1;
+print(multiply(3.5, 2));
+print(divide(3, 2));
+print(divide(i, 2));
+print(avg2(3, 10.0));

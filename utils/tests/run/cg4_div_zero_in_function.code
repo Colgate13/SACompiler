@@ -1,0 +1,13 @@
+// A division by zero inside a function panics with the line of the divisor
+// in the function body, not the line of the call.
+// expect-exit: 101
+// expect-stderr: cg4_div_zero_in_function.code:9: panic: division by zero
+// expect-output: 5
+fn int safeDiv(int a, int b) {
+  var int q;
+  if (b == 1) { return a; }
+  q = a / b;
+  return q;
+}
+print(safeDiv(5, 1));
+print(safeDiv(5, 0));

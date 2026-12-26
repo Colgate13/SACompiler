@@ -1,0 +1,53 @@
+// Nested functions read and write the enclosing function's locals and
+// parameters through hidden pointer parameters (lambda lifting): writes are
+// shared in both directions, two nesting levels deep, through calls of
+// sibling functions, and in recursion inside a nested function.
+// check-ir: define internal i32 @fn.outer.inner(i32 %b, ptr nonnull %x, ptr nonnull %a)
+// check-ir: define internal i32 @fn.outer.viaSibling(ptr nonnull %x, ptr nonnull %a)
+// expect-output: 1015
+// expect-output: 15
+// expect-output: 1016
+// expect-output: 1133
+// expect-output: 17
+// expect-output: 17
+// expect-output: 3
+// expect-output: 120
+// expect-output: 4
+var int g;
+fn int outer(int a) {
+  var int x;
+  x = 10;
+  fn int inner(int b) {
+    x = x + b;
+    g = g + 1;
+    return x + a;
+  }
+  fn int viaSibling() {
+    return inner(1);
+  }
+  fn int deeper() {
+    fn int deepest(int a) {
+      return a + x + viaSibling();
+    }
+    return deepest(100);
+  }
+  print(inner(5));
+  print(x);
+  print(viaSibling());
+  print(deeper());
+  print(x);
+  return x;
+}
+print(outer(1000));
+print(g);
+fn int counter(int n) {
+  var int calls;
+  fn int fact(int k) {
+    calls = calls + 1;
+    if (k <= 1) { return 1; }
+    return k * fact(k - 1);
+  }
+  print(fact(n));
+  return calls;
+}
+print(counter(5) - 1);

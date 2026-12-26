@@ -1,0 +1,18 @@
+// An int returned from a function whose return type is double is converted
+// (target_type of the return); integer division happens before it.
+// check-ir: sitofp i32
+// expect-output: 7.0
+// expect-output: 3.0
+// expect-output: 20.0
+fn double id(int v) { return v; }
+fn double third(int v) { return v / 3; }
+fn double average(int a, int b, int c) {
+  var int sum;
+  var double result;
+  sum = a + b + c;
+  result = sum / 3.0;
+  return result;
+}
+print(id(7));
+print(third(10));
+print(average(10, 20, 30));

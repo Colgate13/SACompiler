@@ -1,0 +1,26 @@
+// With -g every function gets its own DISubprogram (source name, real line,
+// return and parameter types, no linkage name), parameters are DWARF
+// parameters with their argument number, and a captured variable is
+// described through its pointer parameter.
+// compile-flags: -g
+// check-ir: define internal i32 @fn.add(i32 %x, i32 %y) #0 !dbg
+// check-ir: #dbg_declare(ptr %x.addr
+// check-ir: define internal i32 @fn.outer.get(ptr nonnull %v) #0 !dbg
+// check-ir: #dbg_declare(ptr %v
+// check-ir: distinct !DISubprogram(name: "add", scope:
+// check-ir: line: 18, type:
+// check-ir: flags: DIFlagPrototyped, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
+// check-ir: !DILocalVariable(name: "x", arg: 1,
+// check-ir: !DILocalVariable(name: "y", arg: 2,
+// check-ir: distinct !DISubprogram(name: "get", scope:
+// expect-output: 5
+// expect-output: 9
+fn int add(int x, int y) { return x + y; }
+fn int outer() {
+  var int v;
+  v = 9;
+  fn int get() { return v; }
+  return get();
+}
+print(add(2, 3));
+print(outer());

@@ -1,0 +1,20 @@
+// Parameters are passed by value: assigning a parameter does not change the
+// caller's variable. A parameter may have the name of a global and hides it
+// inside the function.
+// expect-output: 11
+// expect-output: 5
+// expect-output: 8
+// expect-output: 3
+var int a;
+var int b;
+a = 5;
+b = 3;
+fn int incr(int a) {
+  a = a + 6;
+  return a;
+}
+fn int sum(int a, int b) { return a + b; }
+print(incr(a));
+print(a);
+print(sum(a, b));
+print(b);

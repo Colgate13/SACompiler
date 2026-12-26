@@ -1077,6 +1077,55 @@ if command -v gdb >/dev/null; then
   expect "cg3: gdb stops in the then branch and prints its local" 0 "\$1 = 2" "\$2 = 4"
 fi
 
+# ---------------------------------------------------------------------------
+echo "• CG4: functions, strings"
+
+# utils/examples/example.code compiles to an executable whose output is
+# exactly utils/examples/example.expected, at every opt.level and with -g
+for flags in "" "-C opt.level=1" "-C opt.level=3 -g" "-g"; do
+  # shellcheck disable=SC2086
+  run $flags -o cg4_example "$ROOT/utils/examples/example.code"
+  expect "cg4: example.code compiles ($flags)" 0
+  check "cg4: example.code prints example.expected ($flags)" \
+    diff -u "$ROOT/utils/examples/example.expected" <( (cd "$W" && ./cg4_example) 2>&1)
+done
+
+# Nested functions are lowered in linear time: capture analysis lists each
+# function's free names once, and symbols only name the innermost enclosing
+# function. ASAN=1 uses 5000 levels (the semantic analysis is slower there).
+if [[ "${ASAN:-0}" == "1" ]]; then CG4_DEPTH=5000; else CG4_DEPTH=20000; fi
+python3 -c "
+n = $CG4_DEPTH
+s = ''.join('fn int f%d(int a) { ' % i for i in range(n)) + 'return a + 1;'
+s += ''.join(' } return f%d(a);' % i for i in range(n - 1, 0, -1)) + ' }\n'
+s += 'print(f0(7));\n'
+open('$W/cg4_nested.code', 'w').write(s)
+"
+trun 300 -o cg4_nested cg4_nested.code
+expect "cg4: $CG4_DEPTH nested functions compile" 0
+check "cg4: and the innermost one runs" test "$( (cd "$W" && ./cg4_nested) 2>&1)" = 8
+run --stop-after=codegen --dump=llvm cg4_nested.code
+check "cg4: nested symbols stay short" grep -q 'define internal i32 @fn.f1.f2(i32 %a)' "$STDOUT"
+
+# Calls nested to the parser's limit (two levels per call) are lowered
+# within the stack budget, also under ASan
+python3 -c "open('$W/cg4_calls.code','w').write('fn int f(int a) { return a + 1; }\nprint(' + 'f(' * 49999 + '0' + ')' * 49999 + ');\n')"
+trun 300 -o cg4_calls cg4_calls.code
+expect "cg4: 49999 nested calls compile" 0
+check "cg4: and run" test "$( (cd "$W" && ./cg4_calls) 2>&1)" = 49999
+
+# gdb breaks on a function by its source name, sees its arguments, a
+# captured variable of the enclosing function, and writes through it
+printf 'fn int outer(int a) {\n  var int x;\n  x = 10;\n  fn int inner(int b) {\n    x = x + b;\n    return x + a;\n  }\n  return inner(5);\n}\nprint(outer(1000));\n' >"$W/cg4_gdb.code"
+run -g -o cg4_gdb cg4_gdb.code
+expect "cg4: -g executable with nested functions" 0
+if command -v gdb >/dev/null; then
+  (cd "$W" && timeout 60 gdb -nx -batch -ex 'break inner' -ex run -ex 'bt' -ex 'print b' -ex 'print x' -ex 'set var x = 100' -ex 'continue' ./cg4_gdb) >"$OUT" 2>&1
+  code=0
+  expect "cg4: gdb breaks in inner with its argument and the captured x" 0 \
+    "inner (b=5) at cg4_gdb.code:5" "outer (a=1000) at cg4_gdb.code:8" "\$1 = 5" "\$2 = 10" "1105"
+fi
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
