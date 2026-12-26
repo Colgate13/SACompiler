@@ -19,6 +19,10 @@ typedef struct {
   unsigned short int isEOF;
   unsigned short int inBlockComment; // inside /* ... */ (may span lines)
   size_t tokenStart;                 // column (from 0) of the token being built
+  // Where the open /* ... */ starts, for "Unterminated block comment"
+  unsigned int commentLine;
+  size_t commentColumn;
+  char *commentText; // copy of the line holding the "/*"
 } LexicalAnalyzer;
 
 LexicalAnalyzer *createLexicalAnalyzer(const char *filePath);

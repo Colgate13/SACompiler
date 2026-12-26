@@ -1,5 +1,6 @@
 #include "./includes/Config.h"
 #include "../Error/includes/Error.h"
+#include "../Lexical/includes/Utils.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -151,14 +152,46 @@ static int valueAllowed(const ConfigKey *key, int value) {
   return 0;
 }
 
+// Copy of `text` for a diagnostic: control bytes (a CR inside a value, an
+// escape sequence) become \xHH instead of moving the terminal cursor
+static char *escapeControl(const char *text) {
+  char *out = malloc(strlen(text) * 4 + 1);
+  if (out == NULL) {
+    fatalError(CONFIG_COMPONENT, "out of memory");
+  }
+  char *p = out;
+  for (const unsigned char *c = (const unsigned char *)text; *c != '\0'; c++) {
+    if (*c < 0x20 || *c == 0x7F) {
+      p += sprintf(p, "\\x%02X", *c);
+    } else {
+      *p++ = (char)*c;
+    }
+  }
+  *p = '\0';
+  return out;
+}
+
+static void reportInvalidValue(const char *origin, const char *value,
+                               const char *name, const char *allowed) {
+  char *shownValue = escapeControl(value);
+  char *shownName = escapeControl(name);
+  reportError(CONFIG_COMPONENT,
+              "%s: invalid value '%s' for '%s' (expected one of: %s)", origin,
+              shownValue, shownName, allowed);
+  free(shownValue);
+  free(shownName);
+}
+
 int configSet(CompilerConfig *config, const char *name, const char *value,
               const char *origin) {
   const ConfigKey *key = findKey(name);
   if (key == NULL) {
     char keys[256];
     describeKeys(keys, sizeof keys);
+    char *shownName = escapeControl(name);
     reportError(CONFIG_COMPONENT, "%s: unknown key '%s' (valid keys: %s)",
-                origin, name, keys);
+                origin, shownName, keys);
+    free(shownName);
     return -1;
   }
 
@@ -172,15 +205,11 @@ int configSet(CompilerConfig *config, const char *name, const char *value,
     } else if (strcmp(value, "false") == 0) {
       parsed = 0;
     } else {
-      reportError(CONFIG_COMPONENT,
-                  "%s: invalid value '%s' for '%s' (expected one of: %s)",
-                  origin, value, name, allowed);
+      reportInvalidValue(origin, value, name, allowed);
       return -1;
     }
   } else if (parseInt(value, &parsed) != 0 || !valueAllowed(key, parsed)) {
-    reportError(CONFIG_COMPONENT,
-                "%s: invalid value '%s' for '%s' (expected one of: %s)", origin,
-                value, name, allowed);
+    reportInvalidValue(origin, value, name, allowed);
     return -1;
   }
 
@@ -262,19 +291,22 @@ int configLoadFile(CompilerConfig *config, const char *path) {
     fatalError(CONFIG_COMPONENT, "out of memory");
   }
 
+  // Same line reader as source files: LF, CRLF and CR-only line ends, and
+  // reading stops at a NUL byte (so /dev/zero fails at once)
   char *buffer = NULL;
-  size_t capacity = 0;
-  ssize_t length;
+  size_t length = 0;
   int lineNumber = 0;
   int status = 0;
-  while ((length = getline(&buffer, &capacity, file)) != -1) {
+  while ((buffer = readLine(file, &length)) != NULL) {
     lineNumber++;
     snprintf(origin, originSize, "%s:%d", path, lineNumber);
 
-    if (memchr(buffer, '\0', (size_t)length) != NULL) {
+    if (memchr(buffer, '\0', length) != NULL) {
       reportError(CONFIG_COMPONENT, "%s: NUL byte in config file", origin);
       status = -1;
-      continue;
+      free(buffer);
+      buffer = NULL;
+      break;
     }
 
     char *line = buffer;
@@ -289,6 +321,7 @@ int configLoadFile(CompilerConfig *config, const char *path) {
     }
     char *text = trim(line);
     if (*text == '\0') {
+      free(buffer);
       continue;
     }
 
@@ -297,11 +330,13 @@ int configLoadFile(CompilerConfig *config, const char *path) {
     if (splitSetting(text, &key, &value) != 0) {
       reportError(CONFIG_COMPONENT, "%s: expected 'key = value'", origin);
       status = -1;
+      free(buffer);
       continue;
     }
     if (configSet(config, key, value, origin) != 0) {
       status = -1;
     }
+    free(buffer);
   }
   if (ferror(file)) {
     reportError(CONFIG_COMPONENT, "cannot read config file '%s': %s", path,

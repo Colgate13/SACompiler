@@ -35,16 +35,17 @@
 | `TOKEN_TYPE_END` | 1001 | end of file | |
 | `TOKEN_TYPE_ASSIGN`, `TOKEN_TYPE_KEYWORDS` | 4, 5 | *defined but never emitted* | |
 
-Space, `\t` and `\r` are skipped.
+Space, `\t` and `\r` are skipped. Lines end at LF, CRLF or a lone CR. A UTF-8 byte order mark at the start of the
+file is dropped and does not count as a column.
 
 ## Lexical errors
 
 | Message | When |
 |---|---|
-| `Invalid character 'c'` | a character outside the alphabet (a lone `.`, `[`, `:`, `'`, `@`…). `1.2.3` and `1.` stop here at the `.` |
-| `Unterminated string` | the line ends before the closing `"` |
-| `Unterminated block comment (missing */)` | the file ends inside `/* ... */` |
-| `NUL byte in source` | a NUL byte in a line (reported at its position; otherwise it would hide the rest of the line) |
+| `Invalid character 'c'` | a character outside the alphabet (a lone `.`, `[`, `:`, `'`, `@`…). `1.2.3` and `1.` stop here at the `.`. A control or non-ASCII byte is shown as `'\xHH'` |
+| `Unterminated string` | the line ends before the closing `"`; reported at the opening `"` |
+| `Unterminated block comment (missing */)` | the file ends inside `/* ... */`; reported at the `/*`, with its line as the excerpt |
+| `NUL byte in source` | a NUL byte in a line (reported at its position; otherwise it would hide the rest of the line). Reading stops at the first NUL byte, so a NUL stream such as `/dev/zero` fails at once |
 | `Token too long` | an identifier, number or string of 1000 characters or more |
 
 ## Keywords

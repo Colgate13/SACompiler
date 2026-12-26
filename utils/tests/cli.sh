@@ -734,13 +734,14 @@ if [[ "${ASAN:-0}" != "1" ]]; then
   expect "a NUL byte stream (/dev/zero) fails fast with 'NUL byte in source'" 1 "NUL byte in source" "Line 1, Column 1"
 fi
 
-# Unterminated string: the column must not depend on the line end style
+# Unterminated string: reported at the opening quote (docs/codegen.md: the
+# column is the start of the offending token), whatever the line end style
 printf 'print("ab\ncd");\n' >"$W/unterm_lf.code"
 printf 'print("ab\r\ncd");\n' >"$W/unterm_crlf.code"
 printf 'print("ab\rcd");\n' >"$W/unterm_cr.code"
-run --stop-after=lex unterm_lf.code;   expect "unterminated string, LF: column 10" 1 "Unterminated string" "Line 1, Column 10"
-run --stop-after=lex unterm_crlf.code; expect "unterminated string, CRLF: same column as LF" 1 "Unterminated string" "Line 1, Column 10"
-run --stop-after=lex unterm_cr.code;   expect "unterminated string, CR-only: same column as LF" 1 "Unterminated string" "Line 1, Column 10"
+run --stop-after=lex unterm_lf.code;   expect "unterminated string, LF: column of the opening quote" 1 "Unterminated string" "Line 1, Column 7"
+run --stop-after=lex unterm_crlf.code; expect "unterminated string, CRLF: same column as LF" 1 "Unterminated string" "Line 1, Column 7"
+run --stop-after=lex unterm_cr.code;   expect "unterminated string, CR-only: same column as LF" 1 "Unterminated string" "Line 1, Column 7"
 
 # Temporary object file: a missing TMPDIR is a clear error for executables,
 # unused for --emit=obj, and the object is removed when the link fails
@@ -768,16 +769,46 @@ check "default output starting with '-' is linked" test -x "$W/-dash6"
 run -C int.bits=8 -o 'out $(id) 6' empty.code; expect "-o with shell metacharacters is not expanded" 0
 check "-o with shell metacharacters names the file literally" test -x "$W/out \$(id) 6"
 
-# Unterminated block comment: the excerpt under the position must show a
-# source line (today it is an empty line at the end-of-file position)
+# Unterminated block comment: reported where the comment opens, with that
+# line as the excerpt (it used to be an empty line at the end-of-file position)
 printf 'var int a;\n/* x\nabc\ndef\n' >"$W/qa6_open_comment.code"
 run --stop-after=lex qa6_open_comment.code
-expect "unterminated block comment shows a source line in the excerpt" 1 "Unterminated block comment" "def"
+expect "unterminated block comment shows the opening line in the excerpt" 1 "Unterminated block comment" "Line 2, Column 1" "/* x"
+printf 'var int a; /* x */ var int b; /* y\n\nabc\n' >"$W/qa6_open_comment2.code"
+run --stop-after=lex qa6_open_comment2.code
+expect "unterminated block comment: the last opener on the line" 1 "Unterminated block comment" "Line 1, Column 31"
 
 # Config value followed by a comment without a space
 printf 'int.bits = 16# narrow\nopt.level=2#x\n' >"$W/qa6_tightcomment.cfg"
 run --config qa6_tightcomment.cfg --print-config
 expect "comment right after the value" 0 "int.bits = 16" "opt.level = 2"
+
+# UTF-8 byte order marks, control bytes in diagnostics, CR-only config files
+printf '\xef\xbb\xbf// x\nvar int a;\n' >"$W/qa6_bom.code"
+run --stop-after=sema qa6_bom.code;   expect "a source file may start with a UTF-8 BOM" 0
+printf '\xef\xbb\xbfvar int @;\n' >"$W/qa6_bom_col.code"
+run --stop-after=lex qa6_bom_col.code; expect "the BOM is not a column" 1 "Invalid character '@'" "Line 1, Column 9"
+printf '\xef\xbb\xbf' >"$W/qa6_bom_only.code"
+run --stop-after=sema qa6_bom_only.code; expect "a source file holding only a BOM is empty" 0
+printf 'var int a;\xef\n' >"$W/qa6_lone_byte.code"
+run --stop-after=lex qa6_lone_byte.code
+expect "an invalid non-ASCII byte is shown as \\xHH" 1 "Invalid character '\\xEF'" "Line 1, Column 11"
+printf 'var int a;\x01\n' >"$W/qa6_ctrl_byte.code"
+run --stop-after=lex qa6_ctrl_byte.code
+expect "an invalid control byte is shown as \\xHH" 1 "Invalid character '\\x01'"
+printf 'int.bits = 16\ropt.level = 2\r' >"$W/qa6_cr.cfg"
+run --config qa6_cr.cfg --print-config
+expect "a config file with CR-only line ends has one setting per line" 0 "int.bits = 16" "opt.level = 2"
+printf 'int.bits = 1\0336\n' >"$W/qa6_esc.cfg"
+run --config qa6_esc.cfg --print-config
+expect "a control byte in a config value is shown as \\xHH" 1 "invalid value '1\\x1B6' for 'int.bits'"
+check "no raw control byte in the config diagnostic" bash -c "! grep -q \$'\\x1b6' '$OUT'"
+run -C $'int.bits=1\t6'
+expect "a tab inside an inline value is shown as \\x09" 1 "invalid value '1\\x096'"
+if [[ "${ASAN:-0}" != "1" ]]; then
+  trun 3 --config /dev/zero --print-config
+  expect "a NUL byte stream as --config fails fast" 1 "NUL byte in config file"
+fi
 
 echo
 if [[ $fail -eq 0 ]]; then

@@ -11,7 +11,15 @@
 
 static void throwInvalidCharacter(LexicalAnalyzer *lexicalAnalyzer, char c) {
   static char message[64];
-  snprintf(message, sizeof(message), "Error: Invalid character '%c'", c);
+  unsigned char byte = (unsigned char)c;
+  // A control or non-ASCII byte is shown as \xHH: printed raw it would be a
+  // lone invalid UTF-8 byte or move the terminal cursor
+  if (byte < 0x20 || byte >= 0x7F) {
+    snprintf(message, sizeof(message), "Error: Invalid character '\\x%02X'",
+             byte);
+  } else {
+    snprintf(message, sizeof(message), "Error: Invalid character '%c'", c);
+  }
   throwLexicalError(1, message, lexicalAnalyzer->lineCount,
                     lexicalAnalyzer->positionCount, lexicalAnalyzer->line);
   exit(1);
@@ -47,6 +55,17 @@ static void rejectNulByte(const char *line, size_t length,
   if (visible != length) {
     throwLexicalError(1, "Error: NUL byte in source", (int)lineIndex,
                       (int)visible, (char *)line);
+  }
+}
+
+// A UTF-8 byte order mark at the start of the file is not source text (config
+// files accept it too): it is dropped and does not count as a column
+static void skipByteOrderMark(LexicalAnalyzer *lexicalAnalyzer) {
+  char *line = lexicalAnalyzer->line;
+  if (lexicalAnalyzer->lineLength >= 3 &&
+      memcmp(line, "\xEF\xBB\xBF", 3) == 0) {
+    memmove(line, line + 3, lexicalAnalyzer->lineLength - 3 + 1);
+    lexicalAnalyzer->lineLength -= 3;
   }
 }
 
@@ -106,6 +125,14 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
       }
       if (currentChar == '/' && nextChar == '*') {
         lexicalAnalyzer->inBlockComment = 1;
+        lexicalAnalyzer->commentLine = lexicalAnalyzer->lineCount;
+        lexicalAnalyzer->commentColumn = lexicalAnalyzer->positionCount;
+        free(lexicalAnalyzer->commentText);
+        lexicalAnalyzer->commentText = strdup(line);
+        if (lexicalAnalyzer->commentText == NULL) {
+          fprintf(stderr, "Memory allocation error\n");
+          exit(1);
+        }
         lexicalAnalyzer->positionCount += 2;
         continue;
       }
@@ -190,9 +217,11 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
 
         currentState = 12;
       } else if (isNewLine(currentChar) || isEOF(currentChar)) {
+        // Reported at the opening quote, so the line end style (LF, CRLF,
+        // CR) does not change the column
         throwLexicalError(
             1, "Error: Unterminated string", lexicalAnalyzer->lineCount,
-            lexicalAnalyzer->positionCount, lexicalAnalyzer->line);
+            (int)lexicalAnalyzer->tokenStart, lexicalAnalyzer->line);
         exit(1);
       } else {
         currentState = 11;
@@ -263,6 +292,7 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
     if (lexicalAnalyzer->line == NULL) {
       lexicalAnalyzer->isEOF = 1;
     } else {
+      skipByteOrderMark(lexicalAnalyzer);
       rejectNulByte(lexicalAnalyzer->line, lexicalAnalyzer->lineLength,
                     lexicalAnalyzer->lineCount);
     }
@@ -294,9 +324,11 @@ Token nextToken(LexicalAnalyzer *lexicalAnalyzer) {
       lexicalAnalyzer->isEOF = 1;
 
       if (lexicalAnalyzer->inBlockComment) {
+        // Reported where the comment opens, with that line as the excerpt
         throwLexicalError(1, "Error: Unterminated block comment (missing */)",
-                          lexicalAnalyzer->lineCount,
-                          lexicalAnalyzer->positionCount, "");
+                          (int)lexicalAnalyzer->commentLine,
+                          (int)lexicalAnalyzer->commentColumn,
+                          lexicalAnalyzer->commentText);
         exit(1);
       }
       // Keep the last line: END reports its position on it
@@ -340,6 +372,9 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   lexicalAnalyzer->positionCount = 0;
   lexicalAnalyzer->inBlockComment = 0;
   lexicalAnalyzer->tokenStart = 0;
+  lexicalAnalyzer->commentLine = 0;
+  lexicalAnalyzer->commentColumn = 0;
+  lexicalAnalyzer->commentText = NULL;
 
   return lexicalAnalyzer;
 }
@@ -347,5 +382,6 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
 void destroyLexicalAnalyzer(LexicalAnalyzer *lexicalAnalyzer) {
   fclose(lexicalAnalyzer->file);
   free(lexicalAnalyzer->line);
+  free(lexicalAnalyzer->commentText);
   free(lexicalAnalyzer);
 }

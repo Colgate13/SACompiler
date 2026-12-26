@@ -17,7 +17,8 @@ size_t charCount(FILE *attachFile) {
 // line in two: wrong line numbers, and a token cut at the split). A line ends
 // at "\n", "\r\n" or a lone "\r" (old Mac line ends); the terminator is kept.
 // *length receives the number of bytes read, which is larger than strlen()
-// when the line holds a NUL byte. Returns NULL at end of file.
+// when the line holds a NUL byte; reading stops after the first NUL byte.
+// Returns NULL at end of file.
 char *readLine(FILE *file, size_t *length) {
   size_t capacity = 128;
   size_t used = 0;
@@ -41,7 +42,9 @@ char *readLine(FILE *file, size_t *length) {
       line = grown;
     }
     line[used++] = (char)c;
-    if (c == '\n') {
+    // A NUL byte is an error anyway (the caller rejects it): stop here, so a
+    // NUL stream without line ends (/dev/zero) is not read without bound
+    if (c == '\0' || c == '\n') {
       break;
     }
     if (c == '\r') {
