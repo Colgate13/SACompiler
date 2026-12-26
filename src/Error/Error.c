@@ -32,8 +32,12 @@ void removeNewline(char *str) {
   if (str == NULL) {
     return;
   }
-  // Strips "\n", "\r\n" or a lone "\r"
-  str[strcspn(str, "\r\n")] = '\0';
+  // Strips "\n", "\r\n" or a lone "\r". Writes only when there is one:
+  // callers may pass a string literal ("" at end of file)
+  size_t end = strcspn(str, "\r\n");
+  if (str[end] != '\0') {
+    str[end] = '\0';
+  }
 }
 
 void printArrow(int column) {
