@@ -49,7 +49,8 @@ typedef struct VariableBinding {
   LLVMValueRef storage; // pointer to the variable (NULL for a function)
   LLVMValueRef origin;  // global or alloca of the declaring function
   struct FunctionInfo *function; // non-NULL when the name is a function
-  int previous;                  // previous binding in the same bucket, or -1
+  const void *callee; // capture analysis: callee declaration of a free name
+  int previous;       // previous binding in the same bucket, or -1
 } VariableBinding;
 
 typedef struct VariableScope {
@@ -69,6 +70,8 @@ typedef struct Capture {
   Type type;
   LLVMTypeRef llvmType;
   LLVMValueRef origin; // VariableBinding.origin of the captured variable
+  int direct; // used by name in the body (or a nested body); 0 when only
+              // inherited from a callee, to be passed on to it
 } Capture;
 
 // A user function (lambda lifted): an internal LLVM function whose parameters

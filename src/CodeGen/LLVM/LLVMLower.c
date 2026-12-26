@@ -1153,9 +1153,14 @@ static NOINLINE int lowerIf(LLVMBackendState *state, Statement *statement) {
 // lowered (scanCaptures), so the LLVM function type is known for recursive
 // calls. Globals are never captured: every function reaches them directly.
 
-static NOINLINE void addCapture(FunctionInfo *info, const VariableBinding *b) {
+// Adds the variable `b` to the captures of `info`, once per variable (keyed
+// by origin). `direct` marks a variable the body uses by name; a capture
+// inherited from a callee and also used directly becomes direct.
+static NOINLINE void addCapture(FunctionInfo *info, const VariableBinding *b,
+                                int direct) {
   for (unsigned i = 0; i < info->captureCount; i++) {
     if (info->captures[i].origin == b->origin) {
+      info->captures[i].direct |= direct;
       return;
     }
   }
@@ -1170,6 +1175,7 @@ static NOINLINE void addCapture(FunctionInfo *info, const VariableBinding *b) {
       .type = b->type,
       .llvmType = b->llvmType,
       .origin = b->origin,
+      .direct = direct,
   };
 }
 
@@ -1188,12 +1194,18 @@ static NOINLINE void addCapture(FunctionInfo *info, const VariableBinding *b) {
 //    to a function declared outside inherits that function's captures (it
 //    must pass them on). Calls to functions nested inside need nothing here:
 //    their own free names were part of step 1.
+//
+// Only direct captures (variables used by name) are bound by name in the
+// body (bindCaptures). An inherited capture is reached by origin only
+// (capturePointer): it may share its name with a different variable the
+// function uses, e.g. a parameter of an enclosing function named like a
+// variable the callee captures (SEM#009 allows it).
 
 typedef struct FreeScan {
   LLVMBackendState *state;
   FreeNameList *list; // list being built
   VariableScope locals;
-  VariableScope seen; // names already in the list
+  VariableScope seen; // (name, callee) pairs already in the list
 } FreeScan;
 
 static void scanStatement(FreeScan *scan, Statement *statement);
@@ -1201,16 +1213,34 @@ static void scanExpression(FreeScan *scan, Expression *expression);
 static FreeNameList *freeNames(LLVMBackendState *state,
                                FunctionDeclarationStatement *function);
 
+// Whether the pair (name, callee) is in `seen`: the whole bucket chain is
+// walked, as a name may appear once as a variable and once per callee
+static NOINLINE int seenFreeName(VariableScope *seen, const char *name,
+                                 const FunctionDeclarationStatement *callee) {
+  if (seen->bucketCount == 0) {
+    return 0;
+  }
+  int index = seen->buckets[hashName(name) & (unsigned)(seen->bucketCount - 1)];
+  while (index >= 0) {
+    const VariableBinding *binding = &seen->bindings[index];
+    if (binding->callee == callee && strcmp(binding->name, name) == 0) {
+      return 1;
+    }
+    index = binding->previous;
+  }
+  return 0;
+}
+
 static NOINLINE void addFreeName(FreeScan *scan, const char *name,
                                  FunctionDeclarationStatement *callee) {
   if (callee != NULL && callee == scan->list->function) {
     return; // recursion passes the function's own captures through
   }
   if (lookupBinding(&scan->locals, name) != NULL ||
-      lookupBinding(&scan->seen, name) != NULL) {
+      seenFreeName(&scan->seen, name, callee)) {
     return;
   }
-  pushBinding(&scan->seen, name);
+  pushBinding(&scan->seen, name)->callee = callee;
   FreeNameList *list = scan->list;
   if (list->count == list->capacity) {
     list->capacity = list->capacity == 0 ? 4 : list->capacity * 2;
@@ -1428,7 +1458,7 @@ static NOINLINE void scanCaptures(LLVMBackendState *state, FunctionInfo *info) {
     if (free->callee == NULL) {
       if (binding->function == NULL &&
           LLVMIsAGlobalVariable(binding->origin) == NULL) {
-        addCapture(info, binding);
+        addCapture(info, binding, 1);
       }
       continue;
     }
@@ -1442,7 +1472,7 @@ static NOINLINE void scanCaptures(LLVMBackendState *state, FunctionInfo *info) {
                                    .type = capture->type,
                                    .llvmType = capture->llvmType,
                                    .origin = capture->origin};
-      addCapture(info, &inherited);
+      addCapture(info, &inherited, 0);
     }
   }
 }
@@ -1660,11 +1690,16 @@ static NOINLINE void declareParameter(LLVMBackendState *state,
 }
 
 // Captured variables are reached through their hidden pointer parameter.
-// With -g each one is described as a variable of the function whose address
-// is that pointer, so gdb shows (and writes) the enclosing frame's variable.
+// Only direct captures get a name; inherited ones are only passed on, by
+// origin. With -g each direct one is described as a variable of the function
+// whose address is that pointer, so gdb shows (and writes) the enclosing
+// frame's variable.
 static NOINLINE void bindCaptures(LLVMBackendState *state, FunctionInfo *info) {
   for (unsigned i = 0; i < info->captureCount; i++) {
     const Capture *capture = &info->captures[i];
+    if (!capture->direct) {
+      continue;
+    }
     LLVMValueRef pointer =
         LLVMGetParam(state->current.function, info->parameterCount + i);
     pushVariable(&state->variables, capture->name, capture->type,
@@ -1678,6 +1713,9 @@ static NOINLINE void debugCaptures(LLVMBackendState *state, FunctionInfo *info,
   unsigned line = debugLine(info->declaration->identifier->location);
   for (unsigned i = 0; i < info->captureCount; i++) {
     const Capture *capture = &info->captures[i];
+    if (!capture->direct) {
+      continue;
+    }
     LLVMValueRef pointer =
         LLVMGetParam(state->current.function, info->parameterCount + i);
     LLVMMetadataRef variable = LLVMDIBuilderCreateAutoVariable(
