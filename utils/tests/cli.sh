@@ -370,6 +370,77 @@ code=$?
 cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
 expect "unusable TMPDIR" 1 "temporary file"
 
+echo "• QA round 3: inputs, write errors, literal limits"
+mkdir -p "$W/dir.code"
+run dir.code;                          expect "a directory as input is an error" 1 "dir.code"
+check "a directory as input produces no executable" test ! -e "$W/dir"
+rm -f "$W/dir"
+
+# run_full <args...>: like run, but stdout is /dev/full (write errors)
+run_full() {
+  (cd "$TMP/work" && "$COMPILER" "$@" >/dev/full 2>"$TMP/stderr.txt")
+  code=$?
+  cat "$TMP/stderr.txt" >"$OUT"
+}
+run_full --emit=llvm -o - empty.code;  expect "--emit=llvm -o - reports a stdout write error" 1
+run_full --emit=asm -o - empty.code;   expect "--emit=asm -o - reports a stdout write error" 1
+run_full --dump=llvm --stop-after=codegen empty.code; expect "--dump=llvm reports a stdout write error" 1
+run_full --dump=tokens --stop-after=lex prog.code; expect "--dump=tokens reports a stdout write error" 1
+run_full --dump=typed-ast --stop-after=sema prog.code; expect "--dump=typed-ast reports a stdout write error" 1
+run_full --print-config;               expect "--print-config reports a stdout write error" 1
+run --stop-after=sema prog.code /dev/full; expect "AST JSON write error is reported" 1
+run --emit=llvm -o /dev/full empty.code; expect "--emit=llvm into a full device fails" 1 "No space left on device"
+run --emit=obj -o /dev/full empty.code;  expect "--emit=obj into a full device fails" 1 "No space left on device"
+
+# literal limits (SEM#018) for every int.bits, at the exact boundaries
+lit() { printf 'var int a;\na = %s;\n' "$1" >"$W/lit.code"; }
+for spec in "8 127 -128 128 -129" "16 32767 -32768 32768 -32769" \
+            "32 2147483647 -2147483648 2147483648 -2147483649" \
+            "64 9223372036854775807 -9223372036854775808 9223372036854775808 -9223372036854775809"; do
+  read -r bits max min over under <<<"$spec"
+  lit "$max";   run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits maximum $max accepted" 0
+  lit "$min";   run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits minimum $min accepted" 0
+  lit "$over";  run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $over rejected" 1 "does not fit in a $bits-bit int"
+  lit "$under"; run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $under rejected" 1 "does not fit"
+  # QA (fails today): the message for a too small literal calls the lower bound "maximum"
+  run -C int.bits=$bits --stop-after=sema lit.code; expect "int.bits=$bits $under names the minimum" 1 "minimum $min"
+done
+lit "- 128";    run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 '- 128' with a space is the minimum" 0
+lit "1 - 128";  run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 binary minus gives no allowance" 1 "does not fit"
+lit "1-128";    run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 '1-128' binary minus gives no allowance" 1 "does not fit"
+lit "00000000127"; run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 leading zeros do not count" 0
+lit "0128";     run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 0128 is decimal 128" 1 "does not fit"
+lit "100 + 100"; run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 checks literals, not constant expressions" 0
+printf 'fn int f(int x) { return x; }\nprint(f(200));\n' >"$W/lit.code"
+run -C int.bits=8 --stop-after=sema lit.code; expect "int.bits=8 literal in a call argument" 1 "does not fit"
+printf 'var double d;\nd = 340282346638528859811704183484516925440.0;\n' >"$W/lit.code"
+run -C double.bits=32 --stop-after=sema lit.code; expect "double.bits=32 FLT_MAX accepted" 0
+printf 'var double d;\nd = 340282356779733661637539395458142568448.0;\n' >"$W/lit.code"
+run -C double.bits=32 --stop-after=sema lit.code; expect "double.bits=32 beyond FLT_MAX rejected" 1 "out of range for a 32-bit double"
+run -C double.bits=64 --stop-after=sema lit.code; expect "double.bits=64 accepts what float cannot" 0
+
+# configuration corner cases
+printf 'int.bits=8\n\xef\xbb\xbfdouble.bits=32\n' >"$W/bom2.cfg"
+run --config bom2.cfg --print-config;  expect "a BOM after the first line is not skipped" 1 "bom2.cfg:2: unknown key"
+printf 'int.bits = 8 ; comment\n' >"$W/semi.cfg"
+run --config semi.cfg --print-config;  expect "';' does not start a comment" 1 "invalid value '8 ; comment'"
+printf '[section]\nint.bits = 8\n' >"$W/ini.cfg"
+run --config ini.cfg --print-config;   expect "INI sections are rejected" 1 "ini.cfg:1: expected 'key = value'"
+run -C ' int.bits = 8 ' --print-config; expect "-C trims spaces around key and value" 0 "int.bits = 8"
+run -C int.bits=64 -C int.bits=8 --print-config; expect "the last -C wins" 0 "int.bits = 8"
+run --config good.cfg -C help;         expect "-C help wins over everything" 0 "int.bits"
+args=(); for _ in $(seq 65); do args+=(-C int.bits=8); done
+run "${args[@]}" --print-config;       expect "more than 64 -C settings" 1 "too many -C settings"
+args=(); for _ in $(seq 17); do args+=(--config good.cfg); done
+run "${args[@]}" --print-config;       expect "more than 16 --config files" 1 "too many --config files"
+
+# output naming
+cp "$W/empty.code" "$W/.code"
+run --emit=llvm .code;                 expect "dot file input keeps its name" 0
+check "'.code' gives '.code.ll'" test -s "$W/.code.ll"
+run -- empty.code;                     expect "'--' ends the options" 0
+check "'--' then the input links empty" test -x "$W/empty"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
