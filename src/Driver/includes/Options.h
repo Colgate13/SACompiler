@@ -5,6 +5,9 @@
 
 #define SACOMPILER_VERSION "0.2.0-dev"
 
+// --config may be repeated; files are applied in command line order
+#define OPTIONS_MAX_CONFIG_FILES 16
+
 // Last phase to run (--stop-after). PHASE_LINK runs the whole pipeline.
 typedef enum {
   PHASE_LEX = 0,
@@ -30,9 +33,10 @@ typedef struct CompilerOptions {
   const char *inputPath;
   const char *astJsonPath; // legacy 2nd positional argument: AST JSON file
   const char *outputPath;  // -o; NULL = derived from the input name
-  const char *configPath;  // --config
+  const char *configPaths[OPTIONS_MAX_CONFIG_FILES]; // --config, in order
+  int configCount;
   const char *runtimePath; // --runtime; NULL = SA_RUNTIME or next to the binary
-  const char *linker;      // --linker; default "clang"
+  const char *linker;      // --linker; default SA_DEFAULT_LINKER (build CC)
   EmitKind emit;
   unsigned int dumps;
   StopPhase stopAfter;
@@ -54,7 +58,8 @@ void printUsage(FILE *out);
 const char *stopPhaseName(StopPhase phase);
 const char *emitKindName(EmitKind kind);
 
-// Output path for the selected --emit: -o if given, otherwise the input file
+// Output path for the selected --emit (parseOptions already refused paths
+// that would overwrite the input): -o if given, otherwise the input file
 // name without directory and extension plus .ll / .s / .o / nothing (exe).
 // Returns a heap string.
 char *defaultOutputPath(const CompilerOptions *options);

@@ -233,6 +233,82 @@ run --config cfgdir empty.code;        expect "--config on a directory is an err
 printf '# %s\nint.bits = 8\n' "$(head -c 2000 /dev/zero | tr '\0' x)" >"$W/longcomment.cfg"
 run --config longcomment.cfg --print-config; expect "long comment line in config" 0 "int.bits = 8"
 
+printf '\xef\xbb\xbfint.bits = 16\n' >"$W/bom.cfg"
+run --config bom.cfg --print-config;   expect "UTF-8 BOM in config file" 0 "int.bits = 16"
+printf 'int.bits = 16\n\0\nopt.level = 1\n' >"$W/nul.cfg"
+run --config nul.cfg --print-config;   expect "NUL byte in config file" 1 "nul.cfg:2: NUL byte"
+printf 'int.bits = %s\n' "$(head -c 3000 /dev/zero | tr '\0' 1)" >"$W/longvalue.cfg"
+run --config longvalue.cfg --print-config; expect "long value line is an invalid value, not a length error" 1 "longvalue.cfg:1: invalid value"
+printf 'opt.level = 2\nint.bits = 16\n' >"$W/layer1.cfg"
+printf 'int.bits = 8\n' >"$W/layer2.cfg"
+run --config layer1.cfg --config layer2.cfg --print-config
+expect "--config files are layered in order" 0 "opt.level = 2" "int.bits = 8"
+run --config layer2.cfg --config layer1.cfg --print-config
+expect "a later --config overrides an earlier one" 0 "int.bits = 16"
+run --config layer1.cfg -C int.bits=64 --config layer2.cfg --print-config
+expect "-C overrides every --config file" 0 "int.bits = 64" "opt.level = 2"
+run --config layer1.cfg --config missing.cfg --print-config
+expect "a missing file among several is an error" 1 "missing.cfg"
+run -C int.bits=8 --print-config;      expect "int.bits=8 still accepted" 0 "int.bits = 8"
+run -C opt.level=0 --print-config;     expect "a single zero is accepted" 0 "opt.level = 0"
+run -C opt.level=00 empty.code;        expect "opt.level=00 rejected" 1 "invalid value '00'"
+run -C "int.bits= 16" --print-config;  expect "spaces around an inline value are trimmed" 0 "int.bits = 16"
+
+echo "• QA: diagnostics"
+run -C foo=1 empty.code;               expect "unknown key reported" 1 "unknown key 'foo'"
+check "no ANSI colors when stderr is not a terminal" bash -c "! grep -q $'\x1b' '$TMP/stderr.txt'"
+run sema_error.code;                   expect "semantic error" 1 "Type mismatch"
+check "no ANSI colors in semantic errors" bash -c "! grep -q $'\x1b' '$TMP/stderr.txt'"
+(cd "$W" && CLICOLOR_FORCE=1 "$COMPILER" -C foo=1 empty.code >"$STDOUT" 2>"$TMP/stderr.txt"); code=$?
+cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+expect "CLICOLOR_FORCE error" 1 "unknown key"
+check "CLICOLOR_FORCE forces colors" grep -q $'\x1b\[31m' "$TMP/stderr.txt"
+(cd "$W" && CLICOLOR_FORCE=1 NO_COLOR=1 "$COMPILER" -C foo=1 empty.code >"$STDOUT" 2>"$TMP/stderr.txt"); code=$?
+cat "$STDOUT" "$TMP/stderr.txt" >"$OUT"
+expect "NO_COLOR error" 1 "unknown key"
+check "NO_COLOR wins over CLICOLOR_FORCE" bash -c "! grep -q $'\x1b' '$TMP/stderr.txt'"
+run -v --stop-after=lex empty.code;    expect "-v with --stop-after=lex" 0 "stop after: lex"
+check "-v --stop-after=lex does not log an emit kind" bash -c "! grep -q 'emit:' '$TMP/stderr.txt'"
+run -v --emit=llvm empty.code;         expect "-v full pipeline logs the emit kind" 0 "stop after: link, emit: llvm"
+printf 'var int a;\n  a = "x";\n' >"$W/col.code"
+run col.code;                          expect "semantic error column is the token start" 1 "Line 2, Column 3"
+printf 'var int a;\nprint(a)\nprint(a);\n' >"$W/pcol.code"
+run pcol.code;                         expect "parser error column is the token start" 1 "Line 3, Column 1"
+printf 'var int abc;\n' >"$W/tok.code"
+run --stop-after=lex --dump=tokens tok.code
+expect "--dump=tokens shows start columns" 0 $'1:1\tTOKEN_TYPE_IDENTIFIER\tvar' $'1:5\tTOKEN_TYPE_IDENTIFIER\tint' $'1:9\tTOKEN_TYPE_IDENTIFIER\tabc' $'1:12\tTOKEN_TYPE_SEMICOLON\t;'
+
+echo "• literal ranges follow the configuration"
+printf 'var int a;\na = 127;\na = -128;\n' >"$W/i8ok.code"
+run -C int.bits=8 --stop-after=sema i8ok.code; expect "int.bits=8 accepts 127 and -128" 0
+printf 'var int a;\na = 128;\n' >"$W/i8big.code"
+run -C int.bits=8 --stop-after=sema i8big.code; expect "int.bits=8 rejects 128" 1 "does not fit in a 8-bit int (int.bits = 8, maximum 127)"
+run --stop-after=sema i8big.code;      expect "128 fits the default int" 0
+printf 'var int a;\na = -129;\n' >"$W/i8small.code"
+run -C int.bits=8 --stop-after=sema i8small.code; expect "int.bits=8 rejects -129" 1 "maximum -128"
+printf 'var int a;\na = 32768;\n' >"$W/i16big.code"
+run -C int.bits=16 --stop-after=sema i16big.code; expect "int.bits=16 rejects 32768" 1 "16-bit int"
+printf 'var int a;\na = 9223372036854775807;\na = -9223372036854775808;\n' >"$W/i64ok.code"
+run -C int.bits=64 --stop-after=sema i64ok.code; expect "int.bits=64 accepts the i64 limits" 0
+run --stop-after=sema i64ok.code;      expect "i64 limits rejected with int.bits=32" 1 "32-bit int"
+printf 'var int a;\na = 9223372036854775808;\n' >"$W/i64big.code"
+run -C int.bits=64 --stop-after=sema i64big.code; expect "int.bits=64 rejects 2^63" 1 "64-bit int"
+printf 'var int a;\na = -9223372036854775809;\n' >"$W/i64small.code"
+run -C int.bits=64 --stop-after=sema i64small.code; expect "int.bits=64 rejects -2^63-1" 1 "64-bit int"
+printf 'var double d;\nd = 1000000000000000000000000000000000000000.0;\n' >"$W/f32big.code"
+run --stop-after=sema f32big.code;     expect "1e39 fits a 64-bit double" 0
+run -C double.bits=32 --stop-after=sema f32big.code; expect "1e39 is out of range for double.bits=32" 1 "out of range for a 32-bit double"
+
+echo "• QA: large inputs"
+python3 -c "open('$W/comments.code','w').write('// c\n'*200000)"
+run --stop-after=sema comments.code;   expect "200k comment lines" 0
+python3 -c "open('$W/blank.code','w').write('\n'*200000 + 'var int a;\n')"
+run --stop-after=lex --dump=tokens blank.code; expect "200k blank lines keep line numbers" 0 $'200001:1\tTOKEN_TYPE_IDENTIFIER\tvar'
+python3 -c "open('$W/many.code','w').write('var int a;\n' + 'a = 1;\n'*200000)"
+run --stop-after=sema many.code;       expect "200k statements" 0
+python3 -c "open('$W/block.code','w').write('{\n' + 'print(1);\n'*100000 + '}\n')"
+run --stop-after=sema block.code;      expect "100k statements in one block" 0
+
 echo "• QA: output paths"
 printf '// keep me\n' >"$W/keep.code"
 run -o keep.code keep.code;            expect "-o equal to the input is refused" 1 "keep.code"
@@ -244,6 +320,17 @@ printf '// keep me\n' >"$W/keep.code"
 run --stop-after=sema keep.code keep.code; expect "AST JSON path equal to the input is refused" 1 "keep.code"
 check "AST JSON path equal to the input keeps the source" grep -q "keep me" "$W/keep.code"
 printf '// keep me\n' >"$W/keep.code"
+ln -sf keep.code "$W/keep-link.code"
+run -o keep-link.code keep.code;       expect "-o through a symlink to the input is refused" 1 "same as the input"
+check "symlinked -o keeps the source" grep -q "keep me" "$W/keep.code"
+cp "$W/keep.code" "$W/keep.ll"
+run --emit=llvm keep.ll;               expect "default .ll output equal to the input is refused" 1 "same as the input file (use -o)"
+check "default .ll output keeps the source" grep -q "keep me" "$W/keep.ll"
+cp "$W/keep.code" "$W/keep.s"
+run --emit=asm keep.s;                 expect "default .s output equal to the input is refused" 1 "same as the input file"
+check "default .s output keeps the source" grep -q "keep me" "$W/keep.s"
+run --emit=llvm -o out.ll empty.code out.ll; expect "AST JSON path equal to -o is refused" 1 "same as the output file"
+run --emit=llvm -o - keep.ll;          expect "-o - never collides with the input" 0 "define i32 @sa_main()"
 run --emit=exe -o - empty.code;        expect "-o - with exe" 1 "only allowed with --emit=llvm or asm"
 run --emit=asm -o - empty.code;        expect "-o - with asm" 0 "sa_main:"
 run --emit=obj empty.code;             expect "default .o name" 0

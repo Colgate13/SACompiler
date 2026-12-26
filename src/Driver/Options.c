@@ -3,8 +3,14 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define DRIVER_COMPONENT "Driver"
+
+// Set by the Makefile to the C compiler used for the build
+#ifndef SA_DEFAULT_LINKER
+#define SA_DEFAULT_LINKER "clang"
+#endif
 #define MAX_INLINE_SETTINGS 64
 
 typedef struct NamedValue {
@@ -60,7 +66,8 @@ void printUsage(FILE *out) {
       "  --runtime=<path>       runtime library to link (default: "
       "$SA_RUNTIME,\n"
       "                         or libsa_rt.a next to the SACompiler binary)\n"
-      "  --linker=<command>     linker driver (default: clang)\n"
+      "  --linker=<command>     linker driver (default: " SA_DEFAULT_LINKER
+      ")\n"
       "\n"
       "  -h, --help             show this help and exit\n"
       "  --version              show the version and exit\n"
@@ -186,6 +193,48 @@ static int optionValue(int argc, char **argv, int *index, const char *longName,
   return 1;
 }
 
+// 1 when `a` and `b` name the same file: same device and inode when both
+// exist (catches "./x.code", hard links and symlinks), same text otherwise.
+static int sameFile(const char *a, const char *b) {
+  struct stat infoA;
+  struct stat infoB;
+  if (stat(a, &infoA) == 0 && stat(b, &infoB) == 0) {
+    return infoA.st_dev == infoB.st_dev && infoA.st_ino == infoB.st_ino;
+  }
+  return strcmp(a, b) == 0;
+}
+
+// Refuses outputs that would overwrite the input (or each other), like
+// gcc's "input file is the same as output file".
+static int checkOutputPaths(const CompilerOptions *options) {
+  int status = 0;
+  if (options->stopAfter == PHASE_LINK &&
+      !(options->outputPath != NULL && strcmp(options->outputPath, "-") == 0)) {
+    char *output = defaultOutputPath(options);
+    if (sameFile(output, options->inputPath)) {
+      reportError(DRIVER_COMPONENT,
+                  "output file '%s' is the same as the input file%s", output,
+                  options->outputPath == NULL ? " (use -o)" : "");
+      status = -1;
+    } else if (options->astJsonPath != NULL &&
+               sameFile(output, options->astJsonPath)) {
+      reportError(DRIVER_COMPONENT,
+                  "the AST JSON file '%s' is the same as the output file",
+                  options->astJsonPath);
+      status = -1;
+    }
+    free(output);
+  }
+  if (options->astJsonPath != NULL &&
+      sameFile(options->astJsonPath, options->inputPath)) {
+    reportError(DRIVER_COMPONENT,
+                "the AST JSON file '%s' is the same as the input file",
+                options->astJsonPath);
+    status = -1;
+  }
+  return status;
+}
+
 static OptionsResult usageError(void) {
   fprintf(stderr, "Run 'SACompiler --help' for usage.\n");
   return OPTIONS_EXIT_ERROR;
@@ -195,7 +244,7 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
   memset(options, 0, sizeof *options);
   options->emit = EMIT_EXE;
   options->stopAfter = PHASE_LINK;
-  options->linker = "clang";
+  options->linker = SA_DEFAULT_LINKER;
   configDefaults(&options->config);
 
   const char *inlineSettings[MAX_INLINE_SETTINGS];
@@ -280,7 +329,12 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
       if (value == NULL) {
         return usageError();
       }
-      options->configPath = value;
+      if (options->configCount == OPTIONS_MAX_CONFIG_FILES) {
+        reportError(DRIVER_COMPONENT, "too many --config files (max %d)",
+                    OPTIONS_MAX_CONFIG_FILES);
+        return usageError();
+      }
+      options->configPaths[options->configCount++] = value;
     } else if (optionValue(argc, argv, &i, "--runtime", NULL, &value)) {
       if (value == NULL) {
         return usageError();
@@ -302,11 +356,13 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
     return OPTIONS_EXIT_OK;
   }
 
-  // Inline settings override the file whatever their order on the command line
+  // Files are layered in command line order (a later file overrides an
+  // earlier one); inline settings override every file whatever their order
   int configFailed = 0;
-  if (options->configPath != NULL &&
-      configLoadFile(&options->config, options->configPath) != 0) {
-    configFailed = 1;
+  for (int i = 0; i < options->configCount; i++) {
+    if (configLoadFile(&options->config, options->configPaths[i]) != 0) {
+      configFailed = 1;
+    }
   }
   for (int i = 0; i < inlineCount; i++) {
     if (configApplyInline(&options->config, inlineSettings[i]) != 0) {
@@ -360,6 +416,9 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
       (options->emit == EMIT_OBJ || options->emit == EMIT_EXE)) {
     reportError(DRIVER_COMPONENT,
                 "'-o -' (stdout) is only allowed with --emit=llvm or asm");
+    return usageError();
+  }
+  if (checkOutputPaths(options) != 0) {
     return usageError();
   }
   return OPTIONS_RUN;

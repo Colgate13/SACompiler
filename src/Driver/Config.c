@@ -6,9 +6,10 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 #define CONFIG_COMPONENT "Config"
-#define CONFIG_MAX_LINE 1024
 #define CONFIG_MAX_CHOICES 8
 
 typedef enum { CONFIG_INT, CONFIG_BOOL } ConfigKind;
@@ -119,17 +120,22 @@ static void describeKeys(char *out, size_t size) {
   }
 }
 
+// Accepts plain decimal digits only: no sign, no leading zeros ("0" itself is
+// fine), so "+32", "032" and " 32" are rejected like any other spelling that
+// is not in the documented list.
 static int parseInt(const char *text, int *out) {
-  if (*text == '\0') {
+  size_t length = strlen(text);
+  if (length == 0 || length > 7 || (text[0] == '0' && length > 1)) {
     return -1;
   }
-  char *end = NULL;
-  errno = 0;
-  long value = strtol(text, &end, 10);
-  if (errno != 0 || *end != '\0' || value < -1000000 || value > 1000000) {
-    return -1;
+  int value = 0;
+  for (size_t i = 0; i < length; i++) {
+    if (!isdigit((unsigned char)text[i])) {
+      return -1;
+    }
+    value = value * 10 + (text[i] - '0');
   }
-  *out = (int)value;
+  *out = value;
   return 0;
 }
 
@@ -207,8 +213,12 @@ static int splitSetting(char *text, char **key, char **value) {
 }
 
 int configApplyInline(CompilerConfig *config, const char *setting) {
-  char origin[CONFIG_MAX_LINE + 8];
-  snprintf(origin, sizeof origin, "-C %s", setting);
+  size_t originSize = strlen(setting) + 4;
+  char *origin = malloc(originSize);
+  if (origin == NULL) {
+    fatalError(CONFIG_COMPONENT, "out of memory");
+  }
+  snprintf(origin, originSize, "-C %s", setting);
 
   char *copy = strdup(setting);
   if (copy == NULL) {
@@ -227,6 +237,7 @@ int configApplyInline(CompilerConfig *config, const char *setting) {
     status = configSet(config, key, value, origin);
   }
   free(copy);
+  free(origin);
   return status;
 }
 
@@ -237,23 +248,39 @@ int configLoadFile(CompilerConfig *config, const char *path) {
                 strerror(errno));
     return -1;
   }
+  struct stat info;
+  if (fstat(fileno(file), &info) == 0 && S_ISDIR(info.st_mode)) {
+    reportError(CONFIG_COMPONENT, "config file '%s' is a directory", path);
+    fclose(file);
+    return -1;
+  }
 
-  char line[CONFIG_MAX_LINE];
-  char origin[CONFIG_MAX_LINE];
+  // Lines have no length limit; the origin ("file:line") is built per line
+  size_t originSize = strlen(path) + 24;
+  char *origin = malloc(originSize);
+  if (origin == NULL) {
+    fatalError(CONFIG_COMPONENT, "out of memory");
+  }
+
+  char *buffer = NULL;
+  size_t capacity = 0;
+  ssize_t length;
   int lineNumber = 0;
   int status = 0;
-  while (fgets(line, sizeof line, file) != NULL) {
+  while ((length = getline(&buffer, &capacity, file)) != -1) {
     lineNumber++;
-    snprintf(origin, sizeof origin, "%s:%d", path, lineNumber);
+    snprintf(origin, originSize, "%s:%d", path, lineNumber);
 
-    if (strchr(line, '\n') == NULL && !feof(file)) {
-      reportError(CONFIG_COMPONENT, "%s: line too long (max %d characters)",
-                  origin, CONFIG_MAX_LINE - 2);
+    if (memchr(buffer, '\0', (size_t)length) != NULL) {
+      reportError(CONFIG_COMPONENT, "%s: NUL byte in config file", origin);
       status = -1;
-      int c;
-      while ((c = fgetc(file)) != EOF && c != '\n') {
-      }
       continue;
+    }
+
+    char *line = buffer;
+    // A UTF-8 byte order mark at the start of the file is not part of a key
+    if (lineNumber == 1 && strncmp(line, "\xEF\xBB\xBF", 3) == 0) {
+      line += 3;
     }
 
     char *comment = strchr(line, '#');
@@ -276,7 +303,14 @@ int configLoadFile(CompilerConfig *config, const char *path) {
       status = -1;
     }
   }
+  if (ferror(file)) {
+    reportError(CONFIG_COMPONENT, "cannot read config file '%s': %s", path,
+                strerror(errno));
+    status = -1;
+  }
 
+  free(buffer);
+  free(origin);
   fclose(file);
   return status;
 }
