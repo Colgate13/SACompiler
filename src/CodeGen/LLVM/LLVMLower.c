@@ -57,16 +57,11 @@ static const char *statementKindName(const Statement *statement) {
   }
 }
 
-// A construct the following lowering tickets implement
-static NOINLINE void unsupported(const Location *location, const char *what) {
-  codegenError(location, "%s is not supported by the LLVM back-end yet", what);
-}
-
-static NOINLINE void unsupportedType(const Location *location, const char *what,
-                                     Type type) {
-  codegenError(location,
-               "%s of type '%s' is not supported by the LLVM back-end yet",
-               what, typeName(type));
+// A typed AST the semantic analysis should never have accepted
+static NOINLINE void internalError(const Location *location, const char *what,
+                                   Type type) {
+  codegenError(location, "internal compiler error: %s of type '%s'", what,
+               typeName(type));
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +106,48 @@ static NOINLINE LLVMValueRef runtimeFunction(LLVMBackendState *state,
     LLVMTypeRef parameters[] = {LLVMFloatTypeInContext(state->context)};
     name = "sa_print_float";
     type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_PRINT_STRING: {
+    // void sa_print_string(const char *value)
+    LLVMTypeRef parameters[] = {state->stringType};
+    name = "sa_print_string";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_INT_TO_STR: {
+    // char *sa_int_to_str(int64_t value)
+    LLVMTypeRef parameters[] = {state->i64Type};
+    name = "sa_int_to_str";
+    type = LLVMFunctionType(state->stringType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_DOUBLE_TO_STR: {
+    // char *sa_double_to_str(double value)
+    LLVMTypeRef parameters[] = {LLVMDoubleTypeInContext(state->context)};
+    name = "sa_double_to_str";
+    type = LLVMFunctionType(state->stringType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_FLOAT_TO_STR: {
+    // char *sa_float_to_str(float value), double.bits = 32
+    LLVMTypeRef parameters[] = {LLVMFloatTypeInContext(state->context)};
+    name = "sa_float_to_str";
+    type = LLVMFunctionType(state->stringType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_STR_CONCAT: {
+    // char *sa_str_concat(const char *left, const char *right)
+    LLVMTypeRef parameters[] = {state->stringType, state->stringType};
+    name = "sa_str_concat";
+    type = LLVMFunctionType(state->stringType, parameters, 2, 0);
+    break;
+  }
+  case RUNTIME_STR_COMPARE: {
+    // int64_t sa_str_compare(const char *left, const char *right)
+    LLVMTypeRef parameters[] = {state->stringType, state->stringType};
+    name = "sa_str_compare";
+    type = LLVMFunctionType(state->i64Type, parameters, 2, 0);
     break;
   }
   case RUNTIME_PANIC:
@@ -166,7 +203,7 @@ static void setDebugLocation(LLVMBackendState *state,
 // ---------------------------------------------------------------------------
 // Variables
 
-#define INITIAL_BUCKETS 256
+#define INITIAL_BUCKETS 16
 
 static unsigned hashName(const char *name) {
   unsigned hash = 2166136261u; // FNV-1a
@@ -201,11 +238,11 @@ static NOINLINE void growBuckets(VariableScope *scope) {
   }
 }
 
-static NOINLINE void pushBinding(VariableScope *scope, const char *name,
-                                 Type type, LLVMTypeRef llvmType,
-                                 LLVMValueRef storage) {
+// Pushes a binding for `name`; the caller fills in the other fields
+static NOINLINE VariableBinding *pushBinding(VariableScope *scope,
+                                             const char *name) {
   if (scope->count == scope->capacity) {
-    scope->capacity = scope->capacity == 0 ? 64 : scope->capacity * 2;
+    scope->capacity = scope->capacity == 0 ? 8 : scope->capacity * 2;
     scope->bindings = checkedRealloc(
         scope->bindings, (size_t)scope->capacity * sizeof(VariableBinding));
   }
@@ -214,13 +251,22 @@ static NOINLINE void pushBinding(VariableScope *scope, const char *name,
   }
   unsigned bucket = hashName(name) & (unsigned)(scope->bucketCount - 1);
   VariableBinding *binding = &scope->bindings[scope->count];
+  memset(binding, 0, sizeof *binding);
   binding->name = name;
-  binding->type = type;
-  binding->llvmType = llvmType;
-  binding->storage = storage;
   binding->previous = scope->buckets[bucket];
   scope->buckets[bucket] = scope->count;
   scope->count++;
+  return binding;
+}
+
+static NOINLINE void pushVariable(VariableScope *scope, const char *name,
+                                  Type type, LLVMTypeRef llvmType,
+                                  LLVMValueRef storage, LLVMValueRef origin) {
+  VariableBinding *binding = pushBinding(scope, name);
+  binding->type = type;
+  binding->llvmType = llvmType;
+  binding->storage = storage;
+  binding->origin = origin;
 }
 
 // Pops the bindings pushed since the scope had `height` of them
@@ -252,6 +298,25 @@ static NOINLINE VariableBinding *lookupBinding(VariableScope *scope,
 }
 
 void llvmLowerDispose(LLVMBackendState *state) {
+  for (int i = 0; i < state->functionCount; i++) {
+    free(state->functions[i]->captures);
+    free(state->functions[i]->symbol);
+    free(state->functions[i]);
+  }
+  free(state->functions);
+  state->functions = NULL;
+  for (unsigned i = 0; i < state->freeNameCapacity; i++) {
+    if (state->freeNames[i] != NULL) {
+      free(state->freeNames[i]->names);
+      free(state->freeNames[i]);
+    }
+  }
+  free(state->freeNames);
+  state->freeNames = NULL;
+  state->freeNameCapacity = 0;
+  state->freeNameCount = 0;
+  state->functionCount = 0;
+  state->functionCapacity = 0;
   free(state->variables.bindings);
   free(state->variables.buckets);
   memset(&state->variables, 0, sizeof state->variables);
@@ -352,10 +417,10 @@ static NOINLINE LLVMValueRef declareGlobal(LLVMBackendState *state,
 // A local variable: an alloca in the entry block (mem2reg promotes it), set
 // to its zero value where it is declared, so every execution of the
 // declaration starts from 0 / 0.0 / ""
-static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
-                                          VariableDeclaration *declaration) {
-  const char *name = declaration->identifier->name;
-  LLVMTypeRef type = llvmType(state, declaration->type);
+// An alloca after the previous one at the start of the entry block of the
+// function being lowered (allocas stay in declaration order)
+static NOINLINE LLVMValueRef entryAlloca(LLVMBackendState *state,
+                                         LLVMTypeRef type, const char *name) {
   if (state->allocaBuilder == NULL) {
     state->allocaBuilder = LLVMCreateBuilderInContext(state->context);
   }
@@ -371,6 +436,14 @@ static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
   LLVMSetCurrentDebugLocation2(state->allocaBuilder, NULL);
   LLVMValueRef slot = LLVMBuildAlloca(state->allocaBuilder, type, name);
   state->current.lastAlloca = slot;
+  return slot;
+}
+
+static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
+                                          VariableDeclaration *declaration) {
+  const char *name = declaration->identifier->name;
+  LLVMTypeRef type = llvmType(state, declaration->type);
+  LLVMValueRef slot = entryAlloca(state, type, name);
   LLVMValueRef store =
       LLVMBuildStore(state->builder, zeroValue(state, declaration->type), slot);
 
@@ -402,15 +475,16 @@ static NOINLINE int lowerVariableDeclaration(LLVMBackendState *state,
       state->current.globalScope && state->current.blockDepth == 0
           ? declareGlobal(state, declaration)
           : declareLocal(state, declaration);
-  pushBinding(&state->variables, declaration->identifier->name,
-              declaration->type, llvmType(state, declaration->type), storage);
+  pushVariable(&state->variables, declaration->identifier->name,
+               declaration->type, llvmType(state, declaration->type), storage,
+               storage);
   return 0;
 }
 
 static NOINLINE VariableBinding *findVariable(LLVMBackendState *state,
                                               Identifier *identifier) {
   VariableBinding *binding = lookupBinding(&state->variables, identifier->name);
-  if (binding == NULL) {
+  if (binding == NULL || binding->function != NULL) {
     codegenError(identifier->location,
                  "internal compiler error: variable '%s' has no storage",
                  identifier->name);
@@ -441,6 +515,59 @@ static NOINLINE LLVMValueRef convertValue(LLVMBackendState *state,
     return LLVMBuildSIToFP(state->builder, value, state->doubleType, "promote");
   }
   return value;
+}
+
+// The runtime takes `int` as int64_t: narrower ints are sign-extended
+static LLVMValueRef intToRuntime(LLVMBackendState *state, LLVMValueRef value) {
+  if (state->options.config->intBits == 64) {
+    return value;
+  }
+  return LLVMBuildSExt(state->builder, value, state->i64Type, "");
+}
+
+// The operand of a string concatenation as a string: an `int` in decimal
+// (sa_int_to_str), a `double` in the runtime's double format
+// (sa_double_to_str, sa_float_to_str with double.bits = 32), a string as is
+static NOINLINE LLVMValueRef toStringValue(LLVMBackendState *state,
+                                           LLVMValueRef value, Type type) {
+  if (type == TYPE_INT) {
+    LLVMValueRef arguments[] = {intToRuntime(state, value)};
+    return callRuntime(state, RUNTIME_INT_TO_STR, arguments, 1);
+  }
+  if (type == TYPE_DOUBLE) {
+    LLVMValueRef arguments[] = {value};
+    return callRuntime(state,
+                       state->options.config->doubleBits == 32
+                           ? RUNTIME_FLOAT_TO_STR
+                           : RUNTIME_DOUBLE_TO_STR,
+                       arguments, 1);
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Strings
+
+// A string literal: a private constant array with the bytes between the
+// quotes (the lexer keeps the quotes in the token; there are no escapes)
+static NOINLINE LLVMValueRef stringLiteral(LLVMBackendState *state,
+                                           const String *string) {
+  const char *text = string->value;
+  size_t length = strlen(text);
+  if (length >= 2 && text[0] == '"' && text[length - 1] == '"') {
+    text++;
+    length -= 2;
+  }
+  LLVMValueRef constant =
+      LLVMConstStringInContext2(state->context, text, length, 0 /* add NUL */);
+  LLVMValueRef global =
+      LLVMAddGlobal(state->module, LLVMTypeOf(constant), ".str");
+  LLVMSetInitializer(global, constant);
+  LLVMSetGlobalConstant(global, 1);
+  LLVMSetLinkage(global, LLVMPrivateLinkage);
+  LLVMSetUnnamedAddress(global, LLVMGlobalUnnamedAddr);
+  LLVMSetAlignment(global, 1);
+  return global;
 }
 
 // ---------------------------------------------------------------------------
@@ -619,6 +746,7 @@ static LLVMValueRef doubleLiteral(LLVMBackendState *state,
 
 static LLVMValueRef lowerExpression(LLVMBackendState *state,
                                     Expression *expression);
+static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call);
 
 static NOINLINE LLVMValueRef lowerUnary(LLVMBackendState *state, Factor *factor,
                                         LLVMValueRef operand) {
@@ -649,15 +777,13 @@ static LLVMValueRef lowerFactor(LLVMBackendState *state, Factor *factor) {
                : doubleLiteral(state, factor->number);
   }
   if (factor->string != NULL) {
-    unsupportedType(factor->string->location, "a literal", TYPE_STRING);
-    return NULL;
+    return stringLiteral(state, factor->string);
   }
   if (factor->identifier != NULL) {
     return loadVariable(state, factor->identifier);
   }
   if (factor->function_call != NULL) {
-    unsupported(factor->function_call->identifier->location, "a function call");
-    return NULL;
+    return lowerCall(state, factor->function_call);
   }
   if (factor->expression != NULL) {
     return lowerExpression(state, factor->expression);
@@ -690,7 +816,7 @@ static NOINLINE LLVMValueRef lowerMultiplicative(LLVMBackendState *state,
                : LLVMBuildFDiv(state->builder, left, right, "fdiv");
   }
   if (result != TYPE_INT) {
-    unsupportedType(tail->location, "an operation", result);
+    internalError(tail->location, "an operation", result);
     return NULL;
   }
   if (tail->mult_operator == MULT) {
@@ -722,6 +848,14 @@ static NOINLINE LLVMValueRef lowerAdditive(LLVMBackendState *state,
                                            LLVMValueRef right) {
   Type result = tail->inferred_type;
   int add = tail->add_operator == ADD;
+  if (result == TYPE_STRING && add) {
+    // "a" + 1: each operand is converted to a string, then concatenated into
+    // a new heap string (never freed yet: known limitation C1)
+    LLVMValueRef arguments[] = {
+        toStringValue(state, left, leftType),
+        toStringValue(state, right, tail->term->inferred_type)};
+    return callRuntime(state, RUNTIME_STR_CONCAT, arguments, 2);
+  }
   if (result == TYPE_DOUBLE) {
     left = convertValue(state, left, leftType, TYPE_DOUBLE);
     right = convertValue(state, right, tail->term->inferred_type, TYPE_DOUBLE);
@@ -729,7 +863,7 @@ static NOINLINE LLVMValueRef lowerAdditive(LLVMBackendState *state,
                : LLVMBuildFSub(state->builder, left, right, "fsub");
   }
   if (result != TYPE_INT) {
-    unsupportedType(tail->location, "an operation", result);
+    internalError(tail->location, "an operation", result);
     return NULL;
   }
   return add ? LLVMBuildAdd(state->builder, left, right, "add")
@@ -761,8 +895,15 @@ static NOINLINE LLVMValueRef lowerRelational(LLVMBackendState *state,
   OperatorRelational *relational = expression->operator_relational;
   Type leftType = expression->arithmetic_expression->inferred_type;
   Type rightType = relational->arithmetic_expression->inferred_type;
+  if (leftType == TYPE_STRING && rightType == TYPE_STRING) {
+    // Contents, never pointers: sa_str_compare(a, b) <op> 0
+    LLVMValueRef arguments[] = {left, right};
+    LLVMValueRef order = callRuntime(state, RUNTIME_STR_COMPARE, arguments, 2);
+    return lowerComparison(state, relational->relational_operator, order,
+                           LLVMConstInt(state->i64Type, 0, 0));
+  }
   if (leftType == TYPE_STRING || rightType == TYPE_STRING) {
-    unsupportedType(relational->location, "a comparison", TYPE_STRING);
+    internalError(relational->location, "a comparison", TYPE_STRING);
     return NULL;
   }
   if (leftType == TYPE_DOUBLE || rightType == TYPE_DOUBLE) {
@@ -821,26 +962,21 @@ static NOINLINE LLVMValueRef lowerCondition(LLVMBackendState *state,
 
 static int lowerStatement(LLVMBackendState *state, Statement *statement);
 
-// The runtime takes `int` as int64_t: narrower ints are sign-extended
-static LLVMValueRef intToRuntime(LLVMBackendState *state, LLVMValueRef value) {
-  if (state->options.config->intBits == 64) {
-    return value;
-  }
-  return LLVMBuildSExt(state->builder, value, state->i64Type, "");
-}
-
 static NOINLINE int lowerPrint(LLVMBackendState *state, Statement *statement) {
   Expression *expression = statement->print_statement->expression;
   Type type = expression->inferred_type;
-  if (type != TYPE_INT && type != TYPE_DOUBLE) {
-    unsupportedType(statement->location, "print of a value", type);
+  if (type != TYPE_INT && type != TYPE_DOUBLE && type != TYPE_STRING) {
+    internalError(statement->location, "print of a value", type);
     return -1;
   }
   LLVMValueRef value = lowerExpression(state, expression);
   if (value == NULL) {
     return -1;
   }
-  if (type == TYPE_INT) {
+  if (type == TYPE_STRING) {
+    LLVMValueRef arguments[] = {value};
+    callRuntime(state, RUNTIME_PRINT_STRING, arguments, 1);
+  } else if (type == TYPE_INT) {
     LLVMValueRef arguments[] = {intToRuntime(state, value)};
     callRuntime(state, RUNTIME_PRINT_INT, arguments, 1);
   } else {
@@ -1006,7 +1142,633 @@ static NOINLINE int lowerIf(LLVMBackendState *state, Statement *statement) {
   return 0;
 }
 
+// ---------------------------------------------------------------------------
+// Functions
+//
+// Every user function is lambda lifted into an internal LLVM function. Its
+// parameters are the declared ones, followed by one pointer per captured
+// variable: a local or parameter of an enclosing function that the function
+// reads or writes, directly, from a function nested in it, or through a call
+// to a function that captures it. Captures are found before the body is
+// lowered (scanCaptures), so the LLVM function type is known for recursive
+// calls. Globals are never captured: every function reaches them directly.
+
+static NOINLINE void addCapture(FunctionInfo *info, const VariableBinding *b) {
+  for (unsigned i = 0; i < info->captureCount; i++) {
+    if (info->captures[i].origin == b->origin) {
+      return;
+    }
+  }
+  if (info->captureCount == info->captureCapacity) {
+    info->captureCapacity =
+        info->captureCapacity == 0 ? 4 : info->captureCapacity * 2;
+    info->captures = checkedRealloc(
+        info->captures, (size_t)info->captureCapacity * sizeof(Capture));
+  }
+  info->captures[info->captureCount++] = (Capture){
+      .name = b->name,
+      .type = b->type,
+      .llvmType = b->llvmType,
+      .origin = b->origin,
+  };
+}
+
+// Capture analysis runs in two steps, so its cost is linear in the size of
+// the program even for deeply nested functions:
+//
+// 1. freeNames(function) lists, once per function, the names its body (and
+//    the bodies nested in it) uses without declaring them: variables read or
+//    written, and functions called other than itself. A nested function
+//    contributes its own list, checked against the names visible at its
+//    declaration, instead of being scanned again. `locals` holds the names
+//    declared inside the function (parameters, variables, nested functions),
+//    scoped like the semantic analysis scopes them.
+// 2. scanCaptures resolves that list in the lowering's table at the point of
+//    the declaration: a variable that is not a global is captured, and a call
+//    to a function declared outside inherits that function's captures (it
+//    must pass them on). Calls to functions nested inside need nothing here:
+//    their own free names were part of step 1.
+
+typedef struct FreeScan {
+  LLVMBackendState *state;
+  FreeNameList *list; // list being built
+  VariableScope locals;
+  VariableScope seen; // names already in the list
+} FreeScan;
+
+static void scanStatement(FreeScan *scan, Statement *statement);
+static void scanExpression(FreeScan *scan, Expression *expression);
+static FreeNameList *freeNames(LLVMBackendState *state,
+                               FunctionDeclarationStatement *function);
+
+static NOINLINE void addFreeName(FreeScan *scan, const char *name,
+                                 FunctionDeclarationStatement *callee) {
+  if (callee != NULL && callee == scan->list->function) {
+    return; // recursion passes the function's own captures through
+  }
+  if (lookupBinding(&scan->locals, name) != NULL ||
+      lookupBinding(&scan->seen, name) != NULL) {
+    return;
+  }
+  pushBinding(&scan->seen, name);
+  FreeNameList *list = scan->list;
+  if (list->count == list->capacity) {
+    list->capacity = list->capacity == 0 ? 4 : list->capacity * 2;
+    list->names =
+        checkedRealloc(list->names, (size_t)list->capacity * sizeof(FreeName));
+  }
+  list->names[list->count++] = (FreeName){.name = name, .callee = callee};
+}
+
+static NOINLINE void scanCall(FreeScan *scan, FunctionCall *call) {
+  for (ArgumentTail *argument = call->argument_tail; argument != NULL;
+       argument = argument->next) {
+    scanExpression(scan, argument->expression);
+  }
+  addFreeName(scan, call->identifier->name, call->declaration);
+}
+
+static void scanFactor(FreeScan *scan, Factor *factor) {
+  while (factor->factor != NULL && factor->unary_operator != NULL) {
+    factor = factor->factor;
+  }
+  if (factor->identifier != NULL) {
+    addFreeName(scan, factor->identifier->name, NULL);
+  } else if (factor->function_call != NULL) {
+    scanCall(scan, factor->function_call);
+  } else if (factor->expression != NULL) {
+    scanExpression(scan, factor->expression);
+  }
+}
+
+static void scanTerm(FreeScan *scan, Term *term) {
+  scanFactor(scan, term->factor);
+  for (TermTail *tail = term->term_tail; tail != NULL; tail = tail->next) {
+    scanFactor(scan, tail->factor);
+  }
+}
+
+static void scanArithmetic(FreeScan *scan, ArithmeticExpression *arithmetic) {
+  scanTerm(scan, arithmetic->term);
+  for (ArithmeticExpressionTail *tail = arithmetic->arithmetic_expression_tail;
+       tail != NULL; tail = tail->next) {
+    scanTerm(scan, tail->term);
+  }
+}
+
+static void scanExpression(FreeScan *scan, Expression *expression) {
+  scanArithmetic(scan, expression->arithmetic_expression);
+  if (expression->operator_relational != NULL) {
+    scanArithmetic(scan,
+                   expression->operator_relational->arithmetic_expression);
+  }
+}
+
+static NOINLINE void scanStatementList(FreeScan *scan, StatementTail *tail) {
+  for (; tail != NULL && tail->statement != NULL; tail = tail->next) {
+    scanStatement(scan, tail->statement);
+  }
+}
+
+static NOINLINE void scanParameters(FreeScan *scan,
+                                    FunctionDeclarationStatement *function) {
+  for (ParameterTail *tail = function->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    pushBinding(&scan->locals, tail->parameter->identifier->name);
+  }
+}
+
+// A statement in a scope of its own (if branch, block)
+static NOINLINE void scanScoped(FreeScan *scan, Statement *statement) {
+  int height = scan->locals.count;
+  scanStatement(scan, statement);
+  popBindings(&scan->locals, height);
+}
+
+static NOINLINE void scanIf(FreeScan *scan, IfStatement *ifStatement) {
+  for (;;) {
+    scanExpression(scan, ifStatement->expression);
+    scanScoped(scan, ifStatement->then_statement);
+    Statement *elseStatement = ifStatement->else_statement;
+    if (elseStatement == NULL) {
+      return;
+    }
+    if (elseStatement->type != IF_STATEMENT) {
+      scanScoped(scan, elseStatement);
+      return;
+    }
+    ifStatement = elseStatement->if_statement;
+  }
+}
+
+// A nested function: its name is local from here on, and its free names are
+// free here too unless they are declared in this function before it
+static NOINLINE void scanNested(FreeScan *scan,
+                                FunctionDeclarationStatement *function) {
+  pushBinding(&scan->locals, function->identifier->name);
+  FreeNameList *inner = freeNames(scan->state, function);
+  for (unsigned i = 0; i < inner->count; i++) {
+    addFreeName(scan, inner->names[i].name, inner->names[i].callee);
+  }
+}
+
+static void scanStatement(FreeScan *scan, Statement *statement) {
+  switch (statement->type) {
+  case PRINT_STATEMENT:
+    scanExpression(scan, statement->print_statement->expression);
+    break;
+  case VARIABLE_DECLARATION_STATEMENT:
+    pushBinding(&scan->locals,
+                statement->variable_declaration->identifier->name);
+    break;
+  case ASSIGNMENT_STATEMENT:
+    addFreeName(scan, statement->assignment->identifier->name, NULL);
+    scanExpression(scan, statement->assignment->expression);
+    break;
+  case IF_STATEMENT:
+    scanIf(scan, statement->if_statement);
+    break;
+  case BLOCK: {
+    int height = scan->locals.count;
+    scanStatementList(scan, statement->block->statement_tail);
+    popBindings(&scan->locals, height);
+    break;
+  }
+  case FUNCTION_DECLARATION_STATEMENT:
+    scanNested(scan, statement->function_declaration);
+    break;
+  case RETURN_STATEMENT:
+    scanExpression(scan, statement->return_statement->expression);
+    break;
+  case CALL_STATEMENT:
+    scanCall(scan, statement->function_call);
+    break;
+  default:
+    break;
+  }
+}
+
+static unsigned hashPointer(const void *pointer) {
+  uintptr_t value = (uintptr_t)pointer;
+  value ^= value >> 33;
+  value *= 0xff51afd7ed558ccdULL;
+  value ^= value >> 33;
+  return (unsigned)value;
+}
+
+// The free-name list of `function` in the cache, or NULL
+static NOINLINE FreeNameList **freeNameSlot(LLVMBackendState *state,
+                                            FunctionDeclarationStatement *f) {
+  unsigned mask = state->freeNameCapacity - 1;
+  unsigned slot = hashPointer(f) & mask;
+  while (state->freeNames[slot] != NULL &&
+         state->freeNames[slot]->function != f) {
+    slot = (slot + 1) & mask;
+  }
+  return &state->freeNames[slot];
+}
+
+static NOINLINE void growFreeNames(LLVMBackendState *state) {
+  FreeNameList **old = state->freeNames;
+  unsigned oldCapacity = state->freeNameCapacity;
+  state->freeNameCapacity = oldCapacity == 0 ? 64 : oldCapacity * 2;
+  state->freeNames = checkedRealloc(NULL, (size_t)state->freeNameCapacity *
+                                              sizeof(FreeNameList *));
+  memset(state->freeNames, 0,
+         (size_t)state->freeNameCapacity * sizeof(FreeNameList *));
+  for (unsigned i = 0; i < oldCapacity; i++) {
+    if (old[i] != NULL) {
+      *freeNameSlot(state, old[i]->function) = old[i];
+    }
+  }
+  free(old);
+}
+
+static void disposeScope(VariableScope *scope) {
+  free(scope->bindings);
+  free(scope->buckets);
+}
+
+static FreeNameList *freeNames(LLVMBackendState *state,
+                               FunctionDeclarationStatement *function) {
+  if (state->freeNameCount * 2 >= state->freeNameCapacity) {
+    growFreeNames(state);
+  }
+  FreeNameList **slot = freeNameSlot(state, function);
+  if (*slot != NULL) {
+    return *slot;
+  }
+  FreeNameList *list = checkedRealloc(NULL, sizeof *list);
+  memset(list, 0, sizeof *list);
+  list->function = function;
+
+  FreeScan scan = {.state = state, .list = list};
+  scanParameters(&scan, function);
+  scanStatementList(&scan, function->block->statement_tail);
+  disposeScope(&scan.locals);
+  disposeScope(&scan.seen);
+
+  // Nested lists were added while scanning: look the slot up again
+  if (state->freeNameCount * 2 >= state->freeNameCapacity) {
+    growFreeNames(state);
+  }
+  *freeNameSlot(state, function) = list;
+  state->freeNameCount++;
+  return list;
+}
+
+static NOINLINE void scanCaptures(LLVMBackendState *state, FunctionInfo *info) {
+  FreeNameList *list = freeNames(state, info->declaration);
+  for (unsigned i = 0; i < list->count; i++) {
+    const FreeName *free = &list->names[i];
+    VariableBinding *binding = lookupBinding(&state->variables, free->name);
+    if (binding == NULL) {
+      continue;
+    }
+    if (free->callee == NULL) {
+      if (binding->function == NULL &&
+          LLVMIsAGlobalVariable(binding->origin) == NULL) {
+        addCapture(info, binding);
+      }
+      continue;
+    }
+    FunctionInfo *callee = binding->function;
+    if (callee == NULL || callee->declaration != free->callee) {
+      continue;
+    }
+    for (unsigned j = 0; j < callee->captureCount; j++) {
+      const Capture *capture = &callee->captures[j];
+      VariableBinding inherited = {.name = capture->name,
+                                   .type = capture->type,
+                                   .llvmType = capture->llvmType,
+                                   .origin = capture->origin};
+      addCapture(info, &inherited);
+    }
+  }
+}
+
+// The pointer to the variable `origin` in the function being lowered: its own
+// local, or the hidden parameter it received the capture in
+static NOINLINE LLVMValueRef capturePointer(LLVMBackendState *state,
+                                            LLVMValueRef origin) {
+  FunctionInfo *info = state->current.info;
+  if (info != NULL) {
+    for (unsigned i = 0; i < info->captureCount; i++) {
+      if (info->captures[i].origin == origin) {
+        return LLVMGetParam(state->current.function, info->parameterCount + i);
+      }
+    }
+  }
+  return origin;
+}
+
+// `f(args)`: each argument converted to its parameter type (int -> double),
+// then the callee's captures as seen from the function being lowered
+static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call) {
+  VariableBinding *binding =
+      lookupBinding(&state->variables, call->identifier->name);
+  if (binding == NULL || binding->function == NULL ||
+      binding->function->declaration != call->declaration) {
+    codegenError(call->identifier->location,
+                 "internal compiler error: function '%s' has no definition",
+                 call->identifier->name);
+    return NULL;
+  }
+  FunctionInfo *callee = binding->function;
+  unsigned count = callee->parameterCount + callee->captureCount;
+  LLVMValueRef *arguments =
+      checkedRealloc(NULL, (count > 0 ? count : 1) * sizeof(LLVMValueRef));
+  unsigned index = 0;
+  ParameterTail *parameter = callee->declaration->parameter_tail;
+  for (ArgumentTail *argument = call->argument_tail; argument != NULL;
+       argument = argument->next, parameter = parameter->next) {
+    LLVMValueRef value = lowerExpression(state, argument->expression);
+    if (value == NULL) {
+      free(arguments);
+      return NULL;
+    }
+    arguments[index++] =
+        convertValue(state, value, argument->expression->inferred_type,
+                     parameter->parameter->type);
+  }
+  for (unsigned i = 0; i < callee->captureCount; i++) {
+    arguments[index++] = capturePointer(state, callee->captures[i].origin);
+  }
+  LLVMValueRef result = LLVMBuildCall2(state->builder, callee->type,
+                                       callee->value, arguments, count, "call");
+  free(arguments);
+  return result;
+}
+
+static NOINLINE int lowerCallStatement(LLVMBackendState *state,
+                                       Statement *statement) {
+  return lowerCall(state, statement->function_call) != NULL ? 0 : -1;
+}
+
+// `return e;`: the value converted to the function's return type
+// (target_type, int -> double)
+static NOINLINE int lowerReturn(LLVMBackendState *state, Statement *statement) {
+  Return *ret = statement->return_statement;
+  LLVMValueRef value = lowerExpression(state, ret->expression);
+  if (value == NULL) {
+    return -1;
+  }
+  value = convertValue(state, value, ret->expression->inferred_type,
+                       ret->target_type);
+  LLVMBuildRet(state->builder, value);
+  return 0;
+}
+
+static NOINLINE FunctionInfo *newFunctionInfo(LLVMBackendState *state,
+                                              FunctionDeclarationStatement *d) {
+  if (state->functionCount == state->functionCapacity) {
+    state->functionCapacity =
+        state->functionCapacity == 0 ? 16 : state->functionCapacity * 2;
+    state->functions =
+        checkedRealloc(state->functions, (size_t)state->functionCapacity *
+                                             sizeof(FunctionInfo *));
+  }
+  FunctionInfo *info = checkedRealloc(NULL, sizeof *info);
+  memset(info, 0, sizeof *info);
+  info->declaration = d;
+  state->functions[state->functionCount++] = info;
+  for (ParameterTail *tail = d->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    info->parameterCount++;
+  }
+
+  // fn.<name> for a function declared in the program's statements,
+  // fn.<enclosing>.<name> for a function nested in another (only the
+  // innermost enclosing function, so symbols stay short at any depth; LLVM
+  // appends a number to a repeated symbol). '.' is not an identifier
+  // character, so no user function can clash with a runtime symbol, `main`,
+  // sa_main or a global (g.<name>).
+  const char *outer = state->current.info != NULL
+                          ? state->current.info->declaration->identifier->name
+                          : NULL;
+  const char *name = d->identifier->name;
+  size_t outerLength = outer != NULL ? strlen(outer) + 1 : 0;
+  size_t nameLength = strlen(name);
+  info->symbol = checkedRealloc(NULL, 3 + outerLength + nameLength + 1);
+  memcpy(info->symbol, "fn.", 3);
+  if (outer != NULL) {
+    memcpy(info->symbol + 3, outer, outerLength - 1);
+    info->symbol[3 + outerLength - 1] = '.';
+  }
+  memcpy(info->symbol + 3 + outerLength, name, nameLength + 1);
+  return info;
+}
+
+// Creates the LLVM function: declared parameters, then a pointer per capture
+static NOINLINE void createFunction(LLVMBackendState *state,
+                                    FunctionInfo *info) {
+  unsigned count = info->parameterCount + info->captureCount;
+  LLVMTypeRef *types =
+      checkedRealloc(NULL, (count > 0 ? count : 1) * sizeof(LLVMTypeRef));
+  unsigned index = 0;
+  for (ParameterTail *tail = info->declaration->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    types[index++] = llvmType(state, tail->parameter->type);
+  }
+  for (unsigned i = 0; i < info->captureCount; i++) {
+    types[index++] = state->stringType; // ptr
+  }
+  info->type = LLVMFunctionType(llvmType(state, info->declaration->type), types,
+                                count, 0);
+  free(types);
+  info->value = LLVMAddFunction(state->module, info->symbol, info->type);
+  LLVMSetLinkage(info->value, LLVMInternalLinkage);
+  addFunctionAttribute(state, info->value, "nounwind");
+
+  index = 0;
+  for (ParameterTail *tail = info->declaration->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    const char *name = tail->parameter->identifier->name;
+    LLVMSetValueName2(LLVMGetParam(info->value, index++), name, strlen(name));
+  }
+  for (unsigned i = 0; i < info->captureCount; i++) {
+    const char *name = info->captures[i].name;
+    LLVMValueRef parameter = LLVMGetParam(info->value, index++);
+    LLVMSetValueName2(parameter, name, strlen(name));
+    // The pointer always refers to a live, aligned variable of the caller
+    LLVMAddAttributeAtIndex(
+        info->value, index,
+        LLVMCreateEnumAttribute(
+            state->context,
+            LLVMGetEnumAttributeKindForName("nonnull", strlen("nonnull")), 0));
+  }
+}
+
+// The DISubprogram of a user function (-g): its source name, its line, and
+// the return and parameter types. No linkage name: like a C function, so gdb
+// shows and breaks on the source name (`break add`), not on fn.add.
+static NOINLINE LLVMMetadataRef debugFunction(LLVMBackendState *state,
+                                              FunctionInfo *info) {
+  unsigned count = info->parameterCount + 1;
+  LLVMMetadataRef *types = checkedRealloc(NULL, count * sizeof *types);
+  types[0] = debugType(state, info->declaration->type);
+  unsigned index = 1;
+  for (ParameterTail *tail = info->declaration->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    types[index++] = debugType(state, tail->parameter->type);
+  }
+  LLVMMetadataRef type = LLVMDIBuilderCreateSubroutineType(
+      state->diBuilder, state->diFile, types, count, LLVMDIFlagZero);
+  free(types);
+  const char *name = info->declaration->identifier->name;
+  unsigned line = debugLine(info->declaration->identifier->location);
+  LLVMMetadataRef subprogram = LLVMDIBuilderCreateFunction(
+      state->diBuilder, state->diFile, name, strlen(name), "", 0, state->diFile,
+      line, type, 1, 1, line, LLVMDIFlagPrototyped,
+      state->options.config->optLevel > 0);
+  LLVMSetSubprogram(info->value, subprogram);
+  return subprogram;
+}
+
+// Parameters are locals: an alloca set to the argument (mem2reg promotes
+// it), described as DWARF parameter `number` with -g
+static NOINLINE void declareParameter(LLVMBackendState *state,
+                                      Parameter *parameter, unsigned number) {
+  const char *name = parameter->identifier->name;
+  LLVMTypeRef type = llvmType(state, parameter->type);
+  LLVMValueRef value = LLVMGetParam(state->current.function, number - 1);
+  // %<name> is the argument, %<name>.addr its slot (clang's naming)
+  size_t length = strlen(name);
+  char *slotName = checkedRealloc(NULL, length + 6);
+  memcpy(slotName, name, length);
+  memcpy(slotName + length, ".addr", 6);
+  LLVMValueRef slot = entryAlloca(state, type, slotName);
+  free(slotName);
+  LLVMValueRef store = LLVMBuildStore(state->builder, value, slot);
+
+  if (state->diBuilder != NULL) {
+    const Location *where = parameter->identifier->location;
+    unsigned line = debugLine(where);
+    unsigned column = where != NULL ? (unsigned)where->column : 0;
+    LLVMMetadataRef variable = LLVMDIBuilderCreateParameterVariable(
+        state->diBuilder, state->diScope, name, strlen(name), number,
+        state->diFile, line, debugType(state, parameter->type), 1,
+        LLVMDIFlagZero);
+    LLVMMetadataRef location = LLVMDIBuilderCreateDebugLocation(
+        state->context, line, column, state->diScope, NULL);
+    LLVMDIBuilderInsertDeclareRecordBefore(
+        state->diBuilder, slot, variable,
+        LLVMDIBuilderCreateExpression(state->diBuilder, NULL, 0), location,
+        store);
+  }
+  pushVariable(&state->variables, name, parameter->type, type, slot, slot);
+}
+
+// Captured variables are reached through their hidden pointer parameter.
+// With -g each one is described as a variable of the function whose address
+// is that pointer, so gdb shows (and writes) the enclosing frame's variable.
+static NOINLINE void bindCaptures(LLVMBackendState *state, FunctionInfo *info) {
+  for (unsigned i = 0; i < info->captureCount; i++) {
+    const Capture *capture = &info->captures[i];
+    LLVMValueRef pointer =
+        LLVMGetParam(state->current.function, info->parameterCount + i);
+    pushVariable(&state->variables, capture->name, capture->type,
+                 capture->llvmType, pointer, capture->origin);
+  }
+}
+
+static NOINLINE void debugCaptures(LLVMBackendState *state, FunctionInfo *info,
+                                   LLVMMetadataRef subprogram,
+                                   LLVMValueRef before) {
+  unsigned line = debugLine(info->declaration->identifier->location);
+  for (unsigned i = 0; i < info->captureCount; i++) {
+    const Capture *capture = &info->captures[i];
+    LLVMValueRef pointer =
+        LLVMGetParam(state->current.function, info->parameterCount + i);
+    LLVMMetadataRef variable = LLVMDIBuilderCreateAutoVariable(
+        state->diBuilder, subprogram, capture->name, strlen(capture->name),
+        state->diFile, line, debugType(state, capture->type), 1, LLVMDIFlagZero,
+        0);
+    LLVMMetadataRef location = LLVMDIBuilderCreateDebugLocation(
+        state->context, line, 0, subprogram, NULL);
+    LLVMDIBuilderInsertDeclareRecordBefore(
+        state->diBuilder, pointer, variable,
+        LLVMDIBuilderCreateExpression(state->diBuilder, NULL, 0), location,
+        before);
+  }
+}
+
+static int lowerStatementList(LLVMBackendState *state, StatementTail *tail);
+
+// The body of a user function, lowered into its own LLVM function between
+// llvmEnterFunction and llvmLeaveFunction. The builder's block and debug
+// location in the enclosing function are restored afterwards.
+static NOINLINE int lowerFunctionBody(LLVMBackendState *state,
+                                      FunctionInfo *info) {
+  LLVMBasicBlockRef resumeBlock = LLVMGetInsertBlock(state->builder);
+  LLVMMetadataRef resumeLocation = LLVMGetCurrentDebugLocation2(state->builder);
+  LLVMBasicBlockRef entry =
+      LLVMAppendBasicBlockInContext(state->context, info->value, "entry");
+  LLVMPositionBuilderAtEnd(state->builder, entry);
+  LLVMMetadataRef subprogram =
+      state->diBuilder != NULL ? debugFunction(state, info) : NULL;
+
+  FunctionContext saved;
+  llvmEnterFunction(state, info->value, entry, subprogram, 0, &saved);
+  state->current.info = info;
+  // The stores of the parameters get no line, like clang's for C: the first
+  // line of the function is then its first statement, where gdb's `break f`
+  // stops with the arguments already in place
+  LLVMSetCurrentDebugLocation2(state->builder, NULL);
+
+  // Captures first: a parameter may have the name of a captured variable
+  // (parameters are not checked against enclosing scopes, SEM#009), and
+  // then hides it
+  bindCaptures(state, info);
+  unsigned number = 1;
+  for (ParameterTail *tail = info->declaration->parameter_tail; tail != NULL;
+       tail = tail->next) {
+    declareParameter(state, tail->parameter, number++);
+  }
+
+  int status =
+      lowerStatementList(state, info->declaration->block->statement_tail);
+  if (status == 0 && !blockIsTerminated(state)) {
+    // SEM#016: every path returns, so the end of the body is unreachable
+    // (an if.end that no branch reaches, or code after a return)
+    LLVMBuildUnreachable(state->builder);
+  }
+  if (status == 0 && subprogram != NULL && info->captureCount > 0) {
+    debugCaptures(state, info, subprogram, LLVMGetFirstInstruction(entry));
+  }
+  llvmLeaveFunction(state, &saved);
+
+  LLVMPositionBuilderAtEnd(state->builder, resumeBlock);
+  LLVMSetCurrentDebugLocation2(state->builder, resumeLocation);
+  return status;
+}
+
+// `fn T f(params) { body }`: captures, LLVM function, then the body. The
+// name is bound before the body is lowered (recursion) and stays visible
+// until the end of the enclosing scope.
+static NOINLINE int lowerFunctionDeclaration(LLVMBackendState *state,
+                                             Statement *statement) {
+  FunctionDeclarationStatement *declaration = statement->function_declaration;
+  FunctionInfo *info = newFunctionInfo(state, declaration);
+  scanCaptures(state, info);
+  createFunction(state, info);
+  VariableBinding *binding =
+      pushBinding(&state->variables, declaration->identifier->name);
+  binding->type = declaration->type;
+  binding->function = info;
+  return lowerFunctionBody(state, info);
+}
+
+// Code after a `return` in the same block is dead: it is lowered into a
+// block without predecessors, so nothing follows the terminator
+static NOINLINE void ensureOpenBlock(LLVMBackendState *state) {
+  if (blockIsTerminated(state)) {
+    continueIn(state, appendBlock(state, "after.return"));
+  }
+}
+
 static int lowerStatement(LLVMBackendState *state, Statement *statement) {
+  ensureOpenBlock(state);
   setDebugLocation(state, statement->location);
   switch (statement->type) {
   case PRINT_STATEMENT:
@@ -1019,10 +1781,26 @@ static int lowerStatement(LLVMBackendState *state, Statement *statement) {
     return lowerBlock(state, statement);
   case IF_STATEMENT:
     return lowerIf(state, statement);
+  case FUNCTION_DECLARATION_STATEMENT:
+    return lowerFunctionDeclaration(state, statement);
+  case RETURN_STATEMENT:
+    return lowerReturn(state, statement);
+  case CALL_STATEMENT:
+    return lowerCallStatement(state, statement);
   default:
-    unsupported(statement->location, statementKindName(statement));
+    codegenError(statement->location, "internal compiler error: unknown %s",
+                 statementKindName(statement));
     return -1;
   }
+}
+
+static int lowerStatementList(LLVMBackendState *state, StatementTail *tail) {
+  for (; tail != NULL && tail->statement != NULL; tail = tail->next) {
+    if (lowerStatement(state, tail->statement) != 0) {
+      return -1;
+    }
+  }
+  return 0;
 }
 
 void llvmEnterFunction(LLVMBackendState *state, LLVMValueRef function,
@@ -1038,6 +1816,7 @@ void llvmEnterFunction(LLVMBackendState *state, LLVMValueRef function,
       .globalScope = globalScope,
       .scopeHeight = state->variables.count,
       .diScope = NULL,
+      .info = NULL,
   };
   state->diScope = diScope;
 }
@@ -1049,14 +1828,5 @@ void llvmLeaveFunction(LLVMBackendState *state, const FunctionContext *saved) {
 }
 
 int llvmLowerStatements(LLVMBackendState *state, Program *program) {
-  for (StatementTail *tail = program->statement_tail; tail != NULL;
-       tail = tail->next) {
-    if (tail->statement == NULL) {
-      break;
-    }
-    if (lowerStatement(state, tail->statement) != 0) {
-      return -1;
-    }
-  }
-  return 0;
+  return lowerStatementList(state, program->statement_tail);
 }

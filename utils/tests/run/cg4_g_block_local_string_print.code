@@ -1,0 +1,9 @@
+// QA9 regression, now that strings are lowered: a string print inside an if
+// branch next to block locals, compiled with -g, runs and leaks nothing (the
+// declare record of each local is attached to its zero-initializing store).
+// compile-flags: -g
+// expect-output: x
+{
+  var int k;
+  if (k == 0) { var int j; print("x"); }
+}

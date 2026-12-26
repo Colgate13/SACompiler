@@ -17,21 +17,39 @@ typedef enum {
   RUNTIME_PRINT_INT = 0,
   RUNTIME_PRINT_DOUBLE, // sa_print_double (double.bits = 64)
   RUNTIME_PRINT_FLOAT,  // sa_print_float (double.bits = 32)
+  RUNTIME_PRINT_STRING,
+  RUNTIME_INT_TO_STR,
+  RUNTIME_DOUBLE_TO_STR, // sa_double_to_str (double.bits = 64)
+  RUNTIME_FLOAT_TO_STR,  // sa_float_to_str (double.bits = 32)
+  RUNTIME_STR_CONCAT,
+  RUNTIME_STR_COMPARE,
   RUNTIME_PANIC,
   RUNTIME_FUNCTION_COUNT
 } RuntimeFunction;
 
-// A variable visible at the point being lowered: a global (LLVM global) or a
-// local (alloca in the entry block). Bindings form a stack: entering a block
-// remembers its height, leaving it pops the block's variables. Lookups go
-// through a hash table whose bucket chains link bindings with `previous`,
-// innermost first, so popping restores the outer binding of a name.
+struct FunctionInfo;
+
+// A name visible at the point being lowered: a variable or a function.
+//
+// A variable is a global (LLVM global), a local (alloca in the entry block of
+// the function being lowered) or a captured variable of an enclosing function
+// (a hidden pointer parameter, see FunctionInfo). `storage` is the pointer the
+// current function reads and writes; `origin` identifies the variable itself
+// whatever function is being lowered: the global or the alloca of the
+// function that declared it.
+//
+// Bindings form a stack: entering a block remembers its height, leaving it
+// pops the block's names. Lookups go through a hash table whose bucket chains
+// link bindings with `previous`, innermost first, so popping restores the
+// outer binding of a name.
 typedef struct VariableBinding {
   const char *name;
   Type type;
   LLVMTypeRef llvmType;
-  LLVMValueRef storage; // pointer to the variable (global or alloca)
-  int previous;         // previous binding in the same bucket, or -1
+  LLVMValueRef storage; // pointer to the variable (NULL for a function)
+  LLVMValueRef origin;  // global or alloca of the declaring function
+  struct FunctionInfo *function; // non-NULL when the name is a function
+  int previous;                  // previous binding in the same bucket, or -1
 } VariableBinding;
 
 typedef struct VariableScope {
@@ -41,6 +59,44 @@ typedef struct VariableScope {
   int *buckets;    // index of the innermost binding of the bucket, or -1
   int bucketCount; // power of two
 } VariableScope;
+
+// A variable of an enclosing function that a function reads or writes,
+// directly, from a nested function, or through a call to a function that
+// captures it. Passed by address, so writes are shared with the enclosing
+// frame.
+typedef struct Capture {
+  const char *name;
+  Type type;
+  LLVMTypeRef llvmType;
+  LLVMValueRef origin; // VariableBinding.origin of the captured variable
+} Capture;
+
+// A user function (lambda lifted): an internal LLVM function whose parameters
+// are the declared ones followed by one pointer per capture
+typedef struct FunctionInfo {
+  FunctionDeclarationStatement *declaration;
+  LLVMValueRef value;
+  LLVMTypeRef type;
+  char *symbol; // LLVM name: fn.<name>, or <enclosing symbol>.<name>
+  unsigned parameterCount;
+  Capture *captures;
+  unsigned captureCount;
+  unsigned captureCapacity;
+} FunctionInfo;
+
+// The names a function body uses without declaring them (see the capture
+// analysis in LLVMLower.c): variables (`callee` NULL) and called functions
+typedef struct FreeName {
+  const char *name;
+  FunctionDeclarationStatement *callee;
+} FreeName;
+
+typedef struct FreeNameList {
+  FunctionDeclarationStatement *function;
+  FreeName *names;
+  unsigned count;
+  unsigned capacity;
+} FreeNameList;
 
 // Per-function lowering state. Every function (sa_main, and user functions
 // once they are lowered) is entered with llvmEnterFunction, which saves the
@@ -56,6 +112,7 @@ typedef struct FunctionContext {
   int globalScope;         // 1 for sa_main: declarations at depth 0 are globals
   int scopeHeight;         // variables.count when the function was entered
   LLVMMetadataRef diScope; // enclosing DWARF scope, restored on leave
+  FunctionInfo *info;      // user function being lowered (NULL for sa_main)
 } FunctionContext;
 
 typedef struct LLVMBackendState {
@@ -81,6 +138,17 @@ typedef struct LLVMBackendState {
 
   // Variables in scope at the point being lowered
   VariableScope variables;
+
+  // Every user function lowered so far (owned; freed by llvmLowerDispose)
+  FunctionInfo **functions;
+  int functionCount;
+  int functionCapacity;
+
+  // Free-name lists, computed once per function declaration (hash table
+  // keyed by the declaration, open addressing; owned)
+  FreeNameList **freeNames;
+  unsigned freeNameCapacity; // power of two
+  unsigned freeNameCount;
 
   // Runtime declarations (NULL until used) and their function types
   LLVMValueRef runtime[RUNTIME_FUNCTION_COUNT];

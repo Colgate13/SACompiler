@@ -1,3 +1,0 @@
-// A function declaration alone is rejected by the CG0 skeleton, not ignored.
-// expect-compile-error: function declaration is not supported by the LLVM back-end yet
-fn int f(int a) { return a; }

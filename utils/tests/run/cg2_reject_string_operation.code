@@ -1,6 +1,0 @@
-// String operations are not lowered yet: the concatenation is rejected at
-// its right operand (the location of the operator's tail node).
-// expect-compile-error: an operation of type 'string' is not supported by the LLVM back-end yet
-// expect-compile-error: Line 6, Column 9
-var string s;
-s = s + s;

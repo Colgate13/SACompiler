@@ -1,0 +1,9 @@
+// A function declared after other statements is lowered into its own LLVM
+// function; the statements around it stay in sa_main, in order.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+print(1);
+print(2);
+fn int f() { return 3; }
+print(f());
