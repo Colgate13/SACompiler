@@ -1,0 +1,4 @@
+// A semantic error in a program stops the full pipeline with exit 1.
+// expect-compile-error: <SACompiler::Semantic> Error
+var int a;
+a = "text";

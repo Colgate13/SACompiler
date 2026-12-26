@@ -1,0 +1,4 @@
+// Empty program at opt.level=0: the module verifies and the executable exits 0.
+// compile-flags: -C opt.level=0
+// expect-exit: 0
+// check-ir: define i32 @sa_main()

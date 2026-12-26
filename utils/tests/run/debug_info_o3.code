@@ -1,0 +1,4 @@
+// -g together with opt.level=3 keeps a valid module with debug info.
+// compile-flags: -g -C opt.level=3
+// check-ir: !llvm.dbg.cu
+// check-ir: DISubprogram(name: "sa_main"

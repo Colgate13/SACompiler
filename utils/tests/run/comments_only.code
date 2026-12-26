@@ -1,0 +1,6 @@
+// A program made only of comments is an empty program.
+/* block comment
+   spanning lines */
+// expect-exit: 0
+// check-ir: define i32 @sa_main()
+// check-ir: ret i32 0

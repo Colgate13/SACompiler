@@ -1,0 +1,3 @@
+// A syntax error stops the full pipeline with exit 1.
+// expect-compile-error: <SACompiler::Parser> Error
+print(1
