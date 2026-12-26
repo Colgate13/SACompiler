@@ -162,7 +162,15 @@ char *sa_str_concat(const char *left, const char *right) {
 
 _Noreturn void sa_panic(const char *message, const char *file, int64_t line) {
   fflush(stdout);
-  fprintf(stderr, "%s:%" PRId64 ": panic: %s\n", orEmpty(file), line,
-          orEmpty(message));
+  // The location is printed only when it is known: no file -> no location,
+  // no line (<= 0) -> the file alone
+  if (file == NULL || *file == '\0') {
+    fprintf(stderr, "panic: %s\n", orEmpty(message));
+  } else if (line <= 0) {
+    fprintf(stderr, "%s: panic: %s\n", file, orEmpty(message));
+  } else {
+    fprintf(stderr, "%s:%" PRId64 ": panic: %s\n", file, line,
+            orEmpty(message));
+  }
   exit(SA_RT_PANIC_EXIT);
 }

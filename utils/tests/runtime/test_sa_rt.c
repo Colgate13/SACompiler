@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int failures = 0;
 static int checks = 0;
@@ -31,6 +33,43 @@ static void expectFloat(float value, const char *expected) {
   char what[64];
   snprintf(what, sizeof what, "sa_float_to_str(%.9g)", (double)value);
   expectOwned(what, sa_float_to_str(value), expected);
+}
+
+// Runs sa_panic in a child process and checks its stderr and exit status
+static void expectPanic(const char *message, const char *file, int64_t line,
+                        const char *expected) {
+  checks++;
+  int pipeFds[2];
+  if (pipe(pipeFds) != 0) {
+    failures++;
+    perror("pipe");
+    return;
+  }
+  fflush(NULL);
+  pid_t pid = fork();
+  if (pid == 0) {
+    close(pipeFds[0]);
+    dup2(pipeFds[1], STDERR_FILENO);
+    sa_panic(message, file, line);
+  }
+  close(pipeFds[1]);
+  char got[256];
+  size_t length = 0;
+  ssize_t count;
+  while ((count = read(pipeFds[0], got + length, sizeof got - 1 - length)) >
+         0) {
+    length += (size_t)count;
+  }
+  got[length] = '\0';
+  close(pipeFds[0]);
+  int status = 0;
+  waitpid(pid, &status, 0);
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != SA_RT_PANIC_EXIT ||
+      strcmp(got, expected) != 0) {
+    failures++;
+    fprintf(stderr, "FAIL sa_panic: expected \"%s\" (exit %d), got \"%s\"\n",
+            expected, SA_RT_PANIC_EXIT, got);
+  }
 }
 
 int main(void) {
@@ -85,6 +124,13 @@ int main(void) {
   expectOwned("sa_str_concat", sa_str_concat("a = ", "5"), "a = 5");
   expectOwned("sa_str_concat empty", sa_str_concat("", ""), "");
   expectOwned("sa_str_concat NULL", sa_str_concat(NULL, "x"), "x");
+
+  expectPanic("division by zero", "a.code", 3,
+              "a.code:3: panic: division by zero\n");
+  expectPanic("boom", NULL, 7, "panic: boom\n");
+  expectPanic("boom", "", 7, "panic: boom\n");
+  expectPanic("boom", "a.code", 0, "a.code: panic: boom\n");
+  expectPanic(NULL, "a.code", 1, "a.code:1: panic: \n");
 
   if (failures != 0) {
     fprintf(stderr, "runtime: %d of %d checks failed\n", failures, checks);

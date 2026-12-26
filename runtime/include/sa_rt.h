@@ -46,7 +46,9 @@ char *sa_str_concat(const char *left, const char *right);
 
 /*
  * Runtime error: flushes stdout, prints "<file>:<line>: panic: <message>" to
- * stderr and exits with SA_RT_PANIC_EXIT.
+ * stderr and exits with SA_RT_PANIC_EXIT. Without a file (NULL or "") the
+ * location is left out ("panic: <message>"); with a line <= 0 only the file
+ * is printed ("<file>: panic: <message>").
  */
 _Noreturn void sa_panic(const char *message, const char *file, int64_t line);
 
