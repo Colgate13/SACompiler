@@ -28,7 +28,9 @@
 # A program that runs longer than 10 seconds fails, and so does a compilation
 # that takes longer than SA_COMPILE_TIMEOUT seconds (default 60). A directive whose name is
 # not one of the above (a typo such as "// expect-ouput:") fails the case, and
-# so does a run that finds no case at all.
+# so do a directive-like comment of another shape ("//expect-output:",
+# "// Expect-Output:", "// expect_output:", "// expect-output :"), a second
+# expect-exit, and a run that finds no case at all.
 
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -94,6 +96,16 @@ unknown_directives() { # file
   done < <(sed -n -E 's#^[[:space:]]*// ((expect|check|compile)[a-z-]*):.*#\1#p' "$1")
 }
 
+# Directive-like comments that do not have the exact shape "// <name>:"
+# followed by a space or the line end ("//expect-output:", "// Expect-Output:",
+# "// expect_output:", "// expect-output :", "// expect-output:1"). They would
+# otherwise be ignored, and an ignored expect-output means "empty stdout".
+malformed_directives() { # file
+  sed -e 's/\r$//' "$1" |
+    grep -aiE '^[[:space:]]*//[[:space:]]*(expect|check|compile)[[:alnum:]_ -]*:' |
+    grep -avE '^[[:space:]]*// (expect|check|compile)[a-z-]*:( |$)' || true
+}
+
 # Prints the compile-flags words NUL-separated, split with POSIX shell rules
 split_flags() { # file
   directives "$1" compile-flags | python3 -c '
@@ -110,7 +122,16 @@ sys.stdout.write("".join(word + "\0" for word in words))
 run_case() { # file
   local f="$1" name="${1#utils/tests/}"
   local exe="$TMP/program" compile_out="$TMP/compile.txt"
-  local flags=() unknown
+  local flags=() unknown malformed
+  malformed="$(malformed_directives "$f" | head -n1)"
+  if [[ -n "$malformed" ]]; then
+    report_fail "$name" "malformed directive: '$malformed' (expected '// <name>: <value>' with a lower-case name)"
+    return
+  fi
+  if [[ "$(directives "$f" expect-exit | wc -l)" -gt 1 ]]; then
+    report_fail "$name" "more than one expect-exit directive"
+    return
+  fi
   unknown="$(unknown_directives "$f" | tr '\n' ' ')"
   if [[ -n "$unknown" ]]; then
     report_fail "$name" "unknown directive(s): $unknown(known: $KNOWN_DIRECTIVES)"

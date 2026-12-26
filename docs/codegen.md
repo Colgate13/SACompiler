@@ -233,7 +233,8 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   with `expect-compile-error` may.
 - Every `expect-compile-error` line must be found in the compiler output, in order.
 - A directive-like comment (`// expect-...:`, `// check-...:`, `// compile-...:`) with an unknown name fails the case,
-  so a typo cannot disable a check. A run that finds no case fails (`SA_RUN_DIR=<dir>` selects another directory).
+  so a typo cannot disable a check; so does one of another shape (`//expect-output:` without the space,
+  `// Expect-Output:`, `// expect_output:`, `// expect-output :`, `// expect-output:1`), and a second `expect-exit`. A run that finds no case fails (`SA_RUN_DIR=<dir>` selects another directory).
 
 ### Requirements for the lowering tickets
 
