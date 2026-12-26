@@ -198,6 +198,8 @@ int main(int argc, char *argv[]) {
   if (options.stopAfter >= PHASE_SEMA) {
     phaseBegin(&log, "sema");
     semantic = createSemantic(parser);
+    semantic->intBits = options.config.intBits;
+    semantic->doubleBits = options.config.doubleBits;
     SemanticAnalysis(semantic);
     phaseEnd(&log);
     if (options.dumps & DUMP_TYPED_AST) {

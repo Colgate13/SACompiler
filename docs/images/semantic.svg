@@ -241,18 +241,18 @@
 <!-- icall -->
 <g id="node15" class="node">
 <title>icall</title>
-<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2479,-514.5C2479,-514.5 2260,-514.5 2260,-514.5 2254,-514.5 2248,-508.5 2248,-502.5 2248,-502.5 2248,-471.5 2248,-471.5 2248,-465.5 2254,-459.5 2260,-459.5 2260,-459.5 2479,-459.5 2479,-459.5 2485,-459.5 2491,-465.5 2491,-471.5 2491,-471.5 2491,-502.5 2491,-502.5 2491,-508.5 2485,-514.5 2479,-514.5"/>
-<text text-anchor="start" x="2303" y="-502.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFunctionCallType</text>
-<text text-anchor="start" x="2273" y="-493.3" font-family="DejaVu Sans" font-size="9.00">SEM#012 ❌ not declared / not a function</text>
-<text text-anchor="start" x="2256" y="-484.3" font-family="DejaVu Sans" font-size="9.00">SEM#013 ❌ argument count ≠ parameter count</text>
-<text text-anchor="start" x="2256.5" y="-475.3" font-family="DejaVu Sans" font-size="9.00">SEM#014 ❌ argument does not fit its parameter</text>
-<text text-anchor="start" x="2286.5" y="-466.3" font-family="DejaVu Sans" font-size="9.00">type = return type · sets declaration</text>
+<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2479,-516.5C2479,-516.5 2260,-516.5 2260,-516.5 2254,-516.5 2248,-510.5 2248,-504.5 2248,-504.5 2248,-473.5 2248,-473.5 2248,-467.5 2254,-461.5 2260,-461.5 2260,-461.5 2479,-461.5 2479,-461.5 2485,-461.5 2491,-467.5 2491,-473.5 2491,-473.5 2491,-504.5 2491,-504.5 2491,-510.5 2485,-516.5 2479,-516.5"/>
+<text text-anchor="start" x="2303" y="-504.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFunctionCallType</text>
+<text text-anchor="start" x="2273" y="-495.3" font-family="DejaVu Sans" font-size="9.00">SEM#012 ❌ not declared / not a function</text>
+<text text-anchor="start" x="2256" y="-486.3" font-family="DejaVu Sans" font-size="9.00">SEM#013 ❌ argument count ≠ parameter count</text>
+<text text-anchor="start" x="2256.5" y="-477.3" font-family="DejaVu Sans" font-size="9.00">SEM#014 ❌ argument does not fit its parameter</text>
+<text text-anchor="start" x="2286.5" y="-468.3" font-family="DejaVu Sans" font-size="9.00">type = return type · sets declaration</text>
 </g>
 <!-- cst&#45;&gt;icall -->
 <g id="edge22" class="edge">
 <title>cst&#45;&gt;icall</title>
-<path fill="none" stroke="#4a5568" d="M703.94,-99.82C753.8,-66.72 867.51,0 974,0 974,0 974,0 2020.5,0 2243.85,0 2337.47,-343.3 2361.75,-453.43"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2359.73,-454 2363.05,-459.42 2363.83,-453.11 2359.73,-454"/>
+<path fill="none" stroke="#4a5568" d="M703.94,-99.82C753.8,-66.72 867.51,0 974,0 974,0 974,0 2020.5,0 2244.46,0 2337.66,-344.71 2361.8,-455.29"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2359.78,-455.88 2363.09,-461.31 2363.88,-455 2359.78,-455.88"/>
 </g>
 <!-- iarit -->
 <g id="node12" class="node">
@@ -390,39 +390,40 @@
 <!-- ifac -->
 <g id="node14" class="node">
 <title>ifac</title>
-<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2177,-514.5C2177,-514.5 1862,-514.5 1862,-514.5 1856,-514.5 1850,-508.5 1850,-502.5 1850,-502.5 1850,-471.5 1850,-471.5 1850,-465.5 1856,-459.5 1862,-459.5 1862,-459.5 2177,-459.5 2177,-459.5 2183,-459.5 2189,-465.5 2189,-471.5 2189,-471.5 2189,-502.5 2189,-502.5 2189,-508.5 2183,-514.5 2177,-514.5"/>
-<text text-anchor="start" x="1971" y="-502.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFactorType</text>
-<text text-anchor="start" x="1909.5" y="-493.3" font-family="DejaVu Sans" font-size="9.00">SEM#006: NUMBER→int/double · STRING→string</text>
-<text text-anchor="start" x="1858" y="-484.3" font-family="DejaVu Sans" font-size="9.00">IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)</text>
-<text text-anchor="start" x="1974.5" y="-475.3" font-family="DejaVu Sans" font-size="9.00">( expr ) → recursion</text>
-<text text-anchor="start" x="1901" y="-466.3" font-family="DejaVu Sans" font-size="9.00">SEM#017: &#45;x +x need a number · !x needs int → int</text>
+<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2177,-523C2177,-523 1862,-523 1862,-523 1856,-523 1850,-517 1850,-511 1850,-511 1850,-471 1850,-471 1850,-465 1856,-459 1862,-459 1862,-459 2177,-459 2177,-459 2183,-459 2189,-465 2189,-471 2189,-471 2189,-511 2189,-511 2189,-517 2183,-523 2177,-523"/>
+<text text-anchor="start" x="1971" y="-511.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFactorType</text>
+<text text-anchor="start" x="1909.5" y="-501.8" font-family="DejaVu Sans" font-size="9.00">SEM#006: NUMBER→int/double · STRING→string</text>
+<text text-anchor="start" x="1858" y="-492.8" font-family="DejaVu Sans" font-size="9.00">IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)</text>
+<text text-anchor="start" x="1974.5" y="-483.8" font-family="DejaVu Sans" font-size="9.00">( expr ) → recursion</text>
+<text text-anchor="start" x="1901" y="-474.8" font-family="DejaVu Sans" font-size="9.00">SEM#017: &#45;x +x need a number · !x needs int → int</text>
+<text text-anchor="start" x="1858" y="-465.8" font-family="DejaVu Sans" font-size="9.00">SEM#018: literal fits int.bits / double.bits (&#45;N may reach the minimum)</text>
 </g>
 <!-- iterm&#45;&gt;ifac -->
 <g id="edge14" class="edge">
 <title>iterm&#45;&gt;ifac</title>
-<path fill="none" stroke="#4a5568" d="M1813,-479.85C1822.85,-480.19 1833.18,-480.55 1843.74,-480.92"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="1843.92,-483.03 1849.99,-481.14 1844.06,-478.83 1843.92,-483.03"/>
+<path fill="none" stroke="#4a5568" d="M1813,-480.99C1822.85,-481.47 1833.18,-481.98 1843.74,-482.49"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="1843.89,-484.6 1849.99,-482.79 1844.1,-480.4 1843.89,-484.6"/>
 </g>
 <!-- ifac&#45;&gt;iexp -->
 <g id="edge15" class="edge">
 <title>ifac&#45;&gt;iexp</title>
-<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M1849.78,-501.19C1837.34,-501.92 1824.98,-502.53 1813,-503 1536.76,-513.74 1466.98,-518.99 1191,-503 1162.81,-501.37 1132.64,-498.54 1104.08,-495.36"/>
+<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M1849.76,-501.65C1837.32,-502.19 1824.97,-502.65 1813,-503 1536.67,-511.06 1466.98,-518.99 1191,-503 1162.81,-501.37 1132.64,-498.54 1104.08,-495.36"/>
 <polygon fill="#4a5568" stroke="#4a5568" points="1104.21,-493.26 1098.01,-494.67 1103.74,-497.43 1104.21,-493.26"/>
-<text text-anchor="middle" x="1612" y="-513.8" font-family="DejaVu Sans" font-size="9.00">( expr )</text>
+<text text-anchor="middle" x="1612" y="-511.8" font-family="DejaVu Sans" font-size="9.00">( expr )</text>
 </g>
 <!-- ifac&#45;&gt;icall -->
 <g id="edge16" class="edge">
 <title>ifac&#45;&gt;icall</title>
-<path fill="none" stroke="#4a5568" d="M2189.15,-487C2206.75,-487 2224.42,-487 2241.44,-487"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2241.68,-489.1 2247.68,-487 2241.68,-484.9 2241.68,-489.1"/>
-<text text-anchor="middle" x="2218.5" y="-489.8" font-family="DejaVu Sans" font-size="9.00"> f(...)</text>
+<path fill="none" stroke="#4a5568" d="M2189.15,-490.03C2206.75,-489.93 2224.42,-489.83 2241.44,-489.73"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2241.7,-491.83 2247.68,-489.69 2241.67,-487.63 2241.7,-491.83"/>
+<text text-anchor="middle" x="2218.5" y="-491.8" font-family="DejaVu Sans" font-size="9.00"> f(...)</text>
 </g>
 <!-- icall&#45;&gt;iexp -->
 <g id="edge17" class="edge">
 <title>icall&#45;&gt;iexp</title>
-<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M2247.81,-514.53C2228.25,-518.04 2208.13,-521.07 2189,-523 1747.67,-567.62 1633.1,-549.16 1191,-513 1153.05,-509.9 1111.7,-503.82 1075.49,-497.59"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="1075.53,-495.47 1069.26,-496.51 1074.81,-499.6 1075.53,-495.47"/>
-<text text-anchor="middle" x="1730" y="-551.8" font-family="DejaVu Sans" font-size="9.00">each argument</text>
+<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M2269.05,-516.55C2243.2,-522.53 2215.23,-527.97 2189,-531 1748.29,-581.87 1633.43,-544.72 1191,-512 1153.68,-509.24 1113.07,-503.53 1077.29,-497.56"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="1077.39,-495.45 1071.13,-496.52 1076.69,-499.59 1077.39,-495.45"/>
+<text text-anchor="middle" x="1730" y="-558.8" font-family="DejaVu Sans" font-size="9.00">each argument</text>
 </g>
 </g>
 </svg>

@@ -1,3 +1,5 @@
+#include <float.h>
+#include <math.h>
 #include <stdarg.h>
 
 #include "../Error/includes/Error.h"
@@ -5,6 +7,41 @@
 
 // Global context to track current function during analysis
 static FunctionContext *currentFunctionContext = NULL;
+
+// Widths of int / double for the literal range check (SEM#018), copied from
+// the Semantic object when the analysis starts
+static int literalIntBits = 32;
+static int literalDoubleBits = 64;
+
+/**
+ * SEM#018 - A numeric literal must fit its type: an int literal at most
+ * 2^(int.bits-1)-1, or 2^(int.bits-1) when it is the operand of a unary '-'
+ * (so the minimum value is writable); a double literal must be finite in
+ * double.bits.
+ */
+static void checkNumberLiteral(Number *number, int negated) {
+  logSemantic("SEM#018 - Number literal", "range");
+  if (number->type == TYPE_INT) {
+    unsigned long long max = (1ULL << (literalIntBits - 1)) - 1;
+    if (negated) {
+      max += 1;
+    }
+    if (number->out_of_range || number->int_value > max) {
+      semanticError(number->location,
+                    "integer literal does not fit in a %d-bit int "
+                    "(int.bits = %d, maximum %s%llu)",
+                    literalIntBits, literalIntBits, negated ? "-" : "", max);
+    }
+    return;
+  }
+  if (number->out_of_range ||
+      (literalDoubleBits == 32 && fabs(number->double_value) > FLT_MAX)) {
+    semanticError(number->location,
+                  "double literal is out of range for a %d-bit double "
+                  "(double.bits = %d)",
+                  literalDoubleBits, literalDoubleBits);
+  }
+}
 
 void logSemantic(const char *messageKey, const char *messageValue) {
   if (LOGS_SEMANTIC == 1) {
@@ -45,6 +82,8 @@ Semantic *createSemantic(Parser *parser) {
 
   semantic->parser = parser;
   semantic->currentFunction = NULL;
+  semantic->intBits = 32;
+  semantic->doubleBits = 64;
   return semantic;
 }
 
@@ -72,6 +111,8 @@ void SemanticAnalysis(Semantic *semantic) {
       !semantic->parser->ast->program) {
     semanticError(NULL, "AST or parser is NULL");
   }
+  literalIntBits = semantic->intBits;
+  literalDoubleBits = semantic->doubleBits;
 
   StatementTail *statementTail = semantic->parser->ast->program->statement_tail;
   while (statementTail != NULL) {
@@ -580,6 +621,7 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   }
 
   if (factor->number != NULL) {
+    checkNumberLiteral(factor->number, 0);
     if (factor->number->type == TYPE_INT) {
       return TYPE_INT;
     } else if (factor->number->type == TYPE_DOUBLE) {
@@ -616,8 +658,16 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   // SEM#017 - Unary operators: + and - need a number; ! needs an int (result
   // int)
   if (factor->unary_operator != NULL && factor->factor != NULL) {
-    Type operand = inferFactorType(stack, factor->factor);
     char *op = factor->unary_operator;
+    Factor *inner = factor->factor;
+    // -<int literal>: the literal may be one past the int maximum (SEM#018)
+    if (strcmp(op, "-") == 0 && inner->number != NULL &&
+        inner->number->type == TYPE_INT) {
+      checkNumberLiteral(inner->number, 1);
+      inner->inferred_type = TYPE_INT;
+      return TYPE_INT;
+    }
+    Type operand = inferFactorType(stack, inner);
 
     if (strcmp(op, "!") == 0) {
       if (operand != TYPE_INT) {

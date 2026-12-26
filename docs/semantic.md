@@ -22,7 +22,8 @@ Every semantic error goes through `semanticError(location, format, ...)`, which 
 Position: example.code, Line 4, Column 1
 ```
 
-Lines are printed 1-based (the lexer counts from 0), like lexical and syntax errors.
+Lines are printed 1-based (the lexer counts from 0), like lexical and syntax errors. The column is the start of the
+token the node begins with, counted from 1 (`a = "x";` indented by two spaces reports `Column 3`).
 
 ## Rules
 
@@ -46,6 +47,7 @@ Lines are printed 1-based (the lexer counts from 0), like lexical and syntax err
 | SEM#015 | `f` used as a value | ❌ `r = f;` (function not called) | ✅ |
 | SEM#016 | function body | ❌ some path ends without `return` (`blockAlwaysReturns`): `return` returns; a block returns if any of its statements returns; an `if` returns only with an `else` and both branches returning | ✅ |
 | SEM#017 | unary `-x`, `+x`, `!x` | ❌ `-` / `+` on a string. ❌ `!` on anything but `int`. `-` / `+` keep the operand type, `!` yields `int` | ✅ |
+| SEM#018 | numeric literal | ❌ an `int` literal above `2^(int.bits-1) - 1` (`2^(int.bits-1)` when it is the operand of a unary `-`, so the minimum is writable). ❌ a `double` literal that is not finite in `double.bits`. The widths come from the configuration (`Semantic.intBits` / `doubleBits`, set by the driver; default 32 / 64) | ✅ |
 | (call statement) | `f(...);` | same rules as SEM#012 to #014; the return value is discarded | ✅ |
 | (block) | `{ ... }` | opens a scope, analyzes every statement of the block and closes the scope | ✅ |
 | ⬜ | unused variable | the `isUsed` field exists, but no warning is emitted | ⬜ |

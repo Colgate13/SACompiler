@@ -1,4 +1,6 @@
 #include "./includes/Ast.h"
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -786,12 +788,16 @@ Number *createNumber(Location *location, char *value) {
 
   number->location = location;
 
+  // The lexer only produces [0-9]+ ( "." [0-9]+ )?
+  errno = 0;
   if (strchr(value, '.') != NULL) {
     number->type = TYPE_DOUBLE;
-    number->double_value = atof(value);
+    number->double_value = strtod(value, NULL);
+    number->out_of_range = !isfinite(number->double_value);
   } else {
     number->type = TYPE_INT;
-    number->int_value = atoi(value);
+    number->int_value = strtoull(value, NULL, 10);
+    number->out_of_range = errno == ERANGE;
   }
 
   return number;

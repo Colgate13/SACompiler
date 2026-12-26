@@ -95,9 +95,12 @@ typedef struct Identifier {
 typedef struct Number {
   Type type;
   union {
-    int int_value;
+    // Literals have no sign (`-1` is unary minus applied to 1). The
+    // semantic analysis checks the value fits `int.bits` (SEM#018).
+    unsigned long long int_value;
     double double_value;
   };
+  int out_of_range; // int: does not fit 64 bits; double: not finite
   Location *location;
 } Number;
 
