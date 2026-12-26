@@ -1,0 +1,10 @@
+// expect-types: string string string int int double double int
+fn double half(double v) { return v / 2; }
+print("a" + 1);
+print(1.5 + "b");
+print("" + half(1) + 1);
+print(!(0.5 == 0));
+print(1 < 2.5);
+print(half(3));
+print(7 / 2 * 1.0);
+print(-7 / 2);

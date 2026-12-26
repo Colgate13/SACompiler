@@ -1,0 +1,26 @@
+// QA: shapes the LLVM lowering tickets must handle (siblings reusing a name
+// with other types, recursion inside nested calls, promotion in arguments and
+// returns, string conversion of int and double, call statements).
+var int x;
+x = 1;
+fn int fact(int n) {
+  if (n < 2) { return 1; }
+  return n * fact(n - 1);
+}
+fn double half(double v) { return v / 2; }
+fn int show(string s) { print(s); return 0; }
+{
+  var int y;
+  y = 2;
+  { var string t; t = "inner" + fact(5); print(t); }
+  { var double t; t = y; print(t); }
+  print(y);
+}
+print(x);
+print(half(3));
+print(fact(fact(3)));
+print("" + half(1) + 1);
+print(!0);
+show("call statement");
+if (fact(3) - 6) { print("no"); } else { print("yes"); }
+print(-x / 2 % 3);
