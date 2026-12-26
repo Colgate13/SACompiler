@@ -43,8 +43,9 @@ Every error, lexical, syntactic or semantic, is reported with its position, and 
 
 Code generation goes through **LLVM** (LLVM-C API) behind a small back-end interface, and executables link against
 `libsa_rt.a`, the project's own runtime (`sa_*` symbols). The infrastructure is in place (driver, `-C` configuration,
-dumps of every layer, IR verification, emission of `.ll` / `.s` / `.o`, linking); lowering of statements is in progress,
-so for now only empty programs produce an executable. See [`docs/codegen.md`](docs/codegen.md).
+dumps of every layer, IR verification, emission of `.ll` / `.s` / `.o`, linking). Lowering is in progress: `print` of
+`int` expressions (literals, `+ - * / %`, comparisons, unary `- + !`, division-by-zero panic) compiles to a working
+executable; the other statements are rejected with a positioned error. See [`docs/codegen.md`](docs/codegen.md).
 The project is meant as a readable, tested reference for how a compiler works.
 
 <p align="center">
@@ -206,7 +207,8 @@ utils/
 - [x] Typed AST, ready for code generation
 - [x] Test suite in CI, with sanitizers
 - [x] Code generation infrastructure: LLVM back-end, runtime, configuration, observability
-- [ ] Code generation: lowering of statements and expressions
+- [ ] Code generation: lowering of statements and expressions (done: `print` of `int` expressions; next: variables,
+  `if` / blocks, `double`, strings, functions)
 - [ ] Loops: `while` and `for`
 - [ ] Variable declaration with an initializer: `var int x = 1;`
 - [ ] Arrays

@@ -18,8 +18,8 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | Driver (CLI, config, phase log) | `src/main.c`, `src/Driver/` | ✅ | options, `-C` / `--config`, dumps, `--stop-after`, `-v`, `--time-phases` |
 | Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
-| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c` | 🟠 | compile unit, file and `sa_main` subprogram; per-statement locations come with the lowering |
-| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMBackend.c` | ⬜ | every statement is rejected with a positioned `CodeGen` error (only empty programs compile) |
+| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | compile unit, file, `sa_main` subprogram (line 1), a `DILocation` with the statement's line and column on every lowered instruction; subprograms of user functions come with their lowering |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | 🟠 | `print` of an `int` expression: `int` literals, `+ - * / %`, the six comparisons, unary `- + !`, division-by-zero panic (CG1). Every other statement, and `double` / `string` values, variables and calls inside expressions, are rejected with a positioned `CodeGen` error |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
@@ -40,6 +40,17 @@ Linking belongs to the driver, not to the back-end.
 | `emit(state, artifact, path)` | write textual IR, assembly or an object file; path `-` = stdout (IR, assembly) |
 | `destroy(state)` | free everything |
 
+### Lowering (`src/CodeGen/LLVM/LLVMLower.c`)
+
+`LLVMBackend.c` owns the module, the target machine, verification, optimization and emission; `LLVMLower.c` walks the
+typed AST and builds IR into the current function (state shared through `includes/LLVMInternal.h`). The lowering
+never infers types: it reads `inferred_type` / `target_type` set by the semantic analysis. Runtime functions are
+declared on first use (`nounwind`; `sa_panic` also `noreturn cold`). Integer `/` and `%` are lowered as
+`icmp eq d, 0` → `br` to a block that calls `sa_panic` and ends in `unreachable` (when `checks.div_zero` is on), then
+`select (d == -1), 1, d` as the divisor and, for `/`, `select (d == -1), (0 - n), quotient`, so no undefined `sdiv` /
+`srem` is ever emitted; a constant divisor other than `0` and `-1` gets a plain `sdiv` / `srem`. The expression
+functions recurse once per nesting level and keep small frames (helpers that need arrays are `noinline`).
+
 ## Language semantics in generated code
 
 These rules are the contract for the lowering. Each one is covered by execution tests as it is implemented.
@@ -56,7 +67,7 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | `int` → `double` | `sitofp`, guided by `target_type` (assignments, returns) and by the parameter type (arguments) |
 | Integer overflow | two's-complement wrapping in `int.bits`, like `-fwrapv`: `+`, `-`, `*` and unary `-` are emitted without `nsw` / `nuw`, so `-(-128)` with `int.bits = 8` is `-128` at run time, and the optimizer may not assume overflow away. Constant expressions follow the same rule (no compile error); only literals are range-checked (SEM#018) |
 | `/` on `int` | truncates toward zero (`sdiv`); `%` is `srem` (sign of the dividend) |
-| Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)`. With `checks.div_zero = false` the result is undefined (plain `sdiv` / `srem`) |
+| Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)`; `file` is the source path as given on the command line and `line` the line where the divisor starts. With `checks.div_zero = false` the result is undefined (plain `sdiv` / `srem`, no check) |
 | `INT_MIN / -1`, `INT_MIN % -1` | follow the wrapping rule: `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1` is `0`, never a trap. `sdiv` / `srem` on these operands are undefined in LLVM (and raise `SIGFPE` on x86), so the lowering guards them whatever `checks.div_zero` says: a divisor of `-1` is lowered as a wrapping negation (`/`) or `0` (`%`). A constant divisor other than `-1` and `0` needs no guard |
 | String comparisons | `<`, `<=`, `>`, `>=`, `==`, `!=` on two `string` operands compare the **contents** byte by byte (unsigned, like `strcmp`), never the pointers: `icmp <op> (sa_str_compare(a, b)), 0`, yielding `int` 0 / 1 like any comparison |
 | Nested functions | a function declared inside another may read and write the enclosing function's locals and parameters (the semantic analysis accepts it). It is lowered by lambda lifting: an `internal` LLVM function named `outer.inner`, with one hidden pointer parameter per captured variable (after the declared ones), so writes are shared with the enclosing frame in both directions. Functions are not values, so no closure outlives its frame and no heap environment is needed. Captures are passed through every call in scope, including recursive calls and calls from sibling nested functions |
@@ -238,15 +249,20 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 
 ### Requirements for the lowering tickets
 
-- CG1 must attach a `DILocation` (the statement's line and column) to every lowered instruction when `-g` is on, and
-  give each function its own `DISubprogram` with its real line. Today `sa_main` has line and scope line 1 and the unit
-  uses `DW_LANG_C`; at `opt.level > 0` the verifier rejects inlinable calls without a debug location.
+- ✅ (CG1) With `-g`, every lowered instruction carries a `DILocation` with the statement's line and column. Still
+  open for the function ticket: each function gets its own `DISubprogram` with its real line (today only `sa_main`
+  exists, with line and scope line 1, and the unit uses `DW_LANG_C`); at `opt.level > 0` the verifier rejects
+  inlinable calls without a debug location.
 - With `double.bits = 32`, literals must be emitted from `Number.float_value` (the text rounded once with `strtof`),
   not from `double_value` converted to float, which rounds twice.
-- Integer overflow wraps (see the semantics table). CG1 must add execution tests for it at every `int.bits`
-  (`-(-128)` with `int.bits = 8`, `INT_MAX + 1`, a product that overflows), at `opt.level = 0` and `3`, together
-  with division and modulo by zero (panic, exit 101, `file:line` on stderr) and `INT_MIN / -1`, `INT_MIN % -1`
-  (with a constant and with a run-time divisor, with `checks.div_zero` on and off).
+- ✅ (CG1) Integer overflow wraps: execution tests at every `int.bits` (`-(-128)` with `int.bits = 8`, `INT_MAX + 1`,
+  `INT_MIN - 1`, products that overflow) at `opt.level = 0` and `3` (`cg1_overflow_wraps_*`); division and modulo by
+  zero (panic, exit 101, `file:line` on stderr, also at `opt.level = 1..3` and with `-g`); `INT_MIN / -1` and
+  `INT_MIN % -1` at every `int.bits`, `opt.level = 0` and `3`, `checks.div_zero` on and off
+  (`cg1_int_min_div_minus1_*`). CG1 has no variables, so every operand is a constant and LLVM's IR builder folds the
+  operations: the run-time paths (zero check, `-1` guard) are emitted for non-constant divisors but only exercised
+  once variables exist. The variables ticket must repeat the division, modulo, overflow and `INT_MIN / -1` cases with
+  run-time operands.
 - String comparisons and nested functions with captures must each come with execution tests (equal prefixes, empty
   strings, non-ASCII bytes; a nested function that writes a captured local, recursion inside a nested function, two
   nesting levels).
@@ -260,6 +276,6 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | ID | Limitation |
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
-| C2 | statements are not lowered yet: only empty programs compile to an executable |
+| C2 | only `print` of `int` expressions is lowered: variable declarations, assignments, `if`, blocks, functions, returns and call statements, and `double` / `string` values, variable references and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet") |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |

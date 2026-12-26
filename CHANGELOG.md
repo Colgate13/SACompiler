@@ -8,6 +8,14 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Code generation (CG1): `print` of `int` expressions compiles to a native executable: `int` literals sized by
+  `int.bits`, `+ - *` with two's-complement wrapping, `/` truncating toward zero and `%` with the sign of the dividend,
+  division and modulo by zero panic through `sa_panic` (`<file>:<line>: panic: division by zero`, exit 101) unless
+  `checks.div_zero = false`, `INT_MIN / -1` and `INT_MIN % -1` never trap, comparisons yield `int` 0 / 1, unary `-`,
+  `+` and `!`. With `-g` every instruction has the statement's line and column. Lowering lives in
+  `src/CodeGen/LLVM/LLVMLower.c`; other statements remain positioned `CodeGen` errors.
+- Execution test runner: a malformed directive (`//expect-output:`, `// Expect-Output:`, `// expect_output:`,
+  `// expect-output :`) or a second `expect-exit` fails the case instead of being ignored.
 - LLVM back-end skeleton behind a `Backend` interface (`src/CodeGen/`): module for the host target, `i32 @sa_main()`,
   `LLVMVerifyModule` after lowering and optimization, `default<On>` pipelines, emission of `.ll`, `.s` and `.o`,
   DWARF compile unit with `-g`. Statements are not lowered yet and are reported as `CodeGen` errors.
