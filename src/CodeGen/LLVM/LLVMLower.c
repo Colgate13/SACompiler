@@ -371,21 +371,26 @@ static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
   LLVMSetCurrentDebugLocation2(state->allocaBuilder, NULL);
   LLVMValueRef slot = LLVMBuildAlloca(state->allocaBuilder, type, name);
   state->lastAlloca = slot;
-  LLVMBuildStore(state->builder, zeroValue(state, declaration->type), slot);
+  LLVMValueRef store =
+      LLVMBuildStore(state->builder, zeroValue(state, declaration->type), slot);
 
   if (state->diBuilder != NULL) {
-    unsigned line = debugLine(declaration->identifier->location);
+    const Location *where = declaration->identifier->location;
+    unsigned line = debugLine(where);
+    unsigned column = where != NULL ? (unsigned)where->column : 0;
     LLVMMetadataRef variable = LLVMDIBuilderCreateAutoVariable(
         state->diBuilder, state->diScope, name, strlen(name), state->diFile,
         line, debugType(state, declaration->type), 1, LLVMDIFlagZero, 0);
     LLVMMetadataRef location = LLVMDIBuilderCreateDebugLocation(
-        state->context, line,
-        (unsigned)declaration->identifier->location->column, state->diScope,
-        NULL);
-    LLVMDIBuilderInsertDeclareRecordAtEnd(
+        state->context, line, column, state->diScope, NULL);
+    // Attached to the zero-initializing store, never to the end of the block:
+    // the record then lives in that instruction's marker (freed with it even
+    // when lowering aborts before the block is terminated) and always sits
+    // before any terminator a later statement adds.
+    LLVMDIBuilderInsertDeclareRecordBefore(
         state->diBuilder, slot, variable,
         LLVMDIBuilderCreateExpression(state->diBuilder, NULL, 0), location,
-        LLVMGetInsertBlock(state->builder));
+        store);
   }
   return slot;
 }

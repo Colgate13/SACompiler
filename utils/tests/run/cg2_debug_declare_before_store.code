@@ -1,0 +1,21 @@
+// With -g, a local's #dbg_declare is attached to the store that sets it to
+// its zero value, never appended at the end of the block: the record lives in
+// that instruction's marker (freed even when lowering stops before the block
+// is terminated, see cg2_qa9_codegen_error_after_local_g_no_leak) and stays
+// before any terminator a later statement adds. The last local of a block is
+// declared before its store, not after the block's last instruction.
+// compile-flags: -g
+// expect-output: 7
+// check-ir: #dbg_declare(ptr %a,
+// check-ir: store i32 0, ptr %a
+// check-ir: #dbg_declare(ptr %b,
+// check-ir: store i32 0, ptr %b
+// check-ir: store i32 7, ptr %b
+{
+  var int a;
+  {
+    var int b;
+    b = 7;
+    print(b + a);
+  }
+}

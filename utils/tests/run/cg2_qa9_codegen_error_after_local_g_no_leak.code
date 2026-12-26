@@ -1,8 +1,8 @@
 // QA9: a CodeGen error after a block local compiled with -g must not leak.
-// The debug declare record is appended to a block that never gets its
-// terminator, and LLVM does not free it when the module is disposed:
-// `make test-asan` (ASAN=1) reports an indirect leak from
-// DIBuilder::insertDeclare via declareLocal. Fails until fixed.
+// A declare record appended at the end of a block that never gets its
+// terminator is not freed when the module is disposed (an indirect leak from
+// DIBuilder::insertDeclare under `make test-asan`); declareLocal attaches the
+// record to the local's zero-initializing store instead.
 // compile-flags: -g
 // expect-compile-error: if statement is not supported by the LLVM back-end yet
 {

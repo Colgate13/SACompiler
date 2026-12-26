@@ -126,6 +126,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Fixed
 
+- With `-g`, a `CodeGen` error after a block local leaked the local's debug declare record; the record is now
+  attached to the local's zero-initializing store instead of the end of the block.
 - Blocks and `if` bodies analyzed only their first statement.
 - Relational expressions checked only the first term of each side.
 - Semantic error messages reported the line before the real one.
