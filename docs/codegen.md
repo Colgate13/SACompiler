@@ -63,6 +63,17 @@ is in later). A binary operator whose partial result is `double` (`TermTail` / `
 does not. One helper (`convertValue`) performs every implicit conversion from the AST types; assignments call it with
 `target_type`, and the function ticket will call it for arguments (parameter type) and returns (`target_type`).
 
+The per-function state (function, entry block, last `alloca`, block depth, whether depth 0 declares globals, the
+height of the variable stack and the enclosing DWARF scope) is one `FunctionContext` (`LLVMInternal.h`). Only
+`llvmEnterFunction` / `llvmLeaveFunction` change it: entering saves the enclosing context and starts a fresh one,
+leaving pops the function's variables and restores it. `sa_main` is entered with `globalScope = 1`; any other function
+is entered with 0, so its parameters and top-level declarations are always locals in its own entry block.
+
+With `-g`, a local's `#dbg_declare` record is inserted before the `store` that sets it to its zero value, never at the
+end of the current block: it then always sits before any terminator a later statement adds, and it belongs to that
+instruction's marker, which LLVM frees with the instruction. A record appended to a block that never gets a terminator
+(lowering stops at an error) is not freed when the module is disposed.
+
 ## Language semantics in generated code
 
 These rules are the contract for the lowering. Each one is covered by execution tests as it is implemented.
@@ -206,7 +217,7 @@ Each layer can be inspected on its own:
 | LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm`; the IR printed is the verified (and optimized) module |
 | assembly | `--dump=asm`, or `--emit=asm` |
 | phases | `-v` (start / end of each phase, link command), `--time-phases` (table) |
-| debugging the executable | `-g`, then `gdb ./prog` |
+| debugging the executable | `-g`, then `gdb ./prog` (with `int.bits = 8`, gdb's C printer shows every 1-byte integer as a number and a character, `3 '\003'`, as it does for C's own `_BitInt(8)`; `print/d` prints the number only) |
 
 An invalid LLVM module is an internal compiler error: the verifier message is printed, and with `-v` the whole module too.
 
@@ -283,8 +294,10 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   `opt.level = 3` the optimizer may still fold values stored in internal globals; those cases check that it does not
   exploit undefined behavior.
 - The function ticket must call `convertValue` for arguments (parameter type) and returns (`target_type`), with
-  execution tests for both, and give each function its own scope in the variable table (parameters may hide a global
-  of the same name).
+  execution tests for both (an `int` argument to a `double` parameter, an `int` value returned from a function
+  returning `double`), and lower each function between `llvmEnterFunction(..., globalScope = 0, ...)` and
+  `llvmLeaveFunction`, which give it its own entry block for allocas, block depth and scope in the variable table
+  (parameters may hide a global of the same name).
 - String comparisons and nested functions with captures must each come with execution tests (equal prefixes, empty
   strings, non-ASCII bytes; a nested function that writes a captured local, recursion inside a nested function, two
   nesting levels).
@@ -301,3 +314,4 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | C2 | `if`, function declarations, returns and call statements, string literals, `string` operations (concatenation, comparison, `print`) and calls inside expressions are `CodeGen` errors ("... is not supported by the LLVM back-end yet"). Declaring, copying and reading `string` variables works |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
+| C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |
