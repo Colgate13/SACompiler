@@ -1,0 +1,6 @@
+// The panic line is where the divisor starts: here the '(' on the operator's
+// line, although the zero is on the next line.
+// expect-exit: 101
+// expect-stderr: cg1_qa8_panic_parenthesized_divisor.code:5: panic: division by zero
+print(5 / (
+1 - 1));

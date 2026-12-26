@@ -1,0 +1,6 @@
+// Lines inside a block comment are counted for the panic line.
+// expect-exit: 101
+// expect-stderr: cg1_qa8_panic_after_block_comment.code:6: panic: division by zero
+/* one
+   two */ print(1 /
+0);

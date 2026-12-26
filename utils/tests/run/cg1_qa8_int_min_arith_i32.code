@@ -1,0 +1,23 @@
+// Arithmetic on INT_MIN at the default width follows the wrapping rule.
+// expect-output: -2147483648
+// expect-output: -2147483648
+// expect-output: -2147483648
+// expect-output: 0
+// expect-output: 2147483647
+// expect-output: 0
+// expect-output: 1
+// expect-output: -1073741824
+// expect-output: -2
+// expect-output: -2147483648
+// expect-output: 0
+print(- -2147483648);
+print(-2147483648 * -1);
+print(-2147483648 / -1);
+print(-2147483648 % -1);
+print(-2147483648 - 1);
+print(!-2147483648);
+print(-2147483648 < 0);
+print(-2147483648 / 2);
+print(-2147483648 % 7);
+print(-(2147483647) - 1);
+print(2147483647 + 1 > 0);

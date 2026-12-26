@@ -936,6 +936,38 @@ run -o cg1_long cg1_long.code
 expect "20000 print statements compile" 0
 check "and print 20000 lines" bash -c "[[ \$('$W/cg1_long' | wc -l) == 20000 ]]"
 
+# QA round 8: CG1 edge cases
+# A file name with printf conversions is printed verbatim in the panic message
+printf 'print(1);\nprint(1 / 0);\n' >"$W/qa8 %s%n%d.code"
+run -o qa8_fmt "qa8 %s%n%d.code"
+expect "qa8: file name with %s%n%d compiles" 0
+(cd "$W" && ./qa8_fmt >/dev/null 2>"$TMP/prog_err.txt")
+check "qa8: and panics with 101" test "$?" = 101
+check "qa8: the panic names the file verbatim" grep -qF "qa8 %s%n%d.code:2: panic: division by zero" "$TMP/prog_err.txt"
+
+# --emit=obj / asm / llvm, linked by hand with the runtime, behave like --emit=exe
+printf 'print(-7 / 2);\nprint(-7 %% 2);\nprint((1 < 2) + !0);\n' >"$W/qa8_emit.code"
+run -C int.bits=16 -o qa8_emit_exe qa8_emit.code
+expect "qa8: reference executable" 0
+(cd "$W" && ./qa8_emit_exe >"$TMP/qa8_ref.txt")
+for kind in obj asm llvm; do
+  ext="$kind"; [[ $kind == asm ]] && ext=s; [[ $kind == llvm ]] && ext=ll
+  run -C int.bits=16 --emit=$kind -o "qa8_emit.$ext" qa8_emit.code
+  expect "qa8: --emit=$kind" 0
+  (cd "$W" && clang -w "qa8_emit.$ext" "$ROOT/bin/libsa_rt.a" -o "qa8_emit_$kind" && ./"qa8_emit_$kind" >"$TMP/qa8_$kind.txt")
+  check "qa8: --emit=$kind linked by hand prints what the executable prints" cmp -s "$TMP/qa8_ref.txt" "$TMP/qa8_$kind.txt"
+done
+
+# -o naming a directory is a link error, not a crash
+mkdir -p "$W/qa8_dir"
+run -o qa8_dir qa8_emit.code
+expect "qa8: -o naming a directory fails cleanly" 1 "Link"
+
+# A program writing to a full device exits non-zero instead of reporting success
+run -o qa8_full qa8_emit.code
+(cd "$W" && ./qa8_full >/dev/full 2>/dev/null)
+check "qa8: stdout on /dev/full makes the program fail" test "$?" != 0
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

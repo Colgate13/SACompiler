@@ -1,0 +1,55 @@
+// Differential case (QA round 8): random constant int expressions at int.bits = 16,
+// opt.level = 3. Expected values come from a reference model of the documented
+// semantics (wrapping + - * and unary -, / truncating toward zero, % with the sign of
+// the dividend, INT_MIN / -1 == INT_MIN, comparisons and ! give 0 / 1). Seed 804.
+// compile-flags: -C int.bits=16 -C opt.level=3
+// expect-output: -32768
+// expect-output: 0
+// expect-output: 3
+// expect-output: -16309
+// expect-output: 32767
+// expect-output: 820
+// expect-output: 3
+// expect-output: 1
+// expect-output: 1
+// expect-output: -17692
+// expect-output: -27
+// expect-output: 7
+// expect-output: 29
+// expect-output: 32755
+// expect-output: 32767
+// expect-output: 2
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 32767
+// expect-output: 4
+// expect-output: 0
+// expect-output: 1
+// expect-output: 12
+print((-32768));
+print((7 / ((-32768) - ((!7) + (0 - 65)))));
+print(3);
+print(((+(((1) <= (32766)) + 1)) + ((- (16312 - 1)) + (!(-32768)))));
+print(32767);
+print(((10 % 32767) * ((-32768) + 82)));
+print(3);
+print((((((32766 * (-32768)) + 10)) < (17114)) - (((- 1) / (-32768)) - ((((10) != (10))) > (9154)))));
+print(1);
+print((((1 - 32767) + ((83) < (10))) + ((15088 - 7) + (- 7))));
+print(((- (- (-32768))) % ((!(!10)) * 1129)));
+print(7);
+print(((((1 * 32766) % (+((15 - (-32768)) * 32766))) / 1) + ((0) != ((1 * 32767)))));
+print(((32767 - 12) * (((-32768)) < (10))));
+print(32767);
+print(2);
+print(((((((32767 * 7) % (+61)) - ((- 32766) % 32766)) - (((!32767) % (-32768)) % (14 + 32767))) / (+(2 - (3 * 10)))) * (-32768)));
+print(((7 / 32767) * (- (-32768))));
+print(((32767 % 7) % (- (3 - 1))));
+print(((!2) - (((32766 + 4460)) >= (0))));
+print(32767);
+print((1 * ((((- (30 / 32766)) + ((10 % 7) * (32767 / 32766))) + (+((!10) + 1))) - ((10 / (-32768)) / ((7 + (10 * 7)) / (32767 - (- 32767)))))));
+print(((+10) / (((7 % 9) * (18125 * 32767)) / 10)));
+print((((7 % (((85) <= (12803)) + ((-32768) % (-32768))))) > ((((-32768) % (8650 * 2)) % (+10)))));
+print(12);

@@ -1,0 +1,3 @@
+// A program with only comments compiles and prints nothing.
+/* block
+   comment */

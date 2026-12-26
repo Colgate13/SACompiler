@@ -1,0 +1,8 @@
+// int.bits from a --config file reaches code generation; -C overrides the
+// file's opt.level only.
+// compile-flags: --config utils/tests/run/config/qa8_int8_o3.cfg -C opt.level=0
+// expect-output: -128
+// expect-output: -56
+// check-ir: call void @sa_print_int(i64 -128)
+print(127 + 1);
+print(100 + 100);

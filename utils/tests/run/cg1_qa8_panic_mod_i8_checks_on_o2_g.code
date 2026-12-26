@@ -1,0 +1,7 @@
+// % by zero at int.bits = 8, opt.level = 2, with debug information.
+// compile-flags: -C int.bits=8 -C opt.level=2 -g
+// expect-output: -128
+// expect-exit: 101
+// expect-stderr: cg1_qa8_panic_mod_i8_checks_on_o2_g.code:7: panic: division by zero
+print(-128 % 127 - 1 + 1 - 127);
+print(-128 % (127 - 127));

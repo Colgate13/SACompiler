@@ -1,0 +1,55 @@
+// Differential case (QA round 8): random constant int expressions at int.bits = 32,
+// opt.level = 3. Expected values come from a reference model of the documented
+// semantics (wrapping + - * and unary -, / truncating toward zero, % with the sign of
+// the dividend, INT_MIN / -1 == INT_MIN, comparisons and ! give 0 / 1). Seed 806.
+// compile-flags: -C int.bits=32 -C opt.level=3
+// expect-output: 10
+// expect-output: 2147483645
+// expect-output: -3
+// expect-output: 0
+// expect-output: 1
+// expect-output: -2147483646
+// expect-output: 2
+// expect-output: -1048039550
+// expect-output: 0
+// expect-output: 86
+// expect-output: 9345
+// expect-output: -10
+// expect-output: 0
+// expect-output: 3
+// expect-output: -2147483648
+// expect-output: 7
+// expect-output: 0
+// expect-output: 36
+// expect-output: 7
+// expect-output: 10
+// expect-output: 1
+// expect-output: 1745350355
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+print(10);
+print((3 * 2147483647));
+print((- 3));
+print(((3) > ((+((((1 * 2147483646)) <= ((((-2147483648)) > (7)))) + ((2147483646 / 5) * (3 + 10)))))));
+print((((-2147483648) / (-2147483648)) + (3 / 2147483646)));
+print((- 2147483646));
+print((+2));
+print((- (1 + 1048039549)));
+print((((7 + 69)) == ((7 - 2147483646))));
+print(86);
+print((((3 + (2 % 2147483647)) - (0 - (10 * 10))) * 89));
+print((- 10));
+print((((+((2147483646) > (2147483647)))) >= (3)));
+print((4 - 1));
+print((-2147483648));
+print((+7));
+print((+(10 * (-2147483648))));
+print(((((((!2147483646)) > ((- 7))) % 2) * 86) - (48 - (((!10) * 64) - 2))));
+print((7 - ((- ((-2147483648) * 614833951)) % (2 - (10 / 97)))));
+print(10);
+print(1);
+print(((2072930902 + (728584406 - 1992834360)) + 936669407));
+print(((!(328730877 / 7)) + ((7 % 1) * ((-2147483648) / 2147483646))));
+print(0);
+print(1);

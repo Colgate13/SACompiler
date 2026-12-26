@@ -1,0 +1,4 @@
+// At most one relational operator per expression (grammar): a chain is a
+// parser error, not silently evaluated.
+// expect-compile-error: Expected )
+print(1 < 2 < 3);
