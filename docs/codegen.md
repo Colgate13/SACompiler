@@ -1,0 +1,205 @@
+# Code generation
+
+How SACompiler turns the typed AST into a native executable, the configuration that controls it,
+the runtime library generated programs link against, and the observability built into every phase.
+
+Status legend: ✅ implemented · 🟠 partial · ⬜ not implemented.
+
+## Pipeline
+
+```
+file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (LLVM) ─► LLVM IR ─► verify ─► optimize
+                                                                                            │
+           executable ◄── link (clang driver + libsa_rt.a + libc) ◄── object file ◄─ LLVMTargetMachine
+```
+
+| Phase | Code | Status | Notes |
+|---|---|---|---|
+| Driver (CLI, config, phase log) | `src/main.c`, `src/Driver/` | ✅ | options, `-C` / `--config`, dumps, `--stop-after`, `-v`, `--time-phases` |
+| Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
+| LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
+| LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c` | 🟠 | compile unit, file and `sa_main` subprogram; per-statement locations come with the lowering |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMBackend.c` | ⬜ | every statement is rejected with a positioned `CodeGen` error (only empty programs compile) |
+| Linking | `src/Driver/Link.c` | ✅ | `<linker> obj libsa_rt.a -o out`, linker = `clang` by default |
+| Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_panic`, C `main` |
+
+The C-emitting stub that used to live in `src/CodeGen/` was removed.
+
+### Back-end interface
+
+The front-end only sees `Backend` (`src/CodeGen/includes/Backend.h`): it hands over the typed AST and asks for
+artifacts. A future SACompiler IR ("SIR") with its own passes, or any other target, is a new `Backend`
+added to the table in `src/CodeGen/CodeGen.c`; the lexer, parser and semantic analysis do not change.
+Linking belongs to the driver, not to the back-end.
+
+| Function | Contract |
+|---|---|
+| `create(options)` | allocate the back-end state for a source file, configuration and `-g` |
+| `lower(state, program)` | typed AST → back-end module, then verify it |
+| `optimize(state)` | run the pipeline for `opt.level` (none at 0, `default<On>` otherwise), then verify |
+| `emit(state, artifact, path)` | write textual IR, assembly or an object file; path `-` = stdout (IR, assembly) |
+| `destroy(state)` | free everything |
+
+## Language semantics in generated code
+
+These rules are the contract for the lowering. Each one is covered by execution tests as it is implemented.
+
+| Rule | Decision |
+|---|---|
+| Entry point | the program's top-level statements become `i32 @sa_main()`, returning 0; the runtime defines the C `main` |
+| `int` | signed integer of `int.bits` bits (default `i32`) |
+| `double` | IEEE `double` (`f64`), or `float` with `double.bits = 32` |
+| `string` | pointer to a NUL-terminated byte string (`ptr`) |
+| Globals | top-level variables are LLVM globals, zero-initialized (`0`, `0.0`, `""`) |
+| Locals and parameters | `alloca` in the entry block plus `load` / `store`; `mem2reg` (from `opt.level ≥ 1`) promotes them to registers |
+| `int` → `double` | `sitofp`, guided by `target_type` (assignments, returns) and by the parameter type (arguments) |
+| `/` on `int` | truncates toward zero (`sdiv`); `%` is `srem` (sign of the dividend) |
+| Division by zero | with `checks.div_zero = true` (default), integer `/` and `%` by zero call `sa_panic("division by zero", file, line)` |
+| `"a" + 1` | the number is converted to a string directly, `int` in decimal (`sa_int_to_str`) and `double` with the format below (`sa_double_to_str`), then `sa_str_concat` |
+| Comparisons | yield `int` 0 / 1 (`icmp` / `fcmp` + `zext`) |
+| `!x` | same as `x == 0` |
+| `if (x)` | the condition (`int`) is true when `x != 0` |
+| Calls | call statements discard the value; nested and recursive calls are ordinary LLVM calls |
+
+### Runtime library (`runtime/`)
+
+Generated code never calls libc directly. Every service goes through an `sa_*` symbol declared in
+[`runtime/include/sa_rt.h`](../runtime/include/sa_rt.h), so the runtime can be replaced by another standard
+library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`.
+
+| Symbol | Purpose |
+|---|---|
+| `int32_t sa_main(void)` | defined by the generated code; its value is the exit status |
+| `main` | defined by the runtime (`sa_rt_main.c`): calls `sa_main`, flushes stdout |
+| `sa_print_int(int64_t)` | `print` of an `int`, followed by a newline |
+| `sa_print_double(double)` | `print` of a `double` (format below), followed by a newline |
+| `sa_print_string(const char *)` | `print` of a `string`, followed by a newline |
+| `sa_int_to_str(int64_t)` | decimal representation (new heap string) |
+| `sa_double_to_str(double)` | double format below (new heap string) |
+| `sa_str_concat(a, b)` | new heap string `a` followed by `b` |
+| `sa_panic(msg, file, line)` | flushes stdout, prints `<file>:<line>: panic: <msg>` to stderr, exits with **101** |
+
+ABI: `int` values are passed as `int64_t` (narrower ints are sign-extended), `double` values as C `double`
+(`float` is extended), `NULL` strings are treated as `""`.
+
+**Double format.** The shortest decimal that reads back to the same value; fixed notation when the decimal
+exponent is in [-5, 16], always with at least one fractional digit (`2.0`, `0.1`, `-3.25`, `0.00001`);
+scientific notation otherwise (`1e+20`, `1.5e-07`); `inf`, `-inf`, `nan`.
+
+**Memory.** Strings produced by conversions and concatenation are never freed by the generated code yet: a
+program that concatenates in a loop grows its memory. This is a known limitation (C1) until the memory model in
+[`utils/proposals/memory-management.md`](../utils/proposals/memory-management.md) is implemented.
+
+## Configuration
+
+Like `rustc -C`, every code generation choice is a configuration key. Priority, lowest first: built-in defaults,
+then a file given with `--config <file>`, then inline `-C key=value` settings (in any position on the command line).
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `int.bits` | `8`, `16`, `32`, `64` | `32` | width of `int` |
+| `double.bits` | `32`, `64` | `64` | width of `double` (32 = IEEE single) |
+| `checks.div_zero` | `true`, `false` | `true` | panic on integer division or modulo by zero |
+| `opt.level` | `0`..`3` | `0` | LLVM optimization level (IR pipeline and code generator) |
+
+```ini
+# sacompiler.cfg
+int.bits = 16        # comments start with '#'
+opt.level = 2
+```
+
+```sh
+SACompiler --config sacompiler.cfg -C opt.level=3 prog.code   # opt.level = 3 wins
+SACompiler -C help                                            # list the keys
+SACompiler --config sacompiler.cfg --print-config             # effective configuration
+```
+
+Unknown keys, malformed lines and out-of-range values are errors that name their origin
+(`sacompiler.cfg:3: unknown key 'foo'`, `-C int.bits=12: invalid value '12' for 'int.bits' (expected one of: 8, 16, 32, 64)`).
+Every error in a file is reported before the compiler stops.
+Keys are rows of a table in `src/Driver/Config.c`: a new key (for example the future explicit types such as
+`int16`) is one field in `CompilerConfig` and one row in that table.
+
+## Command line
+
+```
+SACompiler [options] <file.code> [ast.json]
+```
+
+| Option | Meaning |
+|---|---|
+| `-o <path>` | output file; default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout |
+| `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
+| `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written |
+| `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list, repeatable) |
+| `--time-phases` | phase timing table on stderr |
+| `-v`, `--verbose` | phase log, configuration, back-end and link command on stderr |
+| `-g` | DWARF debug information |
+| `--config <file>`, `-C key=value`, `--print-config`, `-C help` | configuration (above) |
+| `--runtime=<path>` | runtime library; default `$SA_RUNTIME`, else `libsa_rt.a` next to the `SACompiler` binary |
+| `--linker=<command>` | linker driver (default `clang`) |
+| `-h`, `--help`, `--version` | usage and version |
+| 2nd positional argument | write the AST as JSON to that file (typed when sema ran); kept for compatibility |
+
+Every error exits with status 1. A successful compilation prints nothing on stdout unless a dump is requested.
+
+## Observability
+
+Each layer can be inspected on its own:
+
+| Layer | How |
+|---|---|
+| tokens | `--stop-after=lex --dump=tokens`: `line:column TYPE value`, column = position after the token (a separate lexer pass; during parsing the parser pulls tokens on demand) |
+| AST | `--stop-after=parse --dump=ast` (JSON, `InferredType` is `unknown`) |
+| typed AST | `--stop-after=sema --dump=typed-ast` (JSON with `InferredType`, `TargetType`, `ReturnType`) |
+| LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm`; the IR printed is the verified (and optimized) module |
+| assembly | `--dump=asm`, or `--emit=asm` |
+| phases | `-v` (start / end of each phase, link command), `--time-phases` (table) |
+| debugging the executable | `-g`, then `gdb ./prog` |
+
+An invalid LLVM module is an internal compiler error: the verifier message is printed, and with `-v` the whole module too.
+
+```
+$ SACompiler --time-phases prog.code
+phase         time (ms)
+parse             0.024
+sema              0.007
+codegen           0.210
+emit              0.796
+link             25.501
+total            26.709
+```
+
+## Quality gate
+
+`make check` runs everything below; CI (`.github/workflows/build-and-test.yml`) runs the same steps.
+
+| Gate | Command |
+|---|---|
+| build with `-Wall -Wextra -Werror` | `make CFLAGS="-g -Wall -Wextra -Werror"` |
+| front-end suite (valid / invalid / types) | `make test-frontend` |
+| command line, configuration, dumps, emission, linking | `make test-cli` |
+| runtime unit tests, with ASan + UBSan | `make test-runtime` |
+| execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
+| all suites with an ASan + UBSan compiler | `make test-asan` |
+| formatting | `make format-check` |
+| grammar | `make docs-check` |
+
+Execution tests live in `utils/tests/run/*.code`; their directives are comments, so line numbers are not shifted:
+
+```c
+// expect-output: 42            one line of stdout, in order (none = empty stdout)
+// expect-exit: 101             exit status (default 0)
+// expect-stderr: panic         text the program's stderr must contain
+// compile-flags: -C int.bits=16 -g
+// check-ir: sdiv i32           text the --dump=llvm output must contain, in order
+// expect-compile-error: msg    compilation must fail with this message
+```
+
+## Known limitations
+
+| ID | Limitation |
+|---|---|
+| C1 | strings created at run time (conversions, concatenation) are never freed |
+| C2 | statements are not lowered yet: only empty programs compile to an executable |
+| C3 | with `double.bits = 32`, values are printed through `double`, so `0.1` prints as `0.10000000149011612` |

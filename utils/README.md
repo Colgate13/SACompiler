@@ -17,11 +17,16 @@ utils/
 │       ├── lexer.dot       lexer automaton
 │       ├── ast.dot         AST structs
 │       └── semantic.dot    semantic rules and type inference
-├── tests/                  test suite (run in CI)
-│   ├── run.sh              runner: bash utils/tests/run.sh [-v] · ASAN=1 for AddressSanitizer
+├── tests/                  test suites (run in CI)
+│   ├── lib.sh              helpers shared by the scripts (compiler path, sanitizer check)
+│   ├── run.sh              front-end runner: bash utils/tests/run.sh [-v] · ASAN=1 for sanitizers
 │   ├── valid/              programs that must compile (exit 0, fully typed AST)
 │   ├── invalid/            programs that must fail with the message in their first line
-│   └── types/              programs whose print expressions must have the listed types
+│   ├── types/              programs whose print expressions must have the listed types
+│   ├── cli.sh              command line, configuration, dumps, emission and linking
+│   ├── run_exec.sh         execution runner: compiles, runs and checks utils/tests/run/
+│   ├── run/                programs with // expect-output: / expect-exit: / ... directives
+│   └── runtime/            runtime unit tests (make test-runtime)
 ├── examples/               sample programs (example.code is used by CI and .vscode)
 ├── proposals/              design notes for future features
 │   ├── grammar-next.txt
@@ -37,6 +42,7 @@ docs/                       📄 rendered documentation, no code
 ├── README.md               ✏️ index
 ├── lexical.md              ✏️ hand-written
 ├── semantic.md             ✏️ hand-written
+├── codegen.md              ✏️ hand-written
 ├── grammar.md              🤖 generated
 └── images/                 🤖 generated (svg/png, overview.png, grammar/)
 ```
@@ -46,9 +52,10 @@ docs/                       📄 rendered documentation, no code
 ## Tests
 
 ```bash
-make && bash utils/tests/run.sh        # every case
-ASAN=1 bash utils/tests/run.sh -v      # with AddressSanitizer, printing the output of failures
-make test                              # same as the first line
+make test                              # every suite
+make test-asan                         # every suite with an ASan + UBSan compiler
+bash utils/tests/run.sh -v             # front-end only, printing the output of failures
+bash utils/tests/run_exec.sh -v utils/tests/run/x.code   # one execution case
 ```
 
 | Directory | First line | Passes when |
@@ -58,6 +65,19 @@ make test                              # same as the first line
 | `tests/types/` | `// expect-types: int double string` | exit 0 and the `print(...)` expressions have these types, in order |
 
 The runner removes the directive line before compiling, so line numbers in messages refer to the rest of the file.
+Front-end cases run with `--stop-after=sema`.
+
+Execution cases (`tests/run/*.code`) are compiled to an executable, run, and checked against comment directives
+anywhere in the file (they are not removed):
+
+| Directive | Meaning |
+|---|---|
+| `// expect-output: <line>` | one line of the expected stdout, in order; none = empty stdout |
+| `// expect-exit: <N>` | expected exit status (default 0) |
+| `// expect-stderr: <text>` | the program's stderr contains the text |
+| `// compile-flags: <flags>` | extra compiler flags |
+| `// check-ir: <text>` | the `--dump=llvm` output contains each text, in order |
+| `// expect-compile-error: <text>` | compilation fails with exit 1 and this message; nothing runs |
 Every fixed bug gets a case; the file name says what it covers (e.g. `g1_if_body.code`, `semicolon_after_print.code`).
 
 ## Updating the documentation

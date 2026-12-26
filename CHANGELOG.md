@@ -8,6 +8,21 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- LLVM back-end skeleton behind a `Backend` interface (`src/CodeGen/`): module for the host target, `i32 @sa_main()`,
+  `LLVMVerifyModule` after lowering and optimization, `default<On>` pipelines, emission of `.ll`, `.s` and `.o`,
+  DWARF compile unit with `-g`. Statements are not lowered yet and are reported as `CodeGen` errors.
+- Runtime library `runtime/` (`bin/libsa_rt.a`): `sa_print_int`, `sa_print_double`, `sa_print_string`,
+  `sa_int_to_str`, `sa_double_to_str`, `sa_str_concat`, `sa_panic` and the C `main`; replaceable with `--runtime`.
+- Linking of executables with the `clang` driver (`--linker` to change it).
+- Command line: `-o`, `--emit`, `--stop-after`, `--dump` (tokens, ast, typed-ast, llvm, asm), `--time-phases`, `-v`,
+  `-g`, `--help`, `--version`.
+- Configuration: `--config <file>` and `-C key=value` with `int.bits`, `double.bits`, `checks.div_zero`, `opt.level`;
+  `-C help` and `--print-config`.
+- Test suites: command line (`make test-cli`), runtime unit tests (`make test-runtime`), execution tests in
+  `utils/tests/run/` (`make test-run`); `make test` runs them all, `make test-asan` runs them with sanitizers,
+  `make check` is the full quality gate. CI installs LLVM 19 and runs the gate, including `make format-check`.
+- `docs/codegen.md`: code generation design, runtime ABI, configuration, CLI and observability.
+
 - Function calls inside expressions, nested and recursive, with arity and argument type checks (SEM#012 to SEM#015).
 - Function calls as statements (`f(x);`); only calls may stand alone.
 - `int` to `double` promotion in assignments, returns and arguments.
@@ -26,6 +41,12 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Changed
 
+- The build links LLVM 19 through `llvm-config-19` (`LLVM_CONFIG` to override).
+- By default the compiler now generates an executable; use `--stop-after=sema` to only check a program.
+  The second positional argument (AST JSON) still works.
+- The front-end suite runs with `--stop-after=sema`; `ASAN=1` uses `bin/asan/SACompiler` built by `make asan`.
+- Generic errors (`throwError`) go to stderr.
+
 - Statements that end with `;` now require it.
 - `program` and `end` are no longer keywords; `end` no longer stops parsing.
 - A `}` with no open block is an error; an empty file is a valid program.
@@ -34,6 +55,10 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - A valid program produces no output; the AST JSON is written whenever a second argument is given.
 - `example.code` moved to `utils/examples/`. Documentation and tooling are in English.
 - Source code is formatted with `clang-format` (LLVM style); the build has no warnings.
+
+### Removed
+
+- The C-emitting code generation stub.
 
 ### Fixed
 

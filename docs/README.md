@@ -11,7 +11,7 @@ How the compiler works today: phases, tokens, grammar, AST and semantic rules.
 | 2. Grammar / parser | [`grammar.md`](grammar.md) | [`grammar.png`](images/grammar.png) · [one per rule](images/grammar/) |
 | 3. AST | [`grammar.md`](grammar.md) (**AST:** lines) | [`ast.svg`](images/ast.svg) |
 | 4. Semantic analysis | [`semantic.md`](semantic.md) | [`semantic.svg`](images/semantic.svg) |
-| 5. Code generation | *not implemented yet* | |
+| 5. Code generation, runtime, CLI, configuration | [`codegen.md`](codegen.md) | [`pipeline.svg`](images/pipeline.svg) |
 
 ## Color legend
 
