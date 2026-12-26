@@ -1,5 +1,5 @@
 // Statements the lowering does not implement yet are rejected with a
 // positioned CodeGen error, never ignored.
-// expect-compile-error: variable declaration is not supported by the LLVM back-end yet
+// expect-compile-error: function declaration is not supported by the LLVM back-end yet
 // expect-compile-error: Line 5, Column 1
-var int x;
+fn int f() { return 1; }

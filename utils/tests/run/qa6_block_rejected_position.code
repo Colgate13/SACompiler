@@ -1,5 +1,5 @@
-// CG0 skeleton: a nested block is rejected at its own position, not at the
-// first statement of the program.
-// expect-compile-error: block is not supported by the LLVM back-end yet
-// expect-compile-error: Line 5, Column 3
-  { { } }
+// A statement the back-end does not lower, inside nested blocks, is rejected
+// at its own position, not at the first statement of the program.
+// expect-compile-error: if statement is not supported by the LLVM back-end yet
+// expect-compile-error: Line 5, Column 7
+  { { if (1) { } } }

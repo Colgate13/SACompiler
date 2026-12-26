@@ -76,6 +76,9 @@ static void setupDebugInfo(LLVMBackendState *state) {
              (int)(slash - path), path);
   }
 
+  // Variables are declared with debug records (LLVM 19's C API has no
+  // dbg.declare intrinsic builder)
+  LLVMSetIsNewDbgInfoFormat(state->module, 1);
   state->diBuilder = LLVMCreateDIBuilder(state->module);
   state->diFile =
       LLVMDIBuilderCreateFile(state->diBuilder, fileName, strlen(fileName),
@@ -137,6 +140,7 @@ static void llvmDestroy(void *opaque) {
   if (state == NULL) {
     return;
   }
+  llvmLowerDispose(state);
   if (state->diBuilder != NULL) {
     LLVMDisposeDIBuilder(state->diBuilder);
   }
@@ -199,6 +203,7 @@ static void *llvmCreate(const CodeGenOptions *options) {
       LLVMCreateTargetDataLayout(state->targetMachine);
   char *layout = LLVMCopyStringRepOfTargetData(dataLayout);
   LLVMSetDataLayout(state->module, layout);
+  state->pointerBits = LLVMPointerSize(dataLayout) * 8;
   LLVMDisposeMessage(layout);
   LLVMDisposeTargetData(dataLayout);
 
@@ -228,6 +233,7 @@ static int llvmLower(void *opaque, Program *program) {
   LLVMPositionBuilderAtEnd(state->builder, body);
 
   state->function = entry;
+  state->entryBlock = body;
   LLVMMetadataRef scope = NULL;
   if (state->diBuilder != NULL) {
     scope = debugFunction(state, entry, ENTRY_SYMBOL, 1);

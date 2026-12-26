@@ -1,5 +1,6 @@
-// The CG0 skeleton rejects the first statement with its exact position.
-// expect-compile-error: Line 5, Column 3
+// The first statement the back-end does not lower is rejected with its exact position.
+// expect-compile-error: if statement is not supported by the LLVM back-end yet
+// expect-compile-error: Line 6, Column 3
 
 
-  var int x;
+  if (1) { }

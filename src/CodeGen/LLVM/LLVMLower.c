@@ -12,9 +12,11 @@
 // (bounded by PARSER_MAX_DEPTH), so they keep their frames small: anything
 // that needs arrays or many locals lives in a helper marked noinline.
 
+#include "../../Error/includes/Error.h"
 #include "./includes/LLVMInternal.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define NOINLINE __attribute__((noinline))
@@ -97,6 +99,20 @@ static NOINLINE LLVMValueRef runtimeFunction(LLVMBackendState *state,
     type = LLVMFunctionType(voidType, parameters, 1, 0);
     break;
   }
+  case RUNTIME_PRINT_DOUBLE: {
+    // void sa_print_double(double value)
+    LLVMTypeRef parameters[] = {LLVMDoubleTypeInContext(state->context)};
+    name = "sa_print_double";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_PRINT_FLOAT: {
+    // void sa_print_float(float value), double.bits = 32
+    LLVMTypeRef parameters[] = {LLVMFloatTypeInContext(state->context)};
+    name = "sa_print_float";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
   case RUNTIME_PANIC:
   default: {
     // _Noreturn void sa_panic(const char *message, const char *file,
@@ -145,6 +161,280 @@ static void setDebugLocation(LLVMBackendState *state,
       state->context, (unsigned)(location->line + 1),
       (unsigned)location->column, state->diScope, NULL);
   LLVMSetCurrentDebugLocation2(state->builder, debugLocation);
+}
+
+// ---------------------------------------------------------------------------
+// Variables
+
+#define INITIAL_BUCKETS 256
+
+static unsigned hashName(const char *name) {
+  unsigned hash = 2166136261u; // FNV-1a
+  for (const unsigned char *c = (const unsigned char *)name; *c != '\0'; c++) {
+    hash = (hash ^ *c) * 16777619u;
+  }
+  return hash;
+}
+
+static NOINLINE void *checkedRealloc(void *pointer, size_t size) {
+  void *result = realloc(pointer, size);
+  if (result == NULL) {
+    fatalError("CodeGen", "out of memory");
+  }
+  return result;
+}
+
+// Rebuilds the bucket chains with twice the buckets; bindings are relinked
+// in push order, so each chain stays innermost first
+static NOINLINE void growBuckets(VariableScope *scope) {
+  int count =
+      scope->bucketCount == 0 ? INITIAL_BUCKETS : scope->bucketCount * 2;
+  scope->buckets = checkedRealloc(scope->buckets, (size_t)count * sizeof(int));
+  scope->bucketCount = count;
+  for (int i = 0; i < count; i++) {
+    scope->buckets[i] = -1;
+  }
+  for (int i = 0; i < scope->count; i++) {
+    unsigned bucket = hashName(scope->bindings[i].name) & (unsigned)(count - 1);
+    scope->bindings[i].previous = scope->buckets[bucket];
+    scope->buckets[bucket] = i;
+  }
+}
+
+static NOINLINE void pushBinding(VariableScope *scope, const char *name,
+                                 Type type, LLVMTypeRef llvmType,
+                                 LLVMValueRef storage) {
+  if (scope->count == scope->capacity) {
+    scope->capacity = scope->capacity == 0 ? 64 : scope->capacity * 2;
+    scope->bindings = checkedRealloc(
+        scope->bindings, (size_t)scope->capacity * sizeof(VariableBinding));
+  }
+  if (scope->count >= scope->bucketCount * 2) {
+    growBuckets(scope);
+  }
+  unsigned bucket = hashName(name) & (unsigned)(scope->bucketCount - 1);
+  VariableBinding *binding = &scope->bindings[scope->count];
+  binding->name = name;
+  binding->type = type;
+  binding->llvmType = llvmType;
+  binding->storage = storage;
+  binding->previous = scope->buckets[bucket];
+  scope->buckets[bucket] = scope->count;
+  scope->count++;
+}
+
+// Pops the bindings pushed since the scope had `height` of them
+static NOINLINE void popBindings(VariableScope *scope, int height) {
+  while (scope->count > height) {
+    scope->count--;
+    VariableBinding *binding = &scope->bindings[scope->count];
+    unsigned bucket =
+        hashName(binding->name) & (unsigned)(scope->bucketCount - 1);
+    scope->buckets[bucket] = binding->previous;
+  }
+}
+
+static NOINLINE VariableBinding *lookupBinding(VariableScope *scope,
+                                               const char *name) {
+  if (scope->bucketCount == 0) {
+    return NULL;
+  }
+  int index =
+      scope->buckets[hashName(name) & (unsigned)(scope->bucketCount - 1)];
+  while (index >= 0) {
+    VariableBinding *binding = &scope->bindings[index];
+    if (strcmp(binding->name, name) == 0) {
+      return binding;
+    }
+    index = binding->previous;
+  }
+  return NULL;
+}
+
+void llvmLowerDispose(LLVMBackendState *state) {
+  free(state->variables.bindings);
+  free(state->variables.buckets);
+  memset(&state->variables, 0, sizeof state->variables);
+  if (state->allocaBuilder != NULL) {
+    LLVMDisposeBuilder(state->allocaBuilder);
+    state->allocaBuilder = NULL;
+  }
+}
+
+// LLVM type of a language type, sized by the configuration
+static LLVMTypeRef llvmType(LLVMBackendState *state, Type type) {
+  switch (type) {
+  case TYPE_INT:
+    return state->intType;
+  case TYPE_DOUBLE:
+    return state->doubleType;
+  default:
+    return state->stringType;
+  }
+}
+
+// Initial value of a variable: 0, 0.0 or ""
+static NOINLINE LLVMValueRef zeroValue(LLVMBackendState *state, Type type) {
+  if (type != TYPE_STRING) {
+    return LLVMConstNull(llvmType(state, type));
+  }
+  if (state->emptyString == NULL) {
+    LLVMTypeRef arrayType =
+        LLVMArrayType2(LLVMInt8TypeInContext(state->context), 1);
+    LLVMValueRef global = LLVMAddGlobal(state->module, arrayType, ".str.empty");
+    LLVMSetInitializer(global, LLVMConstNull(arrayType));
+    LLVMSetGlobalConstant(global, 1);
+    LLVMSetLinkage(global, LLVMPrivateLinkage);
+    LLVMSetUnnamedAddress(global, LLVMGlobalUnnamedAddr);
+    state->emptyString = global;
+  }
+  return state->emptyString;
+}
+
+// DWARF type of a language type (-g)
+static NOINLINE LLVMMetadataRef debugType(LLVMBackendState *state, Type type) {
+  if (state->diTypes[type] != NULL) {
+    return state->diTypes[type];
+  }
+  // DW_ATE_float = 4, DW_ATE_signed = 5, DW_ATE_signed_char = 6
+  LLVMMetadataRef result;
+  if (type == TYPE_INT) {
+    result = LLVMDIBuilderCreateBasicType(
+        state->diBuilder, "int", 3, (uint64_t)state->options.config->intBits, 5,
+        LLVMDIFlagZero);
+  } else if (type == TYPE_DOUBLE) {
+    result = LLVMDIBuilderCreateBasicType(
+        state->diBuilder, "double", 6,
+        (uint64_t)state->options.config->doubleBits, 4, LLVMDIFlagZero);
+  } else {
+    LLVMMetadataRef byte = LLVMDIBuilderCreateBasicType(
+        state->diBuilder, "char", 4, 8, 6, LLVMDIFlagZero);
+    result = LLVMDIBuilderCreatePointerType(state->diBuilder, byte,
+                                            state->pointerBits, 0, 0, "", 0);
+  }
+  state->diTypes[type] = result;
+  return result;
+}
+
+static unsigned debugLine(const Location *location) {
+  return location != NULL ? (unsigned)(location->line + 1) : 0;
+}
+
+// A top-level variable: an internal LLVM global, zero-initialized. Its LLVM
+// name `g.<name>` cannot clash with runtime symbols or sa_main ('.' is not
+// an identifier character).
+static NOINLINE LLVMValueRef declareGlobal(LLVMBackendState *state,
+                                           VariableDeclaration *declaration) {
+  const char *name = declaration->identifier->name;
+  LLVMTypeRef type = llvmType(state, declaration->type);
+  size_t length = strlen(name);
+  char *symbol = checkedRealloc(NULL, length + 3);
+  memcpy(symbol, "g.", 2);
+  memcpy(symbol + 2, name, length + 1);
+  LLVMValueRef global = LLVMAddGlobal(state->module, type, symbol);
+  free(symbol);
+  LLVMSetLinkage(global, LLVMInternalLinkage);
+  LLVMSetInitializer(global, zeroValue(state, declaration->type));
+
+  if (state->diBuilder != NULL) {
+    LLVMMetadataRef expression =
+        LLVMDIBuilderCreateExpression(state->diBuilder, NULL, 0);
+    LLVMMetadataRef variable = LLVMDIBuilderCreateGlobalVariableExpression(
+        state->diBuilder, state->diCompileUnit, name, length, "", 0,
+        state->diFile, debugLine(declaration->identifier->location),
+        debugType(state, declaration->type), 1, expression, NULL, 0);
+    unsigned kind = LLVMGetMDKindIDInContext(state->context, "dbg", 3);
+    LLVMGlobalSetMetadata(global, kind, variable);
+  }
+  return global;
+}
+
+// A local variable: an alloca in the entry block (mem2reg promotes it), set
+// to its zero value where it is declared, so every execution of the
+// declaration starts from 0 / 0.0 / ""
+static NOINLINE LLVMValueRef declareLocal(LLVMBackendState *state,
+                                          VariableDeclaration *declaration) {
+  const char *name = declaration->identifier->name;
+  LLVMTypeRef type = llvmType(state, declaration->type);
+  if (state->allocaBuilder == NULL) {
+    state->allocaBuilder = LLVMCreateBuilderInContext(state->context);
+  }
+  LLVMValueRef next = state->lastAlloca != NULL
+                          ? LLVMGetNextInstruction(state->lastAlloca)
+                          : LLVMGetFirstInstruction(state->entryBlock);
+  if (next != NULL) {
+    LLVMPositionBuilderBefore(state->allocaBuilder, next);
+  } else {
+    LLVMPositionBuilderAtEnd(state->allocaBuilder, state->entryBlock);
+  }
+  // Positioning before an instruction copies its location: allocas get none
+  LLVMSetCurrentDebugLocation2(state->allocaBuilder, NULL);
+  LLVMValueRef slot = LLVMBuildAlloca(state->allocaBuilder, type, name);
+  state->lastAlloca = slot;
+  LLVMBuildStore(state->builder, zeroValue(state, declaration->type), slot);
+
+  if (state->diBuilder != NULL) {
+    unsigned line = debugLine(declaration->identifier->location);
+    LLVMMetadataRef variable = LLVMDIBuilderCreateAutoVariable(
+        state->diBuilder, state->diScope, name, strlen(name), state->diFile,
+        line, debugType(state, declaration->type), 1, LLVMDIFlagZero, 0);
+    LLVMMetadataRef location = LLVMDIBuilderCreateDebugLocation(
+        state->context, line,
+        (unsigned)declaration->identifier->location->column, state->diScope,
+        NULL);
+    LLVMDIBuilderInsertDeclareRecordAtEnd(
+        state->diBuilder, slot, variable,
+        LLVMDIBuilderCreateExpression(state->diBuilder, NULL, 0), location,
+        LLVMGetInsertBlock(state->builder));
+  }
+  return slot;
+}
+
+static NOINLINE int lowerVariableDeclaration(LLVMBackendState *state,
+                                             Statement *statement) {
+  VariableDeclaration *declaration = statement->variable_declaration;
+  LLVMValueRef storage = state->blockDepth == 0
+                             ? declareGlobal(state, declaration)
+                             : declareLocal(state, declaration);
+  pushBinding(&state->variables, declaration->identifier->name,
+              declaration->type, llvmType(state, declaration->type), storage);
+  return 0;
+}
+
+static NOINLINE VariableBinding *findVariable(LLVMBackendState *state,
+                                              Identifier *identifier) {
+  VariableBinding *binding = lookupBinding(&state->variables, identifier->name);
+  if (binding == NULL) {
+    codegenError(identifier->location,
+                 "internal compiler error: variable '%s' has no storage",
+                 identifier->name);
+  }
+  return binding;
+}
+
+static NOINLINE LLVMValueRef loadVariable(LLVMBackendState *state,
+                                          Identifier *identifier) {
+  VariableBinding *binding = findVariable(state, identifier);
+  if (binding == NULL) {
+    return NULL;
+  }
+  return LLVMBuildLoad2(state->builder, binding->llvmType, binding->storage,
+                        identifier->name);
+}
+
+// ---------------------------------------------------------------------------
+// Conversions
+
+// int -> double (sitofp); the only implicit conversion of the language.
+// `from` and `to` come from the typed AST (inferred_type, target_type,
+// parameter types), never from the LLVM values.
+static NOINLINE LLVMValueRef convertValue(LLVMBackendState *state,
+                                          LLVMValueRef value, Type from,
+                                          Type to) {
+  if (from == TYPE_INT && to == TYPE_DOUBLE) {
+    return LLVMBuildSIToFP(state->builder, value, state->doubleType, "promote");
+  }
+  return value;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +522,38 @@ static NOINLINE LLVMValueRef lowerIntDivision(LLVMBackendState *state,
   return LLVMBuildSelect(builder, isMinusOne, negated, quotient, "div.res");
 }
 
+// Comparisons of doubles follow C: ordered predicates, except `!=`, which is
+// true when either operand is NaN
+static NOINLINE LLVMValueRef lowerDoubleComparison(LLVMBackendState *state,
+                                                   RelationalOperators op,
+                                                   LLVMValueRef left,
+                                                   LLVMValueRef right) {
+  LLVMRealPredicate predicate;
+  switch (op) {
+  case EQUALS:
+    predicate = LLVMRealOEQ;
+    break;
+  case DIFFERENT:
+    predicate = LLVMRealUNE;
+    break;
+  case LESS:
+    predicate = LLVMRealOLT;
+    break;
+  case LESS_EQUALS:
+    predicate = LLVMRealOLE;
+    break;
+  case GREATER:
+    predicate = LLVMRealOGT;
+    break;
+  case GREATER_EQUALS:
+  default:
+    predicate = LLVMRealOGE;
+    break;
+  }
+  return boolToInt(state,
+                   LLVMBuildFCmp(state->builder, predicate, left, right, ""));
+}
+
 static NOINLINE LLVMValueRef lowerComparison(LLVMBackendState *state,
                                              RelationalOperators op,
                                              LLVMValueRef left,
@@ -273,30 +595,60 @@ static LLVMValueRef intLiteral(LLVMBackendState *state, const Number *number) {
   return LLVMConstInt(state->intType, value, 0);
 }
 
+// A double literal in double.bits: with 32 bits, the float the parser rounded
+// the text to once (float_value), never double_value rounded a second time
+static LLVMValueRef doubleLiteral(LLVMBackendState *state,
+                                  const Number *number) {
+  double value = state->options.config->doubleBits == 32
+                     ? (double)number->float_value
+                     : number->double_value;
+  return LLVMConstReal(state->doubleType, value);
+}
+
 // ---------------------------------------------------------------------------
 // Expressions
+//
+// Every expression function returns the value of the node in the LLVM type
+// of its inferred_type. Mixed int / double operations promote the int side
+// (sitofp) where the typed AST says the partial result is a double.
 
 static LLVMValueRef lowerExpression(LLVMBackendState *state,
                                     Expression *expression);
+
+static NOINLINE LLVMValueRef lowerUnary(LLVMBackendState *state, Factor *factor,
+                                        LLVMValueRef operand) {
+  Type type = factor->factor->inferred_type;
+  switch (factor->unary_operator[0]) {
+  case '-':
+    if (type == TYPE_DOUBLE) {
+      return LLVMBuildFNeg(state->builder, operand, "fneg");
+    }
+    // `sub 0, x` without nsw: -INT_MIN wraps to INT_MIN
+    return LLVMBuildNeg(state->builder, operand, "neg");
+  case '!':
+    // SEM#017: the operand is an int
+    return boolToInt(state,
+                     LLVMBuildICmp(state->builder, LLVMIntEQ, operand,
+                                   LLVMConstInt(state->intType, 0, 0), ""));
+  default: // '+'
+    return operand;
+  }
+}
 
 // Errors use the location of the leaf node (Number, String, Identifier):
 // Factor->location is taken after the factor's first token was consumed.
 static LLVMValueRef lowerFactor(LLVMBackendState *state, Factor *factor) {
   if (factor->number != NULL) {
-    if (factor->number->type != TYPE_INT) {
-      unsupportedType(factor->number->location, "a literal",
-                      factor->number->type);
-      return NULL;
-    }
-    return intLiteral(state, factor->number);
+    return factor->number->type == TYPE_INT
+               ? intLiteral(state, factor->number)
+               : doubleLiteral(state, factor->number);
   }
   if (factor->string != NULL) {
     unsupportedType(factor->string->location, "a literal", TYPE_STRING);
     return NULL;
   }
   if (factor->identifier != NULL) {
-    unsupported(factor->identifier->location, "a variable reference");
-    return NULL;
+    return loadVariable(state, factor->identifier);
   }
   if (factor->function_call != NULL) {
     unsupported(factor->function_call->identifier->location, "a function call");
@@ -306,59 +658,113 @@ static LLVMValueRef lowerFactor(LLVMBackendState *state, Factor *factor) {
     return lowerExpression(state, factor->expression);
   }
   if (factor->unary_operator != NULL && factor->factor != NULL) {
-    // A non-int operand is reported at its own leaf
     LLVMValueRef operand = lowerFactor(state, factor->factor);
     if (operand == NULL) {
       return NULL;
     }
-    switch (factor->unary_operator[0]) {
-    case '-':
-      // `sub 0, x` without nsw: -INT_MIN wraps to INT_MIN
-      return LLVMBuildNeg(state->builder, operand, "neg");
-    case '!':
-      return boolToInt(state,
-                       LLVMBuildICmp(state->builder, LLVMIntEQ, operand,
-                                     LLVMConstInt(state->intType, 0, 0), ""));
-    default: // '+'
-      return operand;
-    }
+    return lowerUnary(state, factor, operand);
   }
   codegenError(factor->location, "internal compiler error: empty factor");
   return NULL;
 }
 
+// `left op right` for * / %, where the partial result has type `result`
+static NOINLINE LLVMValueRef lowerMultiplicative(LLVMBackendState *state,
+                                                 TermTail *tail,
+                                                 LLVMValueRef left,
+                                                 Type leftType,
+                                                 LLVMValueRef right) {
+  Type result = tail->inferred_type;
+  if (result == TYPE_DOUBLE) {
+    left = convertValue(state, left, leftType, TYPE_DOUBLE);
+    right =
+        convertValue(state, right, tail->factor->inferred_type, TYPE_DOUBLE);
+    // SEM#005: no % on doubles; / follows IEEE 754 (x / 0.0 is inf or nan)
+    return tail->mult_operator == MULT
+               ? LLVMBuildFMul(state->builder, left, right, "fmul")
+               : LLVMBuildFDiv(state->builder, left, right, "fdiv");
+  }
+  if (result != TYPE_INT) {
+    unsupportedType(tail->location, "an operation", result);
+    return NULL;
+  }
+  if (tail->mult_operator == MULT) {
+    return LLVMBuildMul(state->builder, left, right, "mul");
+  }
+  return lowerIntDivision(state, tail->mult_operator, left, right,
+                          tail->location);
+}
+
 static LLVMValueRef lowerTerm(LLVMBackendState *state, Term *term) {
   LLVMValueRef value = lowerFactor(state, term->factor);
+  Type type = term->factor->inferred_type;
   for (TermTail *tail = term->term_tail; tail != NULL && value != NULL;
        tail = tail->next) {
     LLVMValueRef right = lowerFactor(state, tail->factor);
     if (right == NULL) {
       return NULL;
     }
-    if (tail->mult_operator == MULT) {
-      value = LLVMBuildMul(state->builder, value, right, "mul");
-    } else {
-      value = lowerIntDivision(state, tail->mult_operator, value, right,
-                               tail->location);
-    }
+    value = lowerMultiplicative(state, tail, value, type, right);
+    type = tail->inferred_type;
   }
   return value;
+}
+
+// `left op right` for + -, where the partial result has type `result`
+static NOINLINE LLVMValueRef lowerAdditive(LLVMBackendState *state,
+                                           ArithmeticExpressionTail *tail,
+                                           LLVMValueRef left, Type leftType,
+                                           LLVMValueRef right) {
+  Type result = tail->inferred_type;
+  int add = tail->add_operator == ADD;
+  if (result == TYPE_DOUBLE) {
+    left = convertValue(state, left, leftType, TYPE_DOUBLE);
+    right = convertValue(state, right, tail->term->inferred_type, TYPE_DOUBLE);
+    return add ? LLVMBuildFAdd(state->builder, left, right, "fadd")
+               : LLVMBuildFSub(state->builder, left, right, "fsub");
+  }
+  if (result != TYPE_INT) {
+    unsupportedType(tail->location, "an operation", result);
+    return NULL;
+  }
+  return add ? LLVMBuildAdd(state->builder, left, right, "add")
+             : LLVMBuildSub(state->builder, left, right, "sub");
 }
 
 static LLVMValueRef lowerArithmetic(LLVMBackendState *state,
                                     ArithmeticExpression *arithmetic) {
   LLVMValueRef value = lowerTerm(state, arithmetic->term);
+  Type type = arithmetic->term->inferred_type;
   for (ArithmeticExpressionTail *tail = arithmetic->arithmetic_expression_tail;
        tail != NULL && value != NULL; tail = tail->next) {
     LLVMValueRef right = lowerTerm(state, tail->term);
     if (right == NULL) {
       return NULL;
     }
-    value = tail->add_operator == ADD
-                ? LLVMBuildAdd(state->builder, value, right, "add")
-                : LLVMBuildSub(state->builder, value, right, "sub");
+    value = lowerAdditive(state, tail, value, type, right);
+    type = tail->inferred_type;
   }
   return value;
+}
+
+static NOINLINE LLVMValueRef lowerRelational(LLVMBackendState *state,
+                                             Expression *expression,
+                                             LLVMValueRef left,
+                                             LLVMValueRef right) {
+  OperatorRelational *relational = expression->operator_relational;
+  Type leftType = expression->arithmetic_expression->inferred_type;
+  Type rightType = relational->arithmetic_expression->inferred_type;
+  if (leftType == TYPE_STRING || rightType == TYPE_STRING) {
+    unsupportedType(relational->location, "a comparison", TYPE_STRING);
+    return NULL;
+  }
+  if (leftType == TYPE_DOUBLE || rightType == TYPE_DOUBLE) {
+    left = convertValue(state, left, leftType, TYPE_DOUBLE);
+    right = convertValue(state, right, rightType, TYPE_DOUBLE);
+    return lowerDoubleComparison(state, relational->relational_operator, left,
+                                 right);
+  }
+  return lowerComparison(state, relational->relational_operator, left, right);
 }
 
 static LLVMValueRef lowerExpression(LLVMBackendState *state,
@@ -373,11 +779,13 @@ static LLVMValueRef lowerExpression(LLVMBackendState *state,
   if (right == NULL) {
     return NULL;
   }
-  return lowerComparison(state, relational->relational_operator, left, right);
+  return lowerRelational(state, expression, left, right);
 }
 
 // ---------------------------------------------------------------------------
 // Statements
+
+static int lowerStatement(LLVMBackendState *state, Statement *statement);
 
 // The runtime takes `int` as int64_t: narrower ints are sign-extended
 static LLVMValueRef intToRuntime(LLVMBackendState *state, LLVMValueRef value) {
@@ -389,18 +797,78 @@ static LLVMValueRef intToRuntime(LLVMBackendState *state, LLVMValueRef value) {
 
 static NOINLINE int lowerPrint(LLVMBackendState *state, Statement *statement) {
   Expression *expression = statement->print_statement->expression;
-  if (expression->inferred_type != TYPE_INT) {
-    unsupportedType(statement->location, "print of a value",
-                    expression->inferred_type);
+  Type type = expression->inferred_type;
+  if (type != TYPE_INT && type != TYPE_DOUBLE) {
+    unsupportedType(statement->location, "print of a value", type);
     return -1;
   }
   LLVMValueRef value = lowerExpression(state, expression);
   if (value == NULL) {
     return -1;
   }
-  LLVMValueRef arguments[] = {intToRuntime(state, value)};
-  callRuntime(state, RUNTIME_PRINT_INT, arguments, 1);
+  if (type == TYPE_INT) {
+    LLVMValueRef arguments[] = {intToRuntime(state, value)};
+    callRuntime(state, RUNTIME_PRINT_INT, arguments, 1);
+  } else {
+    // sa_print_float with double.bits = 32: never widened, so the digits
+    // printed are those of the configured width
+    LLVMValueRef arguments[] = {value};
+    callRuntime(state,
+                state->options.config->doubleBits == 32 ? RUNTIME_PRINT_FLOAT
+                                                        : RUNTIME_PRINT_DOUBLE,
+                arguments, 1);
+  }
   return 0;
+}
+
+static NOINLINE int lowerAssignment(LLVMBackendState *state,
+                                    Statement *statement) {
+  Assignment *assignment = statement->assignment;
+  VariableBinding *binding = findVariable(state, assignment->identifier);
+  if (binding == NULL) {
+    return -1;
+  }
+  LLVMValueRef value = lowerExpression(state, assignment->expression);
+  if (value == NULL) {
+    return -1;
+  }
+  // int -> double promotion when the variable is a double (SEM#002)
+  value = convertValue(state, value, assignment->expression->inferred_type,
+                       assignment->target_type);
+  LLVMBuildStore(state->builder, value, binding->storage);
+  return 0;
+}
+
+// A block opens a scope: its variables are locals of the enclosing function
+// and are popped at the closing brace. With -g it is a DWARF lexical block,
+// so sibling blocks may declare the same name.
+static NOINLINE int lowerBlock(LLVMBackendState *state, Statement *statement) {
+  Block *block = statement->block;
+  int height = state->variables.count;
+  LLVMMetadataRef outerScope = state->diScope;
+  if (state->diBuilder != NULL && statement->location != NULL) {
+    state->diScope = LLVMDIBuilderCreateLexicalBlock(
+        state->diBuilder, outerScope, state->diFile,
+        debugLine(statement->location), (unsigned)statement->location->column);
+  }
+  state->blockDepth++;
+
+  int status = 0;
+  for (StatementTail *tail = block->statement_tail; tail != NULL;
+       tail = tail->next) {
+    if (tail->statement == NULL) {
+      break;
+    }
+    if (lowerStatement(state, tail->statement) != 0) {
+      status = -1;
+      break;
+    }
+  }
+
+  state->blockDepth--;
+  state->diScope = outerScope;
+  popBindings(&state->variables, height);
+  return status;
 }
 
 static int lowerStatement(LLVMBackendState *state, Statement *statement) {
@@ -408,6 +876,12 @@ static int lowerStatement(LLVMBackendState *state, Statement *statement) {
   switch (statement->type) {
   case PRINT_STATEMENT:
     return lowerPrint(state, statement);
+  case VARIABLE_DECLARATION_STATEMENT:
+    return lowerVariableDeclaration(state, statement);
+  case ASSIGNMENT_STATEMENT:
+    return lowerAssignment(state, statement);
+  case BLOCK:
+    return lowerBlock(state, statement);
   default:
     unsupported(statement->location, statementKindName(statement));
     return -1;

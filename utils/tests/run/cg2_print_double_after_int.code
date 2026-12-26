@@ -1,5 +1,7 @@
-// print of a double is not lowered yet: positioned CodeGen error.
-// expect-compile-error: print of a value of type 'double' is not supported by the LLVM back-end yet
-// expect-compile-error: Line 5, Column 1
+// print of an int then of a double: each uses its own runtime entry point.
+// expect-output: 1
+// expect-output: 1.5
+// check-ir: call void @sa_print_int(i64 1)
+// check-ir: call void @sa_print_double(double 1.500000e+00)
 print(1);
 print(1.5);
