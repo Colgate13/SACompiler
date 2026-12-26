@@ -582,6 +582,7 @@ void insertSymbol(SymbolTable *symbolTable, char *name, SymbolKind kind,
   copiedLocation->fileName = strdup(location->fileName);
   copiedLocation->line = location->line;
   copiedLocation->column = location->column;
+  newSymbol->location = copiedLocation;
 
   // Swap the next symbol to the new symbol in symbolTable
   newSymbol->next = symbolTable->symbols;

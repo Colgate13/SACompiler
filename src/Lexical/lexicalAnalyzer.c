@@ -14,7 +14,7 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
     lexicalAnalyzer->lineCount++;
   }
 
-  char *term = (char *)malloc(MAX_TERM_SIZE * sizeof(char));
+  char *term = calloc(MAX_TERM_SIZE, sizeof(char));
 
   if (term == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -222,6 +222,7 @@ LexicalAnalyzer *createLexicalAnalyzer(const char *filePath) {
   lexicalAnalyzer->globalTokensCount = 0;
   lexicalAnalyzer->line = NULL;
   lexicalAnalyzer->isEOF = 0;
+  lexicalAnalyzer->lineCount = 0;
 
   return lexicalAnalyzer;
 }

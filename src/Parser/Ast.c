@@ -24,17 +24,17 @@ Program *createProgram(Location *location) {
  * @Location
  */
 Location *createLocation(char *fileName, size_t line, size_t column) {
-  Location *Location = malloc(sizeof(Location));
+  Location *location = malloc(sizeof(Location));
 
-  if (Location == NULL) {
+  if (location == NULL) {
     fprintf(stderr, "Memory allocation error\n");
     exit(1);
   }
 
-  Location->fileName = strdup(fileName);
-  Location->line = line;
-  Location->column = column;
-  return Location;
+  location->fileName = strdup(fileName);
+  location->line = line;
+  location->column = column;
+  return location;
 }
 
 StatementTail *createStatementTail(Location *location, Statement *statement) {
