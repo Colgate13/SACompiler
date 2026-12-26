@@ -11,8 +11,9 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 - LLVM back-end skeleton behind a `Backend` interface (`src/CodeGen/`): module for the host target, `i32 @sa_main()`,
   `LLVMVerifyModule` after lowering and optimization, `default<On>` pipelines, emission of `.ll`, `.s` and `.o`,
   DWARF compile unit with `-g`. Statements are not lowered yet and are reported as `CodeGen` errors.
-- Runtime library `runtime/` (`bin/libsa_rt.a`): `sa_print_int`, `sa_print_double`, `sa_print_string`,
-  `sa_int_to_str`, `sa_double_to_str`, `sa_str_concat`, `sa_panic` and the C `main`; replaceable with `--runtime`.
+- Runtime library `runtime/` (`bin/libsa_rt.a`): `sa_print_int`, `sa_print_double`, `sa_print_float`,
+  `sa_print_string`, `sa_int_to_str`, `sa_double_to_str`, `sa_float_to_str`, `sa_str_concat`, `sa_panic` and the C
+  `main`; replaceable with `--runtime`. Floating point values print as the shortest decimal of their configured width.
 - Linking of executables with the C compiler the Makefile built SACompiler with (`CC`, `clang` by default; `SA_LINKER`
   at build time or `--linker` at run time to change it).
 - Command line: `-o`, `--emit`, `--stop-after`, `--dump` (tokens, ast, typed-ast, llvm, asm), `--time-phases`, `-v`,

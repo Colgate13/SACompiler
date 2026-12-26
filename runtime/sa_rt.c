@@ -32,13 +32,17 @@ static char *copyString(const char *text) {
 }
 
 /*
- * Formats a double as the shortest decimal that reads back to the same value:
+ * Formats a floating point value as the shortest decimal that reads back to
+ * the same value in its own precision (double, or float when isFloat):
  *   - fixed notation when the decimal exponent is in [-5, 16], always with at
  *     least one fractional digit (2.0, 0.1, -3.25, 0.00001);
  *   - scientific notation otherwise (1e+20, 1.5e-07);
  *   - inf, -inf and nan for the special values.
+ * Fixed notation is laid out from the shortest digits, never reformatted with
+ * %f: above 2^53 %f would print the exact binary digits (22960503127702392.0
+ * instead of 22960503127702390.0).
  */
-static void formatDouble(double value, char *out, size_t size) {
+static void formatShortest(double value, int isFloat, char *out, size_t size) {
   if (isnan(value)) {
     snprintf(out, size, "nan");
     return;
@@ -48,11 +52,13 @@ static void formatDouble(double value, char *out, size_t size) {
     return;
   }
 
+  int maxDigits = isFloat ? 9 : 17;
   char scientific[SA_NUMBER_BUFFER];
-  int digits = 1;
-  for (; digits <= 17; digits++) {
+  for (int digits = 1; digits <= maxDigits; digits++) {
     snprintf(scientific, sizeof scientific, "%.*e", digits - 1, value);
-    if (strtod(scientific, NULL) == value) {
+    int roundTrips = isFloat ? strtof(scientific, NULL) == (float)value
+                             : strtod(scientific, NULL) == value;
+    if (roundTrips) {
       break;
     }
   }
@@ -65,18 +71,61 @@ static void formatDouble(double value, char *out, size_t size) {
     return;
   }
 
-  int decimals = digits - 1 - exponent;
-  if (decimals < 1) {
-    decimals = 1;
+  /* Significant digits of the mantissa, without sign and decimal point. */
+  char digitText[SA_NUMBER_BUFFER];
+  size_t digitCount = 0;
+  for (const char *cursor = scientific; cursor != exponentText; cursor++) {
+    if (*cursor >= '0' && *cursor <= '9') {
+      digitText[digitCount++] = *cursor;
+    }
   }
-  snprintf(out, size, "%.*f", decimals, value);
+  /* Trailing zeros are not significant (%.0e of 0.0 still yields "0"). */
+  while (digitCount > 1 && digitText[digitCount - 1] == '0') {
+    digitCount--;
+  }
+
+  size_t length = 0;
+  char buffer[SA_NUMBER_BUFFER];
+  if (scientific[0] == '-') {
+    buffer[length++] = '-';
+  }
+  if (exponent < 0) {
+    buffer[length++] = '0';
+    buffer[length++] = '.';
+    for (int zero = 0; zero < -exponent - 1; zero++) {
+      buffer[length++] = '0';
+    }
+    memcpy(buffer + length, digitText, digitCount);
+    length += digitCount;
+  } else {
+    size_t integerDigits = (size_t)exponent + 1;
+    for (size_t index = 0; index < integerDigits; index++) {
+      buffer[length++] = index < digitCount ? digitText[index] : '0';
+    }
+    buffer[length++] = '.';
+    if (digitCount > integerDigits) {
+      memcpy(buffer + length, digitText + integerDigits,
+             digitCount - integerDigits);
+      length += digitCount - integerDigits;
+    } else {
+      buffer[length++] = '0';
+    }
+  }
+  buffer[length] = '\0';
+  snprintf(out, size, "%s", buffer);
 }
 
 void sa_print_int(int64_t value) { printf("%" PRId64 "\n", value); }
 
 void sa_print_double(double value) {
   char buffer[SA_NUMBER_BUFFER];
-  formatDouble(value, buffer, sizeof buffer);
+  formatShortest(value, 0, buffer, sizeof buffer);
+  puts(buffer);
+}
+
+void sa_print_float(float value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 1, buffer, sizeof buffer);
   puts(buffer);
 }
 
@@ -90,7 +139,13 @@ char *sa_int_to_str(int64_t value) {
 
 char *sa_double_to_str(double value) {
   char buffer[SA_NUMBER_BUFFER];
-  formatDouble(value, buffer, sizeof buffer);
+  formatShortest(value, 0, buffer, sizeof buffer);
+  return copyString(buffer);
+}
+
+char *sa_float_to_str(float value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 1, buffer, sizeof buffer);
   return copyString(buffer);
 }
 

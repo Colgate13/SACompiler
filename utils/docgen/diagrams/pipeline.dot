@@ -25,7 +25,7 @@ digraph pipeline {
   par [fillcolor="#C6F6D5" label=<<b>2. Parser</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Parser/</font><br/><font point-size="10">ParserProgram<br/>recursive descent, 1 lookahead</font>>];
   sem [fillcolor="#C6F6D5" label=<<b>3. Semantic</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Semantic/</font><br/><font point-size="10">SemanticAnalysis<br/>scopes + types</font>>];
   drv [fillcolor="#C6F6D5" label=<<b>0. Driver</b><br/><font point-size="10" face="DejaVu Sans Mono">src/main.c · src/Driver/</font><br/><font point-size="10">options · -C / --config<br/>--stop-after · -v · --time-phases</font>>];
-  gen [fillcolor="#FEEBC8" label=<<b>4. CodeGen</b><br/><font point-size="10" face="DejaVu Sans Mono">src/CodeGen/ (Backend → LLVM)</font><br/><font point-size="10">module · verify · optimize<br/>⚠ C1 run-time strings leak · C2 statements not lowered yet<br/>C3 double.bits=32 prints through double</font>>];
+  gen [fillcolor="#FEEBC8" label=<<b>4. CodeGen</b><br/><font point-size="10" face="DejaVu Sans Mono">src/CodeGen/ (Backend → LLVM)</font><br/><font point-size="10">module · verify · optimize<br/>⚠ C1 run-time strings leak · C2 statements not lowered yet</font>>];
   emit [fillcolor="#C6F6D5" label=<<b>5. Emit</b><br/><font point-size="10">LLVMTargetMachineEmitToFile</font>>];
   link [fillcolor="#C6F6D5" label=<<b>6. Link</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Driver/Link.c</font><br/><font point-size="10">clang obj libsa_rt.a -o out</font>>];
   err [fillcolor="#FED7D7" label=<<b>Errors</b><br/><font point-size="10" face="DejaVu Sans Mono">src/Error/ · semanticError · codegenError</font><br/><font point-size="10">message + file, line, column<br/>exit code 1</font>>];

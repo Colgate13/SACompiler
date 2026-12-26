@@ -101,18 +101,17 @@
 <!-- gen -->
 <g id="node14" class="node">
 <title>gen</title>
-<path fill="#feebc8" stroke="#4a5568" stroke-width="1.4" d="M1999,-282.93C1999,-282.93 1717,-282.93 1717,-282.93 1711,-282.93 1705,-276.93 1705,-270.93 1705,-270.93 1705,-234.93 1705,-234.93 1705,-228.93 1711,-222.93 1717,-222.93 1717,-222.93 1999,-222.93 1999,-222.93 2005,-222.93 2011,-228.93 2011,-234.93 2011,-234.93 2011,-270.93 2011,-270.93 2011,-276.93 2005,-282.93 1999,-282.93"/>
-<text text-anchor="start" x="1819" y="-270.33" font-family="DejaVu Sans" font-weight="bold" font-size="12.00">4. CodeGen</text>
-<text text-anchor="start" x="1770.5" y="-259.93" font-family="DejaVu Sans Mono" font-size="10.00">src/CodeGen/ (Backend → LLVM)</text>
-<text text-anchor="start" x="1795" y="-249.93" font-family="DejaVu Sans" font-size="10.00">module · verify · optimize</text>
-<text text-anchor="start" x="1713" y="-239.93" font-family="DejaVu Sans" font-size="10.00">⚠ C1 run&#45;time strings leak · C2 statements not lowered yet</text>
-<text text-anchor="start" x="1759" y="-229.93" font-family="DejaVu Sans" font-size="10.00">C3 double.bits=32 prints through double</text>
+<path fill="#feebc8" stroke="#4a5568" stroke-width="1.4" d="M1999,-272.93C1999,-272.93 1717,-272.93 1717,-272.93 1711,-272.93 1705,-266.93 1705,-260.93 1705,-260.93 1705,-234.93 1705,-234.93 1705,-228.93 1711,-222.93 1717,-222.93 1717,-222.93 1999,-222.93 1999,-222.93 2005,-222.93 2011,-228.93 2011,-234.93 2011,-234.93 2011,-260.93 2011,-260.93 2011,-266.93 2005,-272.93 1999,-272.93"/>
+<text text-anchor="start" x="1819" y="-260.33" font-family="DejaVu Sans" font-weight="bold" font-size="12.00">4. CodeGen</text>
+<text text-anchor="start" x="1770.5" y="-249.93" font-family="DejaVu Sans Mono" font-size="10.00">src/CodeGen/ (Backend → LLVM)</text>
+<text text-anchor="start" x="1795" y="-239.93" font-family="DejaVu Sans" font-size="10.00">module · verify · optimize</text>
+<text text-anchor="start" x="1713" y="-229.93" font-family="DejaVu Sans" font-size="10.00">⚠ C1 run&#45;time strings leak · C2 statements not lowered yet</text>
 </g>
 <!-- astok&#45;&gt;gen -->
 <g id="edge8" class="edge">
 <title>astok&#45;&gt;gen</title>
-<path fill="none" stroke="#4a5568" d="M1639.37,-199.97C1666.27,-206.52 1696.84,-213.96 1726.39,-221.15"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="1726.09,-223.6 1733.47,-222.87 1727.25,-218.84 1726.09,-223.6"/>
+<path fill="none" stroke="#4a5568" d="M1645.39,-199.97C1674.87,-206.65 1708.2,-214.2 1739.54,-221.31"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="1739.25,-223.75 1746.62,-222.91 1740.33,-218.97 1739.25,-223.75"/>
 </g>
 <!-- astj -->
 <g id="node18" class="node">
@@ -279,13 +278,13 @@
 <!-- gen&#45;&gt;ir -->
 <g id="edge9" class="edge">
 <title>gen&#45;&gt;ir</title>
-<path fill="none" stroke="#4a5568" d="M2011.02,-277.01C2023.99,-279.06 2036.75,-281.08 2048.83,-283"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2048.57,-285.43 2055.86,-284.11 2049.33,-280.59 2048.57,-285.43"/>
+<path fill="none" stroke="#4a5568" d="M2000.71,-272.99C2017.22,-275.9 2033.6,-278.8 2048.89,-281.5"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2048.51,-283.92 2055.83,-282.73 2049.37,-279.1 2048.51,-283.92"/>
 </g>
 <!-- gen&#45;&gt;err -->
 <g id="edge20" class="edge">
 <title>gen&#45;&gt;err</title>
-<path fill="none" stroke="#c53030" stroke-dasharray="1,5" d="M2011.13,-241.56C2050.02,-239.47 2091.79,-237.93 2130.5,-237.93 2130.5,-237.93 2130.5,-237.93 2691,-237.93 2770.57,-237.93 2851.57,-185.77 2896.3,-151.41"/>
+<path fill="none" stroke="#c53030" stroke-dasharray="1,5" d="M2011.17,-240.35C2050.07,-238.96 2091.82,-237.93 2130.5,-237.93 2130.5,-237.93 2130.5,-237.93 2691,-237.93 2770.57,-237.93 2851.57,-185.77 2896.3,-151.41"/>
 <polygon fill="#c53030" stroke="#c53030" points="2901.84,-147.1 2898.24,-153.88 2899.07,-149.25 2896.31,-151.4 2896.31,-151.4 2896.31,-151.4 2899.07,-149.25 2894.38,-148.91 2901.84,-147.1 2901.84,-147.1"/>
 </g>
 <!-- emit&#45;&gt;obj -->

@@ -27,6 +27,12 @@ static void expectDouble(double value, const char *expected) {
   expectOwned(what, sa_double_to_str(value), expected);
 }
 
+static void expectFloat(float value, const char *expected) {
+  char what[64];
+  snprintf(what, sizeof what, "sa_float_to_str(%.9g)", (double)value);
+  expectOwned(what, sa_float_to_str(value), expected);
+}
+
 int main(void) {
   expectOwned("sa_int_to_str(0)", sa_int_to_str(0), "0");
   expectOwned("sa_int_to_str(-42)", sa_int_to_str(-42), "-42");
@@ -54,12 +60,27 @@ int main(void) {
   expectDouble(9.999999999999999e-6, "9.999999999999999e-06");
   expectDouble(123456.789, "123456.789");
   expectDouble(1e17, "1e+17");
-  // QA (fails today): decimal exponent 16 is printed in fixed notation with
-  // all 17 integer digits of the binary value, not the shortest decimal
-  // (16 significant digits suffice: 2.296050312770239e16)
+  // QA: decimal exponent 16 must use the shortest digits, not the 17 integer
+  // digits of the binary value (16 significant digits suffice)
   expectDouble(2.296050312770239e16, "22960503127702390.0");
+  expectDouble(-2.296050312770239e16, "-22960503127702390.0");
+  expectDouble(9007199254740993.0, "9007199254740992.0");
+  expectDouble(1234567.0, "1234567.0");
+  expectDouble(12.5, "12.5");
+  expectDouble(0.000123, "0.000123");
+  expectDouble(-0.00001, "-0.00001");
   expectDouble(1.0 / 0.0, "inf");
   expectDouble(-1.0 / 0.0, "-inf");
+
+  // double.bits = 32: shortest digits of the float, not of its double value
+  expectFloat(0.1f, "0.1");
+  expectFloat(0.0f, "0.0");
+  expectFloat(-2.5f, "-2.5");
+  expectFloat(1.0f / 3.0f, "0.33333334");
+  expectFloat(16777217.0f, "16777216.0");
+  expectFloat(3.4028235e38f, "3.4028235e+38");
+  expectFloat(1e-7f, "1e-07");
+  expectFloat(1.0f / 0.0f, "inf");
 
   expectOwned("sa_str_concat", sa_str_concat("a = ", "5"), "a = 5");
   expectOwned("sa_str_concat empty", sa_str_concat("", ""), "");

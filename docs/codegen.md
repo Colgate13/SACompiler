@@ -74,18 +74,25 @@ library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`
 | `main` | defined by the runtime (`sa_rt_main.c`): calls `sa_main`, flushes stdout |
 | `sa_print_int(int64_t)` | `print` of an `int`, followed by a newline |
 | `sa_print_double(double)` | `print` of a `double` (format below), followed by a newline |
+| `sa_print_float(float)` | same as `sa_print_double`, used with `double.bits = 32` |
 | `sa_print_string(const char *)` | `print` of a `string`, followed by a newline |
 | `sa_int_to_str(int64_t)` | decimal representation (new heap string) |
 | `sa_double_to_str(double)` | double format below (new heap string) |
+| `sa_float_to_str(float)` | same as `sa_double_to_str`, used with `double.bits = 32` |
 | `sa_str_concat(a, b)` | new heap string `a` followed by `b` |
 | `sa_panic(msg, file, line)` | flushes stdout, prints `<file>:<line>: panic: <msg>` to stderr, exits with **101** |
 
 ABI: `int` values are passed as `int64_t` (narrower ints are sign-extended), `double` values as C `double`
-(`float` is extended), `NULL` strings are treated as `""`.
+with `double.bits = 64` and as C `float` to the `_float` entry points with `double.bits = 32` (never widened, so
+the digits printed are those of the configured width), `NULL` strings are treated as `""`.
 
-**Double format.** The shortest decimal that reads back to the same value; fixed notation when the decimal
+**Double format.** The shortest decimal that reads back to the same value in the configured width (`0.1` prints
+as `0.1` with both `double.bits = 64` and `32`); fixed notation when the decimal
 exponent is in [-5, 16], always with at least one fractional digit (`2.0`, `0.1`, `-3.25`, `0.00001`);
-scientific notation otherwise (`1e+20`, `1.5e-07`); `inf`, `-inf`, `nan`.
+scientific notation otherwise (`1e+20`, `1.5e-07`); `inf`, `-inf`, `nan`. Fixed notation is laid out from the
+shortest digits, padded with zeros: `2.296050312770239e16` prints as `22960503127702390.0`, not as the 17 digits of
+the binary value. The format is checked against Python's `repr` digits by a differential test during development
+and by the cases in `utils/tests/runtime/test_sa_rt.c`.
 
 **Memory.** Strings produced by conversions and concatenation are never freed by the generated code yet: a
 program that concatenates in a loop grows its memory. This is a known limitation (C1) until the memory model in
@@ -208,4 +215,3 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 |---|---|
 | C1 | strings created at run time (conversions, concatenation) are never freed |
 | C2 | statements are not lowered yet: only empty programs compile to an executable |
-| C3 | with `double.bits = 32`, values are printed through `double`, so `0.1` prints as `0.10000000149011612` |

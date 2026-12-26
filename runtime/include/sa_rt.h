@@ -10,8 +10,9 @@
  * ABI rules (version SA_RT_ABI_VERSION):
  *   - `int` values are passed as int64_t whatever the configured int.bits;
  *     the compiler sign-extends narrower integers before the call.
- *   - `double` values are passed as C double whatever the configured
- *     double.bits; the compiler extends float before the call.
+ *   - `double` values are passed as C double with double.bits = 64 and as C
+ *     float with double.bits = 32, each to its own entry point (the _float
+ *     variants), so the shortest digits are those of the configured width.
  *   - strings are NUL-terminated UTF-8 byte strings; NULL is treated as "".
  *   - strings returned by the runtime are heap-allocated and owned by the
  *     caller. The generated code does not free them yet (documented leak).
@@ -34,11 +35,13 @@ int32_t sa_main(void);
 /* print(...) statements: write the value followed by a newline to stdout. */
 void sa_print_int(int64_t value);
 void sa_print_double(double value);
+void sa_print_float(float value); /* double.bits = 32 */
 void sa_print_string(const char *value);
 
 /* Conversions used by string concatenation ("a" + 1). */
 char *sa_int_to_str(int64_t value);
 char *sa_double_to_str(double value);
+char *sa_float_to_str(float value); /* double.bits = 32 */
 char *sa_str_concat(const char *left, const char *right);
 
 /*
