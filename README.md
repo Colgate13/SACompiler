@@ -141,10 +141,14 @@ make
 | `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
 | `--stop-after=lex\|parse\|sema\|codegen` | stop after a phase |
 | `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout |
-| `-v`, `--time-phases`, `-g` | phase log, phase timings, DWARF debug info |
+| `-v`, `--time-phases` | phase log and phase timing table (stderr) |
+| `-g` | DWARF 5 debug info (`gdb ./prog`, `llvm-dwarfdump`) |
 | `--config <file>`, `-C key=value` | configuration: `int.bits`, `double.bits`, `checks.div_zero`, `opt.level` (`-C help`) |
 | `-O0` .. `-O3` | optimization level (shortcut for `-C opt.level=<n>`, LLVM `default<On>` pipeline) |
 | 2nd positional (optional) | path where the AST is written as JSON (typed when semantic analysis ran) |
+
+Every layer can be inspected: `--stop-after=lex --dump=tokens`, `--stop-after=parse --dump=ast` (JSON),
+`--stop-after=sema --dump=typed-ast` (JSON), `--stop-after=codegen --dump=llvm` (IR) and `--dump=asm`.
 
 `SACompiler --help` lists every option; [`docs/codegen.md`](docs/codegen.md) describes them.
 A successful compilation prints nothing on stdout. An invalid program prints the error with its position and exits with `1`.

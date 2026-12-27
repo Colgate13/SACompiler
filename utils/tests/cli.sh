@@ -1281,6 +1281,191 @@ expect "cg6: an invalid SA_OPT_LEVELS level is refused" 1 "SA_OPT_LEVELS: invali
 SA_OPT_LEVELS=" " runner "$R/cg6_200.code"
 expect "cg6: an empty SA_OPT_LEVELS is refused" 1 "SA_OPT_LEVELS is empty"
 
+echo "• CG7: observability, every dump well-formed, DWARF"
+# Each dump is checked with a real consumer: JSON parser, llvm-as, llvm-mc and
+# llvm-dwarfdump from the LLVM the compiler is built with (required tools)
+LLVM_BIN="$("${LLVM_CONFIG:-llvm-config-19}" --bindir 2>/dev/null)"
+for tool in llvm-as llvm-mc llvm-dwarfdump; do
+  if [[ ! -x "$LLVM_BIN/$tool" ]]; then
+    code=127
+    : >"$OUT"
+    failed "cg7: $tool" "not found in '$LLVM_BIN' (install llvm-19 or set LLVM_CONFIG)"
+  fi
+done
+cat >"$W/cg7.code" <<'EOF'
+var int g;
+g = 3;
+fn int add(int a, int b) {
+  return a + b;
+}
+var string s;
+s = "x" + 1;
+if (g > 2) {
+  var double d;
+  d = 1.5;
+  print(d);
+}
+print(add(g, 4));
+print(s);
+EOF
+# json_check <file> <python expression over d>: the file is one JSON document
+# and the expression is true (types(d) = set of InferredType / TargetType values)
+json_check() {
+  python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+def types(o, acc=None):
+    acc = set() if acc is None else acc
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("InferredType", "TargetType", "ReturnType"):
+                acc.add(v)
+            types(v, acc)
+    elif isinstance(o, list):
+        for v in o:
+            types(v, acc)
+    return acc
+def lines(o, acc=None):
+    acc = set() if acc is None else acc
+    if isinstance(o, dict):
+        if "line" in o:
+            acc.add(o["line"])
+        for v in o.values():
+            lines(v, acc)
+    return acc
+sys.exit(0 if eval(sys.argv[2]) else 1)
+' "$1" "$2"
+}
+
+# tokens: one "line:column<TAB>TOKEN_TYPE_X<TAB>value" line per token
+run --stop-after=lex --dump=tokens cg7.code
+expect "cg7: --dump=tokens" 0 "1:1	TOKEN_TYPE_IDENTIFIER	var" "3:1	TOKEN_TYPE_IDENTIFIER	fn"
+check "cg7: every token line is line:column TYPE value" bash -c "! grep -vP '^[1-9][0-9]*:[1-9][0-9]*\tTOKEN_TYPE_[A-Z_]+\t' '$STDOUT'"
+check "cg7: --dump=tokens prints every statement's semicolon" test "$(grep -c 'TOKEN_TYPE_SEMICOLON' "$STDOUT")" = 10
+check "cg7: --stop-after=lex prints only the tokens" bash -c "test -s '$STDOUT' && ! grep -q '^{' '$STDOUT'"
+
+# AST and typed AST: valid JSON; untyped before sema, typed after
+run --stop-after=parse --dump=ast cg7.code; expect "cg7: --dump=ast" 0
+cp "$STDOUT" "$W/cg7_ast.json"
+check "cg7: --dump=ast is valid JSON" json_check "$W/cg7_ast.json" "True"
+check "cg7: --dump=ast before sema has only unknown types" json_check "$W/cg7_ast.json" 'types(d) == {"unknown"}'
+check "cg7: AST locations count lines from 1, like the tokens" json_check "$W/cg7_ast.json" 'min(lines(d)) == 1 and max(lines(d)) == 14'
+run --stop-after=sema --dump=typed-ast cg7.code; expect "cg7: --dump=typed-ast" 0
+cp "$STDOUT" "$W/cg7_typed.json"
+check "cg7: --dump=typed-ast is valid JSON" json_check "$W/cg7_typed.json" "True"
+check "cg7: --dump=typed-ast has every type and no unknown" json_check "$W/cg7_typed.json" 'types(d) == {"int", "double", "string"}'
+run --stop-after=sema --dump=ast cg7.code; expect "cg7: --dump=ast after sema" 0
+check "cg7: --dump=ast is printed after parse, untyped, also when sema runs" cmp -s "$STDOUT" "$W/cg7_ast.json"
+run --stop-after=sema cg7.code cg7_pos.json; expect "cg7: AST JSON file" 0
+check "cg7: the AST JSON file equals --dump=typed-ast" cmp -s "$W/cg7_pos.json" "$W/cg7_typed.json"
+
+# LLVM IR: llvm-as accepts it at every level, with and without -g
+for lvl in 0 1 2 3; do
+  for g in "" -g; do
+    run --stop-after=codegen --dump=llvm -O$lvl $g cg7.code
+    expect "cg7: --dump=llvm -O$lvl $g" 0 "define"
+    cp "$STDOUT" "$W/cg7.ll"
+    check "cg7: llvm-as accepts --dump=llvm -O$lvl $g" "$LLVM_BIN/llvm-as" "$W/cg7.ll" -o /dev/null
+  done
+done
+run --emit=llvm -o cg7_emit.ll cg7.code; expect "cg7: --emit=llvm" 0
+check "cg7: llvm-as accepts --emit=llvm" "$LLVM_BIN/llvm-as" "$W/cg7_emit.ll" -o /dev/null
+run --stop-after=codegen --dump=llvm cg7.code
+check "cg7: --dump=llvm equals --emit=llvm" cmp -s "$STDOUT" "$W/cg7_emit.ll"
+
+# assembly: llvm-mc assembles it
+for lvl in 0 3; do
+  for g in "" -g; do
+    run --stop-after=codegen --dump=asm -O$lvl $g cg7.code
+    expect "cg7: --dump=asm -O$lvl $g" 0 "sa_main"
+    cp "$STDOUT" "$W/cg7.s"
+    check "cg7: llvm-mc assembles --dump=asm -O$lvl $g" "$LLVM_BIN/llvm-mc" -filetype=obj "$W/cg7.s" -o /dev/null
+  done
+done
+run --emit=asm -o cg7_emit.s cg7.code; expect "cg7: --emit=asm" 0
+run --stop-after=codegen --dump=asm cg7.code
+check "cg7: --dump=asm equals --emit=asm" cmp -s "$STDOUT" "$W/cg7_emit.s"
+
+# every dump at once: stdout holds them in pipeline order, the build still links
+run --dump=tokens,ast,typed-ast,llvm,asm -o cg7_all cg7.code
+expect "cg7: every dump at once" 0
+check "cg7: dumps in pipeline order (tokens, AST, typed AST, IR, assembly)" python3 -c '
+import sys
+t = open(sys.argv[1]).read()
+marks = [t.index("1:1\tTOKEN_TYPE_IDENTIFIER"), t.index("\n{"), t.index("\n{", t.index("\n{") + 1),
+         t.index("; ModuleID"), t.index("\t.text")]
+sys.exit(0 if marks == sorted(marks) else 1)' "$STDOUT"
+check "cg7: the executable is still written" "$W/cg7_all"
+
+# --stop-after=<phase> writes no output file
+for phase in lex parse sema codegen; do
+  rm -f "$W/cg7" "$W/cg7.ll" "$W/cg7.s" "$W/cg7.o"
+  run --stop-after=$phase cg7.code; expect "cg7: --stop-after=$phase" 0
+  check "cg7: --stop-after=$phase writes no file" bash -c "cd '$W' && test ! -e cg7 && test ! -e cg7.ll && test ! -e cg7.s && test ! -e cg7.o"
+  check "cg7: --stop-after=$phase prints nothing without a dump" test ! -s "$STDOUT"
+  run --stop-after=$phase -o cg7_stop cg7.code
+  expect "cg7: --stop-after=$phase refuses -o" 1 "-o and --emit produce no output with --stop-after=$phase"
+done
+
+# -v: every phase starts and ends, in order
+run -v -o cg7_v cg7.code; expect "cg7: -v" 0
+check "cg7: -v logs every phase in order" python3 -c '
+import sys
+log = open(sys.argv[1]).read()
+pos = []
+for p in ("parse", "sema", "codegen", "optimize", "emit", "link"):
+    pos += [log.index("[SACompiler] %s: start" % p), log.index("[SACompiler] %s: done (" % p)]
+sys.exit(0 if pos == sorted(pos) else 1)' "$TMP/stderr.txt"
+check "cg7: -v keeps stdout empty" test ! -s "$STDOUT"
+# --time-phases: a numeric row per phase that ran, then the total
+for phase in lex parse sema codegen link; do
+  case $phase in
+  lex) rows="lex" ;; parse) rows="parse" ;; sema) rows="parse sema" ;;
+  codegen) rows="parse sema codegen optimize" ;; link) rows="parse sema codegen optimize emit link" ;;
+  esac
+  stop=(--stop-after=$phase)
+  [[ $phase == link ]] && stop=(-o cg7_t)
+  run --time-phases "${stop[@]}" cg7.code; expect "cg7: --time-phases up to $phase" 0
+  check "cg7: --time-phases up to $phase has exactly rows: $rows total" bash -c "
+    test \"\$(sed -n '2,\$p' '$TMP/stderr.txt' | awk '{print \$1}' | tr '\n' ' ')\" = '$rows total ' &&
+    sed -n '2,\$p' '$TMP/stderr.txt' | awk 'NF != 2 || \$2 !~ /^[0-9]+\\.[0-9]{3}\$/ {exit 1}' &&
+    head -1 '$TMP/stderr.txt' | grep -q '^phase *time (ms)\$'"
+  check "cg7: --time-phases keeps stdout empty" test ! -s "$STDOUT"
+done
+
+# -g: DWARF in the IR, the object and the executable
+run --stop-after=codegen --dump=llvm -g cg7.code; expect "cg7: -g IR" 0 \
+  "!llvm.dbg.cu" "distinct !DICompileUnit(language: DW_LANG_C" "producer: \"SACompiler" \
+  "!DIFile(filename: \"cg7.code\"" "\"Dwarf Version\", i32 5" "\"Debug Info Version\", i32 3" \
+  "!DISubprogram(name: \"add\"" "!DISubprogram(name: \"sa_main\"" "!DILocation(line: 4," \
+  "!DIGlobalVariable(name: \"g\"" "!DILocalVariable(name: \"a\", arg: 1" "!DILocalVariable(name: \"d\"" "!DILexicalBlock("
+check "cg7: -g IR attaches a !dbg location to the calls" grep -Eq 'call .*, !dbg ![0-9]+' "$STDOUT"
+run --stop-after=codegen --dump=llvm cg7.code; expect "cg7: IR without -g" 0
+check "cg7: no debug metadata without -g" bash -c "! grep -qE 'DICompileUnit|!dbg|DILocation' '$STDOUT'"
+for lvl in 0 2; do
+  run -g -O$lvl --emit=obj -o cg7_g$lvl.o cg7.code; expect "cg7: -g -O$lvl object" 0
+  "$LLVM_BIN/llvm-dwarfdump" --verify "$W/cg7_g$lvl.o" >"$OUT" 2>&1
+  code=$?
+  expect "cg7: llvm-dwarfdump --verify accepts the -g -O$lvl object" 0 "No errors."
+done
+run --emit=obj -o cg7_nog.o cg7.code; expect "cg7: object without -g" 0
+check "cg7: no .debug_info without -g" bash -c "! '$LLVM_BIN/llvm-dwarfdump' --debug-info '$W/cg7_nog.o' | grep -q DW_TAG_compile_unit"
+# The executable: GNU ld merges string suffixes across units, which
+# llvm-dwarfdump --verify reports in .debug_str_offsets, so the linked file is
+# checked by contents (the object above is verified)
+run -g -o cg7_dbg cg7.code; expect "cg7: -g executable" 0
+"$LLVM_BIN/llvm-dwarfdump" --debug-info "$W/cg7_dbg" >"$OUT" 2>&1
+code=$?
+expect "cg7: DWARF of the executable has the unit, functions and variables" 0 \
+  'DW_AT_name	("cg7.code")' 'DW_AT_producer	("SACompiler' 'DW_AT_name	("sa_main")' 'DW_AT_name	("add")' \
+  'DW_AT_name	("a")' 'DW_AT_name	("g")' 'DW_AT_name	("d")' "DW_TAG_lexical_block"
+"$LLVM_BIN/llvm-dwarfdump" --debug-line "$W/cg7_dbg" >"$OUT" 2>&1
+code=$?
+expect "cg7: the executable has a line table for the source" 0 'name: "cg7.code"'
+check "cg7: the line table has rows for source lines 4 and 14" bash -c "
+  awk '/name: \"cg7.code\"/ {f=1} f && /^0x/ {print \$2}' '$OUT' | grep -qx 4 &&
+  awk '/name: \"cg7.code\"/ {f=1} f && /^0x/ {print \$2}' '$OUT' | grep -qx 14"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

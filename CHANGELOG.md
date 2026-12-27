@@ -8,6 +8,11 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Observability (CG7): the CLI suite checks every dump with a real consumer (`--dump=tokens` format, `--dump=ast` and
+  `--dump=typed-ast` as JSON, `--dump=llvm` through `llvm-as` at every level with and without `-g`, `--dump=asm`
+  through `llvm-mc`), combined dumps, `--stop-after`, the phase order of `-v`, the rows of `--time-phases`, and the
+  DWARF of `-g` (`!DICompileUnit` and `!DILocation` in the IR, `llvm-dwarfdump --verify` on the object, functions,
+  variables and line table of the executable). `docs/codegen.md` documents each dump's format and the debug info.
 - Optimization levels (CG6): `-O0` .. `-O3`, shortcuts for `-C opt.level=<n>` (last one wins, in order with `-C`),
   run the LLVM new pass manager pipeline `default<On>`; the pipeline is its own `optimize` phase in `-v` and
   `--time-phases`. The execution suite runs every case at `opt.level = 0` and `3` (`SA_OPT_LEVELS`) and fails a case
@@ -163,6 +168,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Fixed
 
+- AST JSON (`--dump=ast`, `--dump=typed-ast`, the 2nd positional file): `line` counts from 1, like the diagnostics
+  and `--dump=tokens` (it counted from 0).
 - Parser: a keyword is no longer accepted as the name of a variable, function or parameter (`var int if;`,
   `fn int print(int x)`: `Keyword 'if' cannot be used as a name`), and a trailing comma in a parameter list
   (`fn int f(int a,)`) is a syntax error, as in an argument list.

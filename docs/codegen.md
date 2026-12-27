@@ -371,13 +371,33 @@ Each layer can be inspected on its own:
 
 | Layer | How |
 |---|---|
-| tokens | `--stop-after=lex --dump=tokens`: `line:column TYPE value`, the start of the token, both counted from 1 (a separate lexer pass; during parsing the parser pulls tokens on demand) |
-| AST | `--stop-after=parse --dump=ast` (JSON, `InferredType` is `unknown`) |
-| typed AST | `--stop-after=sema --dump=typed-ast` (JSON with `InferredType`, `TargetType`, `ReturnType`) |
-| LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm`; the IR printed is the verified (and optimized) module |
-| assembly | `--dump=asm`, or `--emit=asm` |
-| phases | `-v` (start / end of each phase, `opt.level`, link command), `--time-phases` (table; `codegen` is the lowering, `optimize` the IR pipeline) |
+| tokens | `--stop-after=lex --dump=tokens`: one line per token, `line:column<TAB>TOKEN_TYPE_<NAME><TAB>value`, the start of the token, both counted from 1, ending with `TOKEN_TYPE_END <eof>` (a separate lexer pass; during parsing the parser pulls tokens on demand) |
+| AST | `--stop-after=parse --dump=ast`: one JSON document, printed right after parsing, so every `InferredType` is `unknown` even when later phases run. Each `Location` has `FileName`, `line` and `column`, both counted from 1 like the diagnostics and the tokens |
+| typed AST | `--stop-after=sema --dump=typed-ast`: the same JSON after semantic analysis, with `InferredType`, `TargetType`, `ReturnType` filled in (`int`, `double`, `string`); the 2nd positional argument writes the same document to a file |
+| LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm` (identical text); the IR printed is the verified (and optimized) module, accepted by `llvm-as` |
+| assembly | `--stop-after=codegen --dump=asm`, or `--emit=asm` (identical text), accepted by `llvm-mc` |
+| phases | `-v` (`<phase>: start` / `<phase>: done (<ms> ms)` for `parse`, `sema`, `codegen`, `optimize`, `emit`, `link` in that order, the configuration, `opt.level`, back-end and link command), `--time-phases` (table on stderr: a `phase time (ms)` header, one row per phase that ran with 3 decimals, then `total`; `codegen` is the lowering, `optimize` the IR pipeline) |
+| debug information | `-g`: DWARF 5 (see below) |
 | debugging the executable | `-g`, then `gdb ./prog` (with `int.bits = 8`, gdb's C printer shows every 1-byte integer as a number and a character, `3 '\003'`, as it does for C's own `_BitInt(8)`; `print/d` prints the number only) |
+
+Several dumps can be combined (`--dump=tokens,ast,typed-ast,llvm,asm`); they go to stdout in pipeline order and the
+requested artifact is still written. A dump needs its phase to run: `--dump=typed-ast` needs `--stop-after=sema` or
+later and `--dump=llvm` / `--dump=asm` need `--stop-after=codegen` or later (driver error otherwise). With
+`--stop-after=<phase>` no file is written and `-o` / `--emit` are refused. Diagnostics, `-v` and `--time-phases` use
+stderr only, so stdout carries nothing but the dumps.
+
+### Debug information (`-g`)
+
+`-g` builds DWARF 5 metadata through LLVM's `DIBuilder`: the module gets `!llvm.dbg.cu` with a `DICompileUnit`
+(`language: DW_LANG_C`, `producer: "SACompiler <version>"`, `isOptimized` = `opt.level > 0`), a `DIFile` for the
+source, the `Dwarf Version` and `Debug Info Version` module flags, a `DISubprogram` for `sa_main` and for each user
+function, `DIGlobalVariable`s, `DILocalVariable`s (parameters with their argument number), a `DILexicalBlock` per
+block and a `!dbg` `DILocation` (line, column) on every lowered instruction. Without `-g` the module has no debug
+metadata and the object no `.debug_info`. The CLI suite checks this with the LLVM tools: the IR contains the nodes
+above, `llvm-dwarfdump --verify` accepts the object at `-O0` and `-O2`, and the executable's `.debug_info` lists the
+unit, functions and variables and its line table has rows for the source lines. (`llvm-dwarfdump --verify` on the
+linked executable reports `.debug_str_offsets` entries: GNU ld merges string suffixes across compile units, here the
+runtime's; the DWARF is read correctly by `gdb` and `llvm-dwarfdump`.)
 
 An invalid LLVM module is an internal compiler error: the verifier message is printed, and with `-v` the whole module too.
 
@@ -499,6 +519,13 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   recursion the optimizer transforms (`cg6_recursion_mix`: tail and accumulator recursion 20000 deep, Ackermann,
   Collatz), evaluation order of side effects (`cg6_side_effect_order`), division checks that must not be speculated
   or dropped (`cg6_div_zero_not_speculated`) and strings and doubles (`cg6_strings_doubles`).
+- ✅ (CG7) Observability: the CLI suite (`cg7:` cases) checks each dump with a real consumer: `--dump=tokens` line
+  format, `--dump=ast` / `--dump=typed-ast` parsed as JSON (untyped vs. fully typed, lines counted from 1),
+  `--dump=llvm` through `llvm-as` at `-O0` .. `-O3` with and without `-g`, `--dump=asm` through `llvm-mc`, the dumps
+  equal to `--emit=llvm` / `--emit=asm`, every dump at once in pipeline order, `--stop-after` writing nothing, the
+  phase order of `-v` and the rows of `--time-phases`, and DWARF (`-g` metadata in the IR, `llvm-dwarfdump --verify`
+  on the object, functions, variables and line table of the executable). `llvm-as`, `llvm-mc` and `llvm-dwarfdump`
+  from `llvm-config --bindir` are required by the suite.
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
