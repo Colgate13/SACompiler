@@ -1564,6 +1564,91 @@ check "cg7 QA: the timing table comes after the last -v line" python3 -c '
 import sys
 t = open(sys.argv[1]).read()
 sys.exit(0 if t.index("[SACompiler] sema: done") < t.index("phase         time") < t.index("total") else 1)' "$TMP/stderr.txt"
+echo "• CG7 QA2: option validation, nested debug info, positions"
+# malformed option values are rejected before any phase runs
+printf 'var int x;\nx = 1;\n' >"$W/cg7r.code"
+run --dump=foo cg7r.code; expect "cg7 QA2: an unknown --dump value is rejected" 1 "invalid value 'foo' for --dump"
+run --dump= cg7r.code; expect "cg7 QA2: an empty --dump value is rejected" 1 "option '--dump=' needs a value"
+run --stop-after=lex --dump=tokens, cg7r.code; expect "cg7 QA2: a trailing comma in --dump is rejected" 1 "empty item in --dump list"
+run --stop-after=link cg7r.code; expect "cg7 QA2: --stop-after=link is rejected" 1 "invalid value 'link' for --stop-after"
+run --stop-after=parse --dump=llvm cg7r.code; expect "cg7 QA2: --dump=llvm before codegen is rejected" 1 "need --stop-after=codegen or later"
+run --stop-after=lex --dump=typed-ast cg7r.code; expect "cg7 QA2: --dump=typed-ast before sema is rejected" 1 "needs --stop-after=sema or later"
+run --stop-after=lex --dump=tokens cg7r.code; cp "$STDOUT" "$W/cg7r_tok.txt"
+run --stop-after=lex --dump=tokens,tokens cg7r.code
+check "cg7 QA2: a repeated --dump item prints its dump once" cmp -s "$STDOUT" "$W/cg7r_tok.txt"
+
+# nested functions: positions and debug info
+cat >"$W/cg7r_n.code" <<'EOF2'
+var int g;
+g = 2;
+fn int outer(int a) {
+  fn int inner(int b) {
+    return b + g + a;
+  }
+  return inner(a * 2);
+}
+if (g > 1) {
+  print(outer(3));
+} else {
+  print(0);
+}
+EOF2
+run --stop-after=lex --dump=tokens cg7r_n.code; cp "$STDOUT" "$W/cg7r_n.tok"
+run --stop-after=parse --dump=ast cg7r_n.code; cp "$STDOUT" "$W/cg7r_n.json"
+check "cg7 QA2: every AST Location (line, column) is the position of a token" python3 -c '
+import json, sys
+toks = {tuple(map(int, l.split("\t")[0].split(":"))) for l in open(sys.argv[2]) if l.strip()}
+locs = set()
+def walk(o):
+    if isinstance(o, dict):
+        if "line" in o: locs.add((o["line"], o["column"]))
+        for v in o.values(): walk(v)
+    elif isinstance(o, list):
+        for v in o: walk(v)
+walk(json.load(open(sys.argv[1])))
+sys.exit(0 if locs and locs <= toks else 1)' "$W/cg7r_n.json" "$W/cg7r_n.tok"
+run --stop-after=codegen --dump=llvm -g cg7r_n.code
+expect "cg7 QA2: -g nested functions each get a DISubprogram at their line" 0 \
+  "!DISubprogram(name: \"outer\", scope: !3, file: !3, line: 3" "!DISubprogram(name: \"inner\", scope: !3, file: !3, line: 4"
+cp "$STDOUT" "$W/cg7r_n.ll"
+check "cg7 QA2: llvm-as accepts the -g IR of nested functions" "$LLVM_BIN/llvm-as" "$W/cg7r_n.ll" -o /dev/null
+check "cg7 QA2: -g DILocations cover every statement line and stay inside the file" python3 -c '
+import re, sys
+got = {int(x) for x in re.findall(r"DILocation\(line: ([0-9]+)", open(sys.argv[1]).read())}
+sys.exit(0 if {2, 5, 7, 10, 12} <= got and max(got) <= 13 and min(got) >= 1 else 1)' "$W/cg7r_n.ll"
+run -g -O1 --emit=obj -o cg7r_n1.o cg7r_n.code; expect "cg7 QA2: -g -O1 object with nested functions" 0
+"$LLVM_BIN/llvm-dwarfdump" --verify "$W/cg7r_n1.o" >"$OUT" 2>&1
+code=$?
+expect "cg7 QA2: llvm-dwarfdump --verify accepts the -g -O1 nested functions object" 0 "No errors."
+run --stop-after=sema --dump=typed-ast -O3 cg7r_n.code; cp "$STDOUT" "$W/cg7r_n3.json"
+run --stop-after=sema --dump=typed-ast -O0 cg7r_n.code
+check "cg7 QA2: --dump=typed-ast does not depend on -O" cmp -s "$STDOUT" "$W/cg7r_n3.json"
+
+# a tab counts as one column in the tokens, the AST and the DWARF
+printf 'var int x;\n\tx = 1;\nprint(x);\n' >"$W/cg7r_tab.code"
+run --stop-after=lex --dump=tokens cg7r_tab.code; expect "cg7 QA2: a tab-indented token is at column 2" 0 "2:2	TOKEN_TYPE_IDENTIFIER	x"
+run --stop-after=parse --dump=ast cg7r_tab.code; cp "$STDOUT" "$W/cg7r_tab.json"
+check "cg7 QA2: line 2 of the tab-indented AST starts at column 2" python3 -c '
+import json, sys
+cols = []
+def walk(o):
+    if isinstance(o, dict):
+        if o.get("line") == 2: cols.append(o["column"])
+        for v in o.values(): walk(v)
+    elif isinstance(o, list):
+        for v in o: walk(v)
+walk(json.load(open(sys.argv[1])))
+sys.exit(0 if cols and min(cols) == 2 else 1)' "$W/cg7r_tab.json"
+run --stop-after=codegen --dump=llvm -g cg7r_tab.code; expect "cg7 QA2: the tab-indented statement has DILocation 2:2" 0 "!DILocation(line: 2, column: 2,"
+
+# --time-phases and -v without a link step
+run --time-phases --emit=obj -o cg7r.o cg7r.code; expect "cg7 QA2: --time-phases --emit=obj" 0
+check "cg7 QA2: --emit=obj times every phase up to emit, no link row" bash -c \
+  "test \"\$(sed -n '2,\$p' '$TMP/stderr.txt' | awk '{print \$1}' | tr '\n' ' ')\" = 'parse sema codegen optimize emit total '"
+run -v --emit=llvm -o cg7r.ll cg7r.code; expect "cg7 QA2: -v --emit=llvm" 0 "[SACompiler] emit: done ("
+check "cg7 QA2: -v --emit=llvm logs no link phase" bash -c "! grep -q 'link: start' '$TMP/stderr.txt'"
+run -v --stop-after=sema cg7q_perr.code; expect "cg7 QA2: -v with a parse error" 1 "[SACompiler] parse: start" "Expected number"
+check "cg7 QA2: -v with a parse error never logs parse done or sema" bash -c "! grep -qE 'parse: done|sema: start' '$TMP/stderr.txt'"
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
