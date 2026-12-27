@@ -105,7 +105,16 @@ static int runBackEnd(const CompilerOptions *options, Program *program,
   if (state == NULL) {
     return 1;
   }
-  if (backend->lower(state, program) != 0 || backend->optimize(state) != 0) {
+  if (backend->lower(state, program) != 0) {
+    backend->destroy(state);
+    return 1;
+  }
+  phaseEnd(log);
+
+  phaseBegin(log, "optimize");
+  phaseNote(log, "opt.level = %d%s", options->config.optLevel,
+            options->config.optLevel == 0 ? " (no IR passes)" : "");
+  if (backend->optimize(state) != 0) {
     backend->destroy(state);
     return 1;
   }

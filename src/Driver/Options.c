@@ -62,6 +62,7 @@ void printUsage(FILE *out) {
       "Configuration (defaults < --config file < -C settings):\n"
       "  --config <file>        read 'key = value' lines ('#' comments)\n"
       "  -C <key>=<value>       set one key; '-C help' lists the keys\n"
+      "  -O0 | -O1 | -O2 | -O3  shortcut for -C opt.level=<n>\n"
       "  --print-config         print the effective configuration and exit\n"
       "\n"
       "Toolchain:\n"
@@ -424,6 +425,24 @@ OptionsResult parseOptions(int argc, char **argv, CompilerOptions *options) {
         return usageError();
       }
       options->linker = value;
+    } else if (strncmp(arg, "-O", 2) == 0) {
+      // -O<n> is '-C opt.level=<n>', in command line order with the -C
+      // settings (the last one wins)
+      static const char *const optSettings[] = {"opt.level=0", "opt.level=1",
+                                                "opt.level=2", "opt.level=3"};
+      if (arg[2] < '0' || arg[2] > '3' || arg[3] != '\0') {
+        reportError(DRIVER_COMPONENT,
+                    "unknown optimization option '%s' (expected -O0, -O1, "
+                    "-O2 or -O3)",
+                    arg);
+        return usageError();
+      }
+      if (inlineCount == MAX_INLINE_SETTINGS) {
+        reportError(DRIVER_COMPONENT, "too many -C settings (max %d)",
+                    MAX_INLINE_SETTINGS);
+        return usageError();
+      }
+      inlineSettings[inlineCount++] = optSettings[arg[2] - '0'];
     } else {
       reportError(DRIVER_COMPONENT, "unknown option '%s'", arg);
       return usageError();
