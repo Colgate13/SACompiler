@@ -1,0 +1,30 @@
+// QA: int results promoted to double (assignment, arguments of nested calls,
+// returns of nested functions reading int captures).
+// expect-output: 7.0
+// expect-output: 1.5
+// expect-output: 1.0
+// expect-output: 21.0
+// expect-output: -2147483648.0
+// expect-output: -2147483648.0
+// expect-output: -1.0
+// expect-output: r1.0
+fn int i(int x) { return x; }
+fn double d(double x) { return x; }
+var double v;
+v = i(7);
+print(v);
+print(d(i(3)) / 2);
+print(d(i(3) / 2));
+fn double outer(int n) {
+  var int c;
+  c = n;
+  fn double inner(double z) { return c + z; }
+  fn double inner2() { return c; }
+  return inner(c) + inner2() + inner(i(1));
+}
+print(outer(5));
+print(d(-2147483647 - 1));
+print(d(i(2147483647) + 1));
+fn double dd(double a, double b) { return a - b; }
+print(dd(1, i(2)));
+print("r" + d(i(1)));

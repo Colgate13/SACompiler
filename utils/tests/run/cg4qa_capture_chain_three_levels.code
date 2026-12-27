@@ -1,0 +1,30 @@
+// QA: the innermost function calls functions declared two and one levels up,
+// each capturing a different local; inherited captures are forwarded through
+// every level (with -g and opt.level = 3).
+// compile-flags: -g -C opt.level=3
+// expect-output: 107
+// expect-output: 22280
+fn int f(int a) {
+  var int fl;
+  fl = 100;
+  fn int k(int d) { fl = fl + d; return fl + a; }
+  fn int g(int b) {
+    var int gl;
+    gl = 7;
+    fn int m() { gl = gl * 2; return gl; }
+    fn int h(int c) {
+      var int hl;
+      hl = c;
+      fn int deepest() {
+        return k(hl) + m() + b;
+      }
+      return deepest();
+    }
+    return h(3) + h(4) + gl;
+  }
+  var int r;
+  r = g(1000);
+  print(fl);
+  return r;
+}
+print(f(10000));

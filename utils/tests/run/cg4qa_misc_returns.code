@@ -1,0 +1,32 @@
+// QA: int division promoted on return, recursion building strings, nested
+// negations, call statements, deep (100000) linear recursion, identity chains.
+// expect-output: 3.0
+// expect-output: 3.5
+// expect-output: 123456789101112
+// expect-output: -5
+// expect-output: 2
+// expect-output: 6.0
+// expect-output: 6.5
+// expect-output: 100000
+// expect-output: abc
+// expect-output: 0
+fn double half(int x) { return x / 2; }
+print(half(7));
+fn double h2(double x) { return x / 2; }
+print(h2(7));
+fn string s(int n) { if (n == 0) { return ""; } return s(n - 1) + n; }
+print(s(12));
+fn int neg(int a) { return -a; }
+print(neg(neg(-5)));
+fn int f() { return 1; }
+f();
+print(f() + f() * f());
+fn double mix(int a, double b, int c) { return a + b + c; }
+print(mix(1, 2, 3));
+print(mix(1, 2.5, 3));
+fn int deep(int n) { if (n == 0) { return 0; } return 1 + deep(n - 1); }
+print(deep(100000));
+fn string id(string x) { return x; }
+print(id(id(id("abc"))) + id(""));
+fn int noret(int x) { if (x > 0) { return 1; } return 0; }
+print(noret(-3));

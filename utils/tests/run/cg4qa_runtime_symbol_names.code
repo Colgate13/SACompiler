@@ -1,0 +1,32 @@
+// QA: user functions named like C / runtime symbols (main, printf, malloc, exit,
+// abort, memcpy, sa_print_int, sa_str_concat) must not collide with them.
+// compile-flags: -g -C opt.level=3
+// expect-output: 2
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: bc
+// expect-output: 9
+// expect-output: 8
+// expect-output: 3
+fn int main(int argc) { return argc + 1; }
+fn int sa_print_int(int x) { return x * 2; }
+fn int printf(int x) { return x * 3; }
+fn int malloc(int x) { return x * 4; }
+fn int exit(int x) { return x * 5; }
+fn string sa_str_concat(string a, string b) { return b; }
+fn int abort() { return 9; }
+fn int memcpy() { return 8; }
+print(main(1));
+print(sa_print_int(1));
+print(printf(1));
+print(malloc(1));
+print(exit(1));
+print(sa_str_concat("a", "b") + "c");
+print(abort());
+print(memcpy());
+var int main2;
+var int sa_panic;
+sa_panic = 3;
+print(sa_panic);

@@ -1,0 +1,28 @@
+// QA: same as cg4qa_int32_wrap_in_functions with int.bits = 64.
+// compile-flags: -C int.bits=64
+// expect-output: 4294967296
+// expect-output: 2147483648
+// expect-output: -3
+// expect-output: -1
+// expect-output: 1
+// expect-output: -2147483648
+// expect-output: 2147483647.0
+// expect-output: -2147483648.0
+// expect-output: 2147488281
+// expect-output: 2147395600
+fn int mul(int a, int b) { return a * b; }
+fn int add(int a, int b) { return a + b; }
+fn int dv(int a, int b) { return a / b; }
+fn int md(int a, int b) { return a % b; }
+print(mul(65536, 65536));
+print(add(2147483647, 1));
+print(dv(-7, 2));
+print(md(-7, 2));
+print(md(7, -2));
+print(dv(-2147483647 - 1, 1));
+fn double d(int a) { return a; }
+print(d(2147483647));
+print(d(-2147483647 - 1));
+fn int sq(int x) { return x * x; }
+print(sq(46341));
+print(sq(-46340));

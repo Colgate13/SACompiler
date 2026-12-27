@@ -1,0 +1,29 @@
+// QA: same as cg4qa_double_functions with double.bits = 32.
+// compile-flags: -C double.bits=32
+// expect-output: 0.33333334
+// expect-output: 3.3333333
+// expect-output: 0.3
+// expect-output: v=0.33333334
+// expect-output: v=1.0
+// expect-output: -0.0
+// expect-output: -0.0
+// expect-output: inf
+// expect-output: -inf
+// expect-output: nan
+// expect-output: sinf
+fn double third(double x) { return x / 3; }
+print(third(1));
+print(third(10.0));
+fn double p(int a, double b) { return a * b; }
+print(p(3, 0.1));
+fn string ds(double v) { return "v=" + v; }
+print(ds(third(1)));
+print(ds(1));
+fn double neg(double x) { return -x; }
+print(neg(0.0));
+print(neg(0));
+fn double dz(double a, double b) { return a / b; }
+print(dz(1, 0));
+print(dz(-1, 0));
+print(dz(0, 0));
+print("s" + dz(1, 0));

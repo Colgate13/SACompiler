@@ -1,0 +1,18 @@
+// QA: a nested 'q.r' inside 'o' and a later top-level 'q' with its own nested
+// 'r' get distinct LLVM symbols; a function named 'fn'.
+// expect-output: 1
+// expect-output: 2
+fn int o() {
+  fn int q() {
+    fn int r() { return 1; }
+    return r();
+  }
+  return q();
+}
+fn int q() {
+  fn int r() { return 2; }
+  return r();
+}
+fn int fn() { return 3; }
+print(o());
+print(q());

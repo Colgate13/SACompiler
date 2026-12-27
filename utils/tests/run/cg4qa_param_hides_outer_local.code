@@ -1,0 +1,37 @@
+// QA: a nested function parameter with the name of an enclosing local hides it;
+// captures through siblings still reach the outer variable, and a doubly nested
+// function writes the parameter, not the outer local.
+// expect-output: 220
+// expect-output: 1
+// expect-output: 6
+// expect-output: 1011
+// expect-output: 11
+// expect-output: 11
+// expect-output: z8
+// expect-output: 10
+fn int o() {
+  var int a;
+  a = 1;
+  fn int n(int a) {
+    fn int m() { a = a + 100; return a; }
+    var int r;
+    r = m();
+    return r + a;
+  }
+  fn int p() { a = a + 5; return a; }
+  print(n(10));
+  print(a);
+  print(p());
+  fn int q(int a) { return p() + a; }
+  print(q(1000));
+  print(a);
+  return a;
+}
+print(o());
+fn int o2(string s) {
+  fn int n(int s) { return s * 2; }
+  fn string m() { return s + n(4); }
+  print(m());
+  return n(5);
+}
+print(o2("z"));

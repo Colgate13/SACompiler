@@ -1,0 +1,57 @@
+// QA: statements after a return (in the body, in both branches, in nested blocks,
+// and a nested function declared after a return) are unreachable and must not
+// break the IR; functions declared in top-level blocks.
+// expect-output: 1
+// expect-output: 1
+// expect-output: 2
+// expect-output: 8
+// expect-output: 7
+// expect-output: 8
+// expect-output: 5
+// expect-output: onetwothreemany
+// expect-output: 2
+// expect-output: 3
+fn int f(int x) {
+  return x;
+  print("dead");
+  var int y;
+  y = 3;
+  return y;
+}
+print(f(1));
+fn int g(int x) {
+  if (x > 0) { return 1; print("dead1"); } else { return 2; print("dead2"); }
+  print("dead3");
+  return 3;
+}
+print(g(1));
+print(g(0));
+fn int h(int x) {
+  { return x * 2; }
+  return 0;
+}
+print(h(4));
+fn int k(int x) {
+  if (x) { { { return 7; } } }
+  return 8;
+}
+print(k(1));
+print(k(0));
+fn int afterRet() {
+  return 5;
+  fn int inner() { return 6; }
+  print(inner());
+}
+print(afterRet());
+fn string sr(int x) {
+  if (x == 1) { return "one"; } else if (x == 2) { return "two"; } else if (x == 3) { return "three"; } else { return "many"; }
+}
+print(sr(1) + sr(2) + sr(3) + sr(4));
+if (1) {
+  fn int local(int q) { return q + 1; }
+  print(local(1));
+}
+{
+  fn int local(int q) { return q + 2; }
+  print(local(1));
+}
