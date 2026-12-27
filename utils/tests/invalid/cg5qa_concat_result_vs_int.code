@@ -1,0 +1,2 @@
+// expect: incompatible types in relational operation ('string' vs 'int')
+print(("a" + 1) == 1);

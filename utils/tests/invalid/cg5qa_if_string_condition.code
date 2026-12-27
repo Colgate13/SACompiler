@@ -1,0 +1,4 @@
+// expect: Invalid type for if statement condition: expected 'int', got 'string'
+var string s;
+s = "x";
+if (s) { print(1); }

@@ -1,0 +1,2 @@
+// expect: invalid operation on strings: only '+' (concatenation) is allowed
+print("a" + 1 + 2 * 3 - 4);

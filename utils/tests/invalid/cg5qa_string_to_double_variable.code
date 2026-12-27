@@ -1,0 +1,3 @@
+// expect: Type mismatch in assignment to 'x'. Expected 'double', got 'string'
+var double x;
+x = "1.5";
