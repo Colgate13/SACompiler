@@ -1255,6 +1255,27 @@ SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_pinned_c.c
 code=$?
 expect "cg6: a case with -C opt.level passes" 0 "1 execution cases passed"
 check "cg6: a case with -C opt.level is compiled once" test "$(wc -l <"$R/o_log.txt")" = 1
+# A --config file that sets opt.level chooses the level as well: the case is
+# compiled once, with the file's level, and no runner -C opt.level overrides it
+printf 'int.bits = 16\nopt.level = 2\n' >"$R/cg6_o2.cfg"
+printf '// expect-output: 200\n// compile-flags: --config %s\nprint(100 + 100);\n' "$R/cg6_o2.cfg" >"$R/cg6_pinned_cfg.code"
+printf '// expect-output: 200\n// compile-flags: --config=%s\nprint(100 + 100);\n' "$R/cg6_o2.cfg" >"$R/cg6_pinned_cfg_eq.code"
+for form in cfg cfg_eq; do
+  : >"$R/o_log.txt"
+  SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_pinned_$form.code" >"$OUT" 2>&1
+  code=$?
+  expect "cg6: a case whose --config file sets opt.level passes ($form)" 0 "1 execution cases passed"
+  check "cg6: a case whose --config file sets opt.level is compiled once, without a runner level ($form)" \
+    bash -c "test \$(wc -l <'$R/o_log.txt') = 1 && ! grep -q 'opt.level=' '$R/o_log.txt'"
+done
+# A --config file without opt.level does not pin the level
+printf 'int.bits = 16\n' >"$R/cg6_nolevel.cfg"
+printf '// expect-output: 200\n// compile-flags: --config %s\nprint(100 + 100);\n' "$R/cg6_nolevel.cfg" >"$R/cg6_cfg_nolevel.code"
+: >"$R/o_log.txt"
+SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_cfg_nolevel.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: a --config file without opt.level runs at every level" 0 "1 execution cases passed"
+check "cg6: a --config file without opt.level is compiled once per level" test "$(grep -c 'opt.level=' "$R/o_log.txt")" = 2
 SA_OPT_LEVELS="0 4" runner "$R/cg6_200.code"
 expect "cg6: an invalid SA_OPT_LEVELS level is refused" 1 "SA_OPT_LEVELS: invalid level '4'"
 SA_OPT_LEVELS=" " runner "$R/cg6_200.code"

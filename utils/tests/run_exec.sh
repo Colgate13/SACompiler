@@ -36,9 +36,9 @@
 # SA_OPT_LEVELS (default "0 3"; the runner passes "-C opt.level=<n>" before the
 # case's own flags). Each run must match the directives, and the runs must
 # agree with each other: identical stdout, stderr and exit status. A case whose
-# compile-flags choose the level itself (opt.level or -O<n>) runs once, with
-# its level; check-ir and expect-compile-error cases are checked once, with the
-# case's own flags.
+# compile-flags choose the level itself (-O<n>, -C opt.level=<n>, or a
+# --config file with an opt.level line) runs once, with its level; check-ir
+# and expect-compile-error cases are checked once, with the case's own flags.
 #   SA_OPT_LEVELS="0 1 2 3" bash utils/tests/run_exec.sh   # every level
 # A program that runs longer than 10 seconds fails, and so does a compilation
 # that takes longer than SA_COMPILE_TIMEOUT seconds (default 60). A directive whose name is
@@ -192,10 +192,21 @@ run_case() { # file
   if has_directive "$f" expect-compile-error; then
     levels=("")
   else
-    for flag in "${flags[@]}"; do
+    local index config
+    for ((index = 0; index < ${#flags[@]}; index++)); do
+      flag="${flags[index]}"
+      config=""
       case "$flag" in
       -O* | opt.level=* | -Copt.level=*) levels=("") ;;
+      --config) config="${flags[index + 1]:-}" ;;
+      --config=*) config="${flag#--config=}" ;;
       esac
+      # A config file that sets opt.level chooses the level too: the -C
+      # opt.level=<n> the runner adds would silently override it
+      if [[ -n "$config" && -f "$config" ]] &&
+        grep -qE '^[[:space:]]*opt\.level[[:space:]]*=' "$config"; then
+        levels=("")
+      fi
     done
   fi
 
