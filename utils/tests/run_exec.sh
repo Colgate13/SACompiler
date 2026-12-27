@@ -32,6 +32,14 @@
 #   // expect-compile-error: <text>
 #                                compilation must fail with exit 1 and print <text>
 #                                (every such line, in this order); nothing is run
+# Optimization levels: every case is compiled and run once per level of
+# SA_OPT_LEVELS (default "0 3"; the runner passes "-C opt.level=<n>" before the
+# case's own flags). Each run must match the directives, and the runs must
+# agree with each other: identical stdout, stderr and exit status. A case whose
+# compile-flags choose the level itself (opt.level or -O<n>) runs once, with
+# its level; check-ir and expect-compile-error cases are checked once, with the
+# case's own flags.
+#   SA_OPT_LEVELS="0 1 2 3" bash utils/tests/run_exec.sh   # every level
 # A program that runs longer than 10 seconds fails, and so does a compilation
 # that takes longer than SA_COMPILE_TIMEOUT seconds (default 60). A directive whose name is
 # not one of the above (a typo such as "// expect-ouput:") fails the case, and
@@ -57,6 +65,18 @@ if [[ $EXEC_SANITIZE == 1 ]]; then
   # Before the case's own flags, so a case that chooses its linker keeps it
   EXEC_FLAGS=("--linker=${SA_EXEC_LINKER:-clang -fsanitize=address,undefined}")
 fi
+OPT_LEVELS=()
+read -r -a OPT_LEVELS <<<"${SA_OPT_LEVELS:-0 3}"
+if [[ ${#OPT_LEVELS[@]} -eq 0 ]]; then
+  echo "SA_OPT_LEVELS is empty (expected levels 0..3, e.g. \"0 3\")" >&2
+  exit 1
+fi
+for level in "${OPT_LEVELS[@]}"; do
+  if [[ ! $level =~ ^[0-3]$ ]]; then
+    echo "SA_OPT_LEVELS: invalid level '$level' (expected 0..3)" >&2
+    exit 1
+  fi
+done
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -167,18 +187,63 @@ run_case() { # file
     done
   fi
 
+  # Cases that are only compiled, or that choose their level, run once
+  local levels=("${OPT_LEVELS[@]}")
+  if has_directive "$f" expect-compile-error; then
+    levels=("")
+  else
+    for flag in "${flags[@]}"; do
+      case "$flag" in
+      -O* | opt.level=* | -Copt.level=*) levels=("") ;;
+      esac
+    done
+  fi
+
+  local level first="" label kind
+  for level in "${levels[@]}"; do
+    label="$name"
+    [[ -n "$level" && ${#levels[@]} -gt 1 ]] && label="$name [O$level]"
+    run_case_at "$f" "$label" "$level" "$first" || return
+    if [[ -z "$first" && -n "$level" ]]; then
+      first="$level"
+      for kind in stdout stderr code; do
+        cp "$TMP/$kind.txt" "$TMP/first_$kind.txt"
+      done
+    elif [[ -n "$first" ]]; then
+      for kind in code stdout stderr; do
+        if ! diff -u "$TMP/first_$kind.txt" "$TMP/$kind.txt" >"$TMP/diff.txt"; then
+          report_fail "$name" "$kind at opt.level=$level differs from opt.level=$first" "$TMP/diff.txt"
+          return
+        fi
+      done
+    fi
+  done
+  pass=$((pass + 1))
+}
+
+# Compiles and runs one case at one optimization level ("" = the case's own
+# flags only). Returns 0 when the run matches the directives; reports the
+# failure and returns 1 otherwise. `checked` is non-empty when an earlier level
+# already ran the IR check.
+run_case_at() { # file label level checked
+  local f="$1" name="$2" level="$3" checked="$4"
+  local exe="$TMP/program" compile_out="$TMP/compile.txt"
+  local level_flags=() flags=()
+  [[ -n "$level" ]] && level_flags=(-C "opt.level=$level")
+  mapfile -d '' -t flags <"$TMP/flags.bin"
+
   rm -f "$exe"
-  sa_compile "$COMPILER" "${EXEC_FLAGS[@]}" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
+  sa_compile "$COMPILER" "${EXEC_FLAGS[@]}" "${level_flags[@]}" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
   local compile_code=$?
 
   if compile_timed_out "$compile_code"; then
     report_fail "$name" "compilation timed out after $SA_COMPILE_TIMEOUT s" "$compile_out"
-    return
+    return 1
   fi
 
   if sanitizer_failed "$compile_out"; then
     report_fail "$name" "sanitizer report while compiling" "$compile_out"
-    return
+    return 1
   fi
 
   if has_directive "$f" expect-compile-error; then
@@ -186,30 +251,34 @@ run_case() { # file
     directives "$f" expect-compile-error >"$patterns"
     if [[ $compile_code -ne 1 ]]; then
       report_fail "$name" "expected compilation to fail with exit 1, got $compile_code" "$compile_out"
+      return 1
     elif ! in_order "$compile_out" "$patterns" >"$result"; then
       report_fail "$name" "compile error $(head -n1 "$result")" "$compile_out"
-    else
-      pass=$((pass + 1))
+      return 1
     fi
-    return
+    # Nothing to run: the stdout, stderr and status of the run are empty
+    : >"$TMP/stdout.txt"
+    : >"$TMP/stderr.txt"
+    : >"$TMP/code.txt"
+    return 0
   fi
 
   if [[ $compile_code -ne 0 ]]; then
     report_fail "$name" "compilation failed with exit $compile_code ($(grep -a -m1 Error "$compile_out" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-100))" "$compile_out"
-    return
+    return 1
   fi
 
-  if has_directive "$f" check-ir; then
+  if [[ -z "$checked" ]] && has_directive "$f" check-ir; then
     local ir="$TMP/ir.ll" patterns="$TMP/patterns.txt" ir_out="$TMP/ir_result.txt"
     directives "$f" check-ir >"$patterns"
     if ! sa_compile "$COMPILER" "${flags[@]}" --stop-after=codegen --dump=llvm "$f" >"$ir" 2>"$compile_out"; then
       report_fail "$name" "--dump=llvm failed" "$compile_out"
-      return
+      return 1
     fi
     if ! in_order "$ir" "$patterns" >"$ir_out"; then
       cat "$ir" >>"$ir_out"
       report_fail "$name" "IR check: $(head -n1 "$ir_out")" "$ir_out"
-      return
+      return 1
     fi
   fi
 
@@ -223,9 +292,10 @@ run_case() { # file
     timeout 10 "$exe" >"$stdout" 2>"$stderr"
   fi
   local code=$?
+  echo "$code" >"$TMP/code.txt"
   if [[ $EXEC_SANITIZE == 1 ]] && sanitizer_failed "$stderr"; then
     report_fail "$name" "sanitizer report while running the program" "$stderr"
-    return
+    return 1
   fi
   local expect_exit
   expect_exit="$(directives "$f" expect-exit | head -n1)"
@@ -234,27 +304,29 @@ run_case() { # file
   expected_output "$f" >"$expected"
   if [[ $code -eq 124 ]]; then
     report_fail "$name" "timed out after 10 s" "$stderr"
+    return 1
   elif [[ "$code" != "$expect_exit" ]]; then
     report_fail "$name" "expected exit $expect_exit, got $code" "$stderr"
+    return 1
   elif ! diff -u "$expected" "$stdout" >"$TMP/diff.txt"; then
     report_fail "$name" "stdout differs from the expect-output lines" "$TMP/diff.txt"
-  else
-    local missing=""
-    while IFS= read -r text; do
-      if ! grep -aqF -- "$text" "$stderr"; then
-        missing="$text"
-        break
-      fi
-    done < <(directives "$f" expect-stderr)
-    if [[ -n "$missing" ]]; then
-      report_fail "$name" "stderr does not contain \"$missing\"" "$stderr"
-    else
-      pass=$((pass + 1))
-    fi
+    return 1
   fi
+  local missing="" text
+  while IFS= read -r text; do
+    if ! grep -aqF -- "$text" "$stderr"; then
+      missing="$text"
+      break
+    fi
+  done < <(directives "$f" expect-stderr)
+  if [[ -n "$missing" ]]; then
+    report_fail "$name" "stderr does not contain \"$missing\"" "$stderr"
+    return 1
+  fi
+  return 0
 }
 
-echo "• execution tests (compile, run, compare)"
+echo "• execution tests (compile, run, compare) at opt.level ${OPT_LEVELS[*]}"
 shopt -s nullglob
 if [[ $# -gt 0 ]]; then
   cases=("$@")

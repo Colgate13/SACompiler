@@ -51,8 +51,11 @@ jobs:
       - name: Runtime unit tests (ASan + UBSan)
         run: make test-runtime
 
-      - name: Execution suite (compile, run, compare)
+      - name: Execution suite at opt.level 0 and 3 (compile, run, compare)
         run: make test-run
+
+      - name: Execution suite at every opt.level (0 1 2 3)
+        run: make test-run-levels
 
       - name: Every suite with AddressSanitizer and UBSan
         run: make test-asan

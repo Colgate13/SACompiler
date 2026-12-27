@@ -7,6 +7,9 @@
 #   make test-cli      command line, configuration and observability
 #   make test-runtime  runtime unit tests (built with ASan + UBSan)
 #   make test-run      compile, run and check the output of utils/tests/run/
+#                      at opt.level 0 and 3 (SA_OPT_LEVELS); both runs of a
+#                      case must give the same stdout, stderr and exit status
+#   make test-run-levels  the execution suite at every opt.level (0 1 2 3)
 #   make test-run-sanitized  the execution suite linked with a runtime built
 #                      with ASan + UBSan (part of test-asan)
 #   make check         the full quality gate (warnings as errors, every suite,
@@ -73,7 +76,7 @@ ASAN_RUNTIME_LIB     = $(ASAN_DIR)/runtime/libsa_rt.a
 FORMAT_FILES = $(SOURCES) $(HEADERS) $(RUNTIME_SOURCES) $(RUNTIME_HEADERS) $(RUNTIME_TEST)
 
 .PHONY: all asan test test-asan test-frontend test-cli test-runtime test-run \
-        test-run-sanitized \
+        test-run-levels test-run-sanitized \
         check docs docs-check format format-check clean
 
 all: $(TARGET) $(RUNTIME_LIB)
@@ -129,6 +132,9 @@ test-runtime: $(BIN_DIR)
 
 test-run: all
 	bash utils/tests/run_exec.sh
+
+test-run-levels: all
+	SA_OPT_LEVELS="0 1 2 3" bash utils/tests/run_exec.sh
 
 # Programs are compiled by the plain compiler and linked with the sanitized
 # runtime; utils/tests/run_exec.sh fails a case on any sanitizer report
