@@ -36,7 +36,7 @@ Linking belongs to the driver, not to the back-end.
 |---|---|
 | `create(options)` | allocate the back-end state for a source file, configuration and `-g` |
 | `lower(state, program)` | typed AST → back-end module, then verify it |
-| `optimize(state)` | run the pipeline for `opt.level` (none at 0, `default<On>` otherwise), then verify |
+| `optimize(state)` | run the pipeline for `opt.level` (none at 0, `default<On>` otherwise), then verify (see [Optimization levels](#optimization-levels)) |
 | `emit(state, artifact, path)` | write textual IR, assembly or an object file; path `-` = stdout (IR, assembly) |
 | `destroy(state)` | free everything |
 
@@ -255,7 +255,7 @@ overrides an earlier one), then inline `-C key=value` settings (in any position 
 | `int.bits` | `8`, `16`, `32`, `64` | `32` | width of `int` |
 | `double.bits` | `32`, `64` | `64` | width of `double` (32 = IEEE single) |
 | `checks.div_zero` | `true`, `false` | `true` | panic on integer division or modulo by zero |
-| `opt.level` | `0`..`3` | `0` | LLVM optimization level (IR pipeline and code generator) |
+| `opt.level` | `0`..`3` | `0` | LLVM optimization level (IR pipeline and code generator); `-O<n>` is a shortcut, see [Optimization levels](#optimization-levels) |
 
 ```ini
 # sacompiler.cfg
@@ -279,6 +279,36 @@ diagnostics.
 Keys are rows of a table in `src/Driver/Config.c`: a new key (for example the future explicit types such as
 `int16`) is one field in `CompilerConfig` and one row in that table.
 
+## Optimization levels
+
+`opt.level` (or its shortcut `-O0` .. `-O3`) selects two things in the LLVM back-end (`llvmOptimize` and
+`codegenOptLevel` in `src/CodeGen/LLVM/LLVMBackend.c`):
+
+| `opt.level` | IR passes (new pass manager, `LLVMRunPasses`) | Code generator (`LLVMCodeGenOptLevel`) |
+|---|---|---|
+| `0` | none: the module is emitted as lowered (`alloca` slots, no inlining) | `None` |
+| `1` | `default<O1>` | `Less` |
+| `2` | `default<O2>` | `Default` |
+| `3` | `default<O3>` | `Aggressive` |
+
+The pipeline runs with the module's `LLVMTargetMachine`, so target-specific cost models apply, and
+`LLVMVerifyModule` checks the module again after it (a pipeline that produces invalid IR is an internal compiler
+error). `--dump=llvm` and `--emit=llvm` print the optimized module. In the phase log the pipeline is its own phase,
+`optimize`, after `codegen` (lowering): `-v` prints `optimize: start`, the level (`opt.level = 0 (no IR passes)` at
+0) and `optimize: done`; `--time-phases` has an `optimize` row at every level.
+
+`-O<n>` is exactly `-C opt.level=<n>`: it takes part in the inline settings in command line order, so the last of
+`-O<n>` and `-C opt.level=<n>` wins, and both override every `--config` file. Only `-O0`, `-O1`, `-O2` and `-O3` exist;
+`-O`, `-Os`, `-Oz`, `-Ofast` and `-O4` are errors (`unknown optimization option '-Os' (expected -O0, -O1, -O2 or
+-O3)`).
+
+The language has no undefined behavior for the optimizer to exploit: integer overflow wraps (no `nsw` / `nuw`
+flags), `INT_MIN / -1` is guarded, and the division-by-zero check is a call to `sa_panic`, a side effect that the
+optimizer may neither drop when the quotient is unused nor hoist out of a branch that does not run
+(`cg6_div_zero_not_speculated`). So every program prints the same output, the same stderr and exits with the same
+status at every level: the execution suite runs every case at `opt.level = 0` and `3` and compares the runs (see
+[Quality gate](#quality-gate)).
+
 ## Command line
 
 ```
@@ -295,6 +325,7 @@ SACompiler [options] <file.code> [ast.json]
 | `-v`, `--verbose` | phase log, configuration, back-end and link command on stderr |
 | `-g` | DWARF debug information |
 | `--config <file>`, `-C key=value`, `--print-config`, `-C help` | configuration (above) |
+| `-O0`, `-O1`, `-O2`, `-O3` | shortcut for `-C opt.level=<n>` (last one wins); see [Optimization levels](#optimization-levels) |
 | `--runtime=<path>` | runtime library; default `$SA_RUNTIME`, else `libsa_rt.a` next to the `SACompiler` binary |
 | `--linker=<command>` | linker driver (default: the C compiler SACompiler was built with, `SA_LINKER` / `CC` in the Makefile). Split into words on blanks, with no shell and no quoting, so `--linker='clang -fuse-ld=lld'` passes `-fuse-ld=lld`; a path with spaces cannot be given |
 | `-h`, `--help`, `--version` | usage and version; printed only when every other argument (options, `-C` values, `--config` files) is valid |
@@ -319,7 +350,7 @@ Each layer can be inspected on its own:
 | typed AST | `--stop-after=sema --dump=typed-ast` (JSON with `InferredType`, `TargetType`, `ReturnType`) |
 | LLVM IR | `--stop-after=codegen --dump=llvm`, or `--emit=llvm`; the IR printed is the verified (and optimized) module |
 | assembly | `--dump=asm`, or `--emit=asm` |
-| phases | `-v` (start / end of each phase, link command), `--time-phases` (table) |
+| phases | `-v` (start / end of each phase, `opt.level`, link command), `--time-phases` (table; `codegen` is the lowering, `optimize` the IR pipeline) |
 | debugging the executable | `-g`, then `gdb ./prog` (with `int.bits = 8`, gdb's C printer shows every 1-byte integer as a number and a character, `3 '\003'`, as it does for C's own `_BitInt(8)`; `print/d` prints the number only) |
 
 An invalid LLVM module is an internal compiler error: the verifier message is printed, and with `-v` the whole module too.
@@ -333,6 +364,7 @@ phase         time (ms)
 parse             0.024
 sema              0.007
 codegen           0.210
+optimize          0.004
 emit              0.796
 link             25.501
 total            26.709
@@ -351,7 +383,8 @@ cannot block the suite.
 | front-end suite (valid / invalid / types) | `make test-frontend` |
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
-| execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
+| execution tests: compile, run, compare stdout / exit / stderr, IR checks; every case at `opt.level = 0` and `3`, and both runs must agree | `make test-run` |
+| the execution suite at every `opt.level` (`0 1 2 3`) | `make test-run-levels` (CI step; not part of `make check`) |
 | execution tests linked with the runtime built with ASan + UBSan (`bin/asan/runtime/libsa_rt.a`, through `--linker='$(CC) -fsanitize=address,undefined'`): a sanitizer report of a program fails its case; the run-time string leaks (C1) are suppressed by allocation site in `utils/tests/lsan_exec.supp`, any other leak fails. `cli.sh` checks that the leaks are reported without the suppressions | `make test-run-sanitized` (part of `make test-asan`) |
 | all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp` (debt C5), so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers; token values are matched at their allocation site `emitToken`, because in deeply nested source their stack is longer than the 255 frames LeakSanitizer keeps) | `make test-asan` |
 | the sanitizer compiler and the runtime unit tests with `-Werror` | `make check` passes `ASAN_CFLAGS="-g -Wall -Wextra -Werror"` |
@@ -370,6 +403,13 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 // expect-compile-error: msg    compilation must fail with this message
 ```
 
+- Every case is compiled and run once per level of `SA_OPT_LEVELS` (default `0 3`; `make test-run-levels` uses
+  `0 1 2 3`): the runner passes `-C opt.level=<n>` before the case's own flags. Each run must match the directives,
+  and the runs must agree with each other (identical stdout, stderr and exit status, so a level that changes a panic
+  message fails even when `expect-stderr` only checks part of it). A failing run is reported with its level
+  (`run/x.code [O3]: ...`). A case whose `compile-flags` choose the level (`-C opt.level=<n>` or `-O<n>`) runs once,
+  with that level; `expect-compile-error` cases compile once, and `check-ir` is checked once, against the IR built
+  with the case's own flags (so a check-ir case that does not choose a level checks the `opt.level = 0` IR).
 - `compile-flags` is split like a POSIX shell does (`'...'` and `"..."` quote a value with spaces; no expansion). A
   case that runs the program may not set `-o`, `--emit` or `--stop-after` (the runner needs the executable); a case
   with `expect-compile-error` may.
@@ -424,6 +464,14 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   (`cg5_string_contents`), byte-wise ordering (`cg5_string_compare_order`), panics inside a concatenation, recursion,
   block-local strings and a configuration matrix. Every execution case also runs linked with the sanitized runtime
   (`make test-run-sanitized`).
+- ✅ (CG6) Optimization levels: `-O0` .. `-O3` (CLI suite: levels, precedence with `-C` and `--config`, invalid
+  forms, the `optimize` phase in `-v` and `--time-phases`); every execution case runs at `opt.level = 0` and `3` with
+  a cross-level comparison (`cli.sh` checks with wrapper compilers that a difference in stdout or stderr between the
+  levels fails the case); IR checks that `-O3` inlines and folds (`cg6_o3_folds_and_inlines`), that `-O0` keeps
+  `alloca` slots and calls (`cg6_o0_keeps_memory`) and that `-O1` promotes parameters (`cg6_o1_promotes_locals`);
+  recursion the optimizer transforms (`cg6_recursion_mix`: tail and accumulator recursion 20000 deep, Ackermann,
+  Collatz), evaluation order of side effects (`cg6_side_effect_order`), division checks that must not be speculated
+  or dropped (`cg6_div_zero_not_speculated`) and strings and doubles (`cg6_strings_doubles`).
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant

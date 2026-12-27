@@ -107,7 +107,7 @@
 <path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.4" d="M1961,-283.09C1961,-283.09 1794,-283.09 1794,-283.09 1788,-283.09 1782,-277.09 1782,-271.09 1782,-271.09 1782,-235.09 1782,-235.09 1782,-229.09 1788,-223.09 1794,-223.09 1794,-223.09 1961,-223.09 1961,-223.09 1967,-223.09 1973,-229.09 1973,-235.09 1973,-235.09 1973,-271.09 1973,-271.09 1973,-277.09 1967,-283.09 1961,-283.09"/>
 <text text-anchor="start" x="1838.5" y="-270.49" font-family="DejaVu Sans" font-weight="bold" font-size="12.00">4. CodeGen</text>
 <text text-anchor="start" x="1790" y="-260.09" font-family="DejaVu Sans Mono" font-size="10.00">src/CodeGen/ (Backend → LLVM)</text>
-<text text-anchor="start" x="1819.5" y="-250.09" font-family="DejaVu Sans" font-size="10.00">lower · verify · optimize</text>
+<text text-anchor="start" x="1794" y="-250.09" font-family="DejaVu Sans" font-size="10.00">lower · verify · optimize (&#45;O0..&#45;O3)</text>
 <text text-anchor="start" x="1821" y="-240.09" font-family="DejaVu Sans" font-size="10.00">functions lambda lifted</text>
 <text text-anchor="start" x="1812.5" y="-230.09" font-family="DejaVu Sans" font-size="10.00">⚠ C1 run&#45;time strings leak</text>
 </g>

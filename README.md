@@ -143,6 +143,7 @@ make
 | `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout |
 | `-v`, `--time-phases`, `-g` | phase log, phase timings, DWARF debug info |
 | `--config <file>`, `-C key=value` | configuration: `int.bits`, `double.bits`, `checks.div_zero`, `opt.level` (`-C help`) |
+| `-O0` .. `-O3` | optimization level (shortcut for `-C opt.level=<n>`, LLVM `default<On>` pipeline) |
 | 2nd positional (optional) | path where the AST is written as JSON (typed when semantic analysis ran) |
 
 `SACompiler --help` lists every option; [`docs/codegen.md`](docs/codegen.md) describes them.
@@ -166,7 +167,8 @@ and the output of compiled programs. See [`utils/README.md`](utils/README.md#tes
 |---|---|
 | `make` | build `bin/SACompiler` and the runtime `bin/libsa_rt.a` |
 | `make test` / `make test-asan` | run every suite / with sanitizers |
-| `make test-frontend`, `test-cli`, `test-runtime`, `test-run` | run one suite |
+| `make test-frontend`, `test-cli`, `test-runtime`, `test-run` | run one suite (`test-run` runs every program at `-O0` and `-O3` and compares the runs) |
+| `make test-run-levels` | execution suite at every optimization level (`-O0` .. `-O3`) |
 | `make test-run-sanitized` | execution suite linked with the runtime built with ASan + UBSan |
 | `make check` | full quality gate, as in CI |
 | `make docs` / `make docs-check` | regenerate the documentation / validate the grammar |

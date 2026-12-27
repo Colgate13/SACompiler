@@ -8,6 +8,12 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Optimization levels (CG6): `-O0` .. `-O3`, shortcuts for `-C opt.level=<n>` (last one wins, in order with `-C`),
+  run the LLVM new pass manager pipeline `default<On>`; the pipeline is its own `optimize` phase in `-v` and
+  `--time-phases`. The execution suite runs every case at `opt.level = 0` and `3` (`SA_OPT_LEVELS`) and fails a case
+  whose runs differ in stdout, stderr or exit status; `make test-run-levels` (also in CI) runs every level. Execution
+  cases for inlining and folding, `alloca` promotion, optimized recursion, side-effect order and division checks that
+  must not be speculated.
 - Code generation (CG5): string literals are pooled by contents (one private constant per distinct text, `""` shared
   with the initial value of string variables). New quality gate `make test-run-sanitized` (part of `make test-asan`):
   every execution case is linked with the runtime built with ASan + UBSan and fails on any sanitizer report; run-time

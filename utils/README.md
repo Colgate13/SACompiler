@@ -82,6 +82,10 @@ anywhere in the file (they are not removed):
 | `// compile-flags: <flags>` | extra compiler flags |
 | `// check-ir: <text>` | the `--dump=llvm` output contains each text, in order |
 | `// expect-compile-error: <text>` | compilation fails with exit 1 and this message; nothing runs |
+
+Each case runs at `opt.level = 0` and `3` (`SA_OPT_LEVELS`, `make test-run-levels` for all four) and the runs must
+agree; a case whose `compile-flags` set `opt.level` or `-O<n>` runs once.
+
 Every fixed bug gets a case; the file name says what it covers (e.g. `g1_if_body.code`, `semicolon_after_print.code`).
 
 ## Updating the documentation
