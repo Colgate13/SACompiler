@@ -1,0 +1,5 @@
+// expect: <SACompiler::Parser>
+// QA: "print" is a keyword (docs/lexical.md): it must not be accepted as a
+// function name (the function could never be called as a statement).
+fn int print(int x) { return x; }
+print(print(5));

@@ -1,0 +1,4 @@
+// expect: <SACompiler::Parser>
+// QA: "if" is a keyword (docs/lexical.md): it must not be accepted as a
+// variable name (the variable could never be assigned).
+var int if;
