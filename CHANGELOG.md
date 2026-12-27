@@ -8,6 +8,12 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Code generation (CG5): string literals are pooled by contents (one private constant per distinct text, `""` shared
+  with the initial value of string variables). New quality gate `make test-run-sanitized` (part of `make test-asan`):
+  every execution case is linked with the runtime built with ASan + UBSan and fails on any sanitizer report; run-time
+  string leaks (C1) are suppressed by allocation site (`utils/tests/lsan_exec.supp`). Execution cases for strings in
+  globals, parameters and returns, concatenation shapes, literal bytes, byte-wise ordering, panics in concatenations,
+  recursion, block-local strings and a configuration matrix.
 - Code generation (CG4): functions and strings; every valid program now compiles to a native executable, and
   `utils/examples/example.code` runs with its output checked against `utils/examples/example.expected` (CLI suite and
   CI). Each function is an `internal` LLVM function (`@fn.<name>`, `@fn.<enclosing>.<name>` when nested) with its

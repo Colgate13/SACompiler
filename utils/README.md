@@ -26,6 +26,8 @@ utils/
 │   ├── cli.sh              command line, configuration, dumps, emission and linking
 │   ├── run_exec.sh         execution runner: compiles, runs and checks utils/tests/run/
 │   ├── run/                programs with // expect-output: / expect-exit: / ... directives
+│   ├── lsan.supp           LeakSanitizer suppressions of the sanitizer compiler (front-end debt C5)
+│   ├── lsan_exec.supp      LeakSanitizer suppressions of sanitized programs (run-time strings, C1)
 │   └── runtime/            runtime unit tests (make test-runtime)
 ├── examples/               sample programs (example.code is used by CI and .vscode;
 │                           example.expected is its exact output, checked by cli.sh and CI)
@@ -54,7 +56,8 @@ docs/                       📄 rendered documentation, no code
 
 ```bash
 make test                              # every suite
-make test-asan                         # every suite with an ASan + UBSan compiler
+make test-asan                         # every suite with an ASan + UBSan compiler, and
+                                       # the execution suite linked with a sanitized runtime
 bash utils/tests/run.sh -v             # front-end only, printing the output of failures
 bash utils/tests/run_exec.sh -v utils/tests/run/x.code   # one execution case
 ```

@@ -132,7 +132,9 @@ variable. The stores of the parameters carry no line, like clang's, so `break f`
 the arguments in place.
 
 **Strings.** A string literal is a private `unnamed_addr` constant with the bytes between the quotes (the lexer has
-no escapes). `print` calls `sa_print_string`. `+` with a `string` partial result (`ArithmeticExpressionTail
+no escapes: a backslash is an ordinary byte, and a string cannot contain `"`). Literals are pooled by contents (CG5): every
+use of the same text, in any function, refers to one `@.str…` constant, and `""` is the `@.str.empty` constant that
+string variables start with, so the module does not rely on the optimizer to merge duplicates. `print` calls `sa_print_string`. `+` with a `string` partial result (`ArithmeticExpressionTail
 inferred_type`) converts each operand that is not a string (`sa_int_to_str` after sign-extension to `int64_t`,
 `sa_double_to_str`, or `sa_float_to_str` with `double.bits = 32`) and calls `sa_str_concat`; the result is a new heap
 string that is never freed (C1). A comparison of two strings is `icmp <op> i64 (sa_str_compare(a, b)), 0`.
@@ -350,6 +352,7 @@ cannot block the suite.
 | command line, configuration, dumps, emission, linking | `make test-cli` |
 | runtime unit tests, with ASan + UBSan | `make test-runtime` |
 | execution tests: compile, run, compare stdout / exit / stderr, IR checks | `make test-run` |
+| execution tests linked with the runtime built with ASan + UBSan (`bin/asan/libsa_rt.a`, through `--linker='$(CC) -fsanitize=address,undefined'`): a sanitizer report of a program fails its case; the run-time string leaks (C1) are suppressed by allocation site in `utils/tests/lsan_exec.supp`, any other leak fails. `cli.sh` checks that the leaks are reported without the suppressions | `make test-run-sanitized` (part of `make test-asan`) |
 | all suites with an ASan + UBSan compiler, LeakSanitizer on (front-end leaks suppressed by entry point (`ParserProgram`, `SemanticAnalysis`, ...) in `utils/tests/lsan.supp` (debt C5), so a leak in the driver, configuration or back-end fails even when its stack goes through AST helpers; token values are matched at their allocation site `emitToken`, because in deeply nested source their stack is longer than the 255 frames LeakSanitizer keeps) | `make test-asan` |
 | the sanitizer compiler and the runtime unit tests with `-Werror` | `make check` passes `ASAN_CFLAGS="-g -Wall -Wextra -Werror"` |
 | build and test with gcc (catches code that depends on clang's evaluation order) | CI only: `make CC=gcc ...` then `make CC=gcc test-frontend test-cli test-run` |
@@ -415,6 +418,12 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   nested function, two nesting levels, captures inherited through sibling calls; `cg4_nested_param_hides_capture`,
   `cg4_function_in_block_captures`, `cg4_inherited_capture_name_clash`: a direct capture and an inherited capture of
   different variables with the same name) have execution tests.
+- ✅ (CG5) Strings: literals pooled by contents (`cg5_literal_pool`; `cli.sh` checks one constant per distinct text
+  on 22001 literals), globals, parameters and returns (`cg5_string_globals_functions`), concatenation shapes and
+  conversions (`cg5_string_concat_shapes`, `cg5_string_int64_extremes`), literal bytes without escapes
+  (`cg5_string_contents`), byte-wise ordering (`cg5_string_compare_order`), panics inside a concatenation, recursion,
+  block-local strings and a configuration matrix. Every execution case also runs linked with the sanitized runtime
+  (`make test-run-sanitized`).
 - The recursive lowering is bounded by the parser's nesting limit (`PARSER_MAX_DEPTH`, 100000); the compiler runs on a
   thread with a 256 MiB stack, and every level must stay within `PARSER_STACK_PER_LEVEL` (2 KiB) over all phases in
   an ASan build, so it needs no separate limit. A lowering that uses more stack per level must raise that constant
@@ -424,7 +433,7 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 
 | ID | Limitation |
 |---|---|
-| C1 | strings created at run time (conversions, concatenation) are never freed |
+| C1 | strings created at run time (conversions, concatenation) are never freed. `utils/tests/lsan_exec.supp` suppresses their leaks in `make test-run-sanitized` by the four allocating runtime functions; remove it when the memory model frees them |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |

@@ -69,7 +69,8 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 ## Tests
 
 `make test` (and `make test-asan`) run every suite in CI: `utils/tests/run.sh` (front-end),
-`utils/tests/cli.sh` (command line, configuration), `make test-runtime` and `utils/tests/run_exec.sh` (execution).
+`utils/tests/cli.sh` (command line, configuration), `make test-runtime` and `utils/tests/run_exec.sh` (execution);
+`make test-asan` also runs the execution cases linked with a sanitized runtime (`make test-run-sanitized`).
 Every fix or feature gets cases in `utils/tests/valid/`, `utils/tests/invalid/` (first line `// expect: <part of the message>`),
 `utils/tests/types/` (first line `// expect-types: <types>`), `utils/tests/run/` (`// expect-output:` and the other
 directives in `docs/codegen.md`) or `utils/tests/cli.sh`. `make check` must pass before committing.

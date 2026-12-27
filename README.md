@@ -152,7 +152,8 @@ A successful compilation prints nothing on stdout. An invalid program prints the
 
 ```sh
 make test         # front-end, command line, runtime and execution suites
-make test-asan    # the same suites with an AddressSanitizer + UBSan compiler
+make test-asan    # the same suites with an AddressSanitizer + UBSan compiler, and the
+                  # execution suite linked with an ASan + UBSan runtime
 make check        # the full quality gate (-Werror, every suite, sanitizers, formatting, grammar)
 ```
 
@@ -166,6 +167,7 @@ and the output of compiled programs. See [`utils/README.md`](utils/README.md#tes
 | `make` | build `bin/SACompiler` and the runtime `bin/libsa_rt.a` |
 | `make test` / `make test-asan` | run every suite / with sanitizers |
 | `make test-frontend`, `test-cli`, `test-runtime`, `test-run` | run one suite |
+| `make test-run-sanitized` | execution suite linked with the runtime built with ASan + UBSan |
 | `make check` | full quality gate, as in CI |
 | `make docs` / `make docs-check` | regenerate the documentation / validate the grammar |
 | `make format` / `make format-check` | format `src/` with `clang-format` / check the formatting |
