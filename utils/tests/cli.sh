@@ -230,6 +230,23 @@ run --time-phases -O0 empty.code;      expect "--time-phases has an optimize row
 run -v -O0 empty.code;                 expect "-v at -O0 says no IR pass runs" 0 "[SACompiler] optimize: start" "opt.level = 0 (no IR passes)" "[SACompiler] optimize: done"
 run --time-phases --stop-after=sema empty.code
 check "--stop-after=sema has no optimize row" bash -c "! grep -q '^optimize ' '$TMP/stderr.txt'"
+# CG6 QA: shapes of -O that must not be accepted, and -O next to other options
+for bad in "-O3 " -O03 -O3x -O9 -Og; do
+  run "$bad" empty.code; expect "'$bad' rejected" 1 "unknown optimization option '$bad'"
+done
+run empty.code -O2 --print-config;     expect "-O after the input file" 0 "opt.level = 2"
+run -O9 --help;                        expect "--help with an invalid -O fails" 1 "unknown optimization option '-O9'"
+run -O9 -C help;                       expect "-C help with an invalid -O fails" 1 "unknown optimization option '-O9'"
+run -O2 -C help;                       expect "-C help with -O2" 0 "opt.level"
+run -o -O3 --emit=llvm empty.code;     expect "-o takes '-O3' as the output path" 0
+check "-o -O3 writes a file named -O3" test -f "$W/-O3"
+run -O1 -O2 -C opt.level=0 -O3 --print-config; expect "mixed -O / -C: the last one wins" 0 "opt.level = 3"
+printf 'opt.level = 3\n' >"$W/o3.cfg"
+run --config o1.cfg --config o3.cfg -O0 --print-config; expect "-O0 overrides two --config files" 0 "opt.level = 0"
+for level in 0 1 2 3; do
+  run -O$level -g --emit=obj -o "g$level.o" prog.code; expect "-O$level -g object" 0
+  run -O$level --emit=asm -o - prog.code;    expect "-O$level assembly to stdout" 0 "sa_main"
+done
 
 run -C double.bits=16 empty.code;      expect "double.bits=16" 1 "invalid value '16' for 'double.bits' (expected one of: 32, 64)"
 run -C double.bits=128 empty.code;     expect "double.bits=128" 1 "invalid value '128' for 'double.bits'"
