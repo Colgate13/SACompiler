@@ -13,7 +13,11 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
   `--time-phases`. The execution suite runs every case at `opt.level = 0` and `3` (`SA_OPT_LEVELS`) and fails a case
   whose runs differ in stdout, stderr or exit status; `make test-run-levels` (also in CI) runs every level. Execution
   cases for inlining and folding, `alloca` promotion, optimized recursion, side-effect order and division checks that
-  must not be speculated.
+  must not be speculated. The runtime runs `sa_main` on a thread with a 1 GiB lazily reserved stack
+  (`SA_RT_STACK_SIZE`) behind a guard region, so deep recursion behaves the same at every level, and a stack overflow
+  is a panic (`panic: stack overflow`, exit 101, stdout flushed) instead of a `SIGSEGV`. The execution runner also
+  treats a `--config` file with an `opt.level` line as choosing the case's level. New limitation C8: the cross-level
+  guarantee excludes non-terminating programs and division by zero with `checks.div_zero = false`.
 - Code generation (CG5): string literals are pooled by contents (one private constant per distinct text, `""` shared
   with the initial value of string variables). New quality gate `make test-run-sanitized` (part of `make test-asan`):
   every execution case is linked with the runtime built with ASan + UBSan and fails on any sanitizer report; run-time

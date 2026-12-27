@@ -216,7 +216,7 @@ library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`
 | Symbol | Purpose |
 |---|---|
 | `int32_t sa_main(void)` | defined by the generated code; its value is the exit status |
-| `main` | defined by the runtime (`sa_rt_main.c`): calls `sa_main`, flushes stdout |
+| `main` | defined by the runtime (`sa_rt_main.c`): runs `sa_main` on a thread with a large stack (below), flushes stdout |
 | `sa_print_int(int64_t)` | `print` of an `int`, followed by a newline |
 | `sa_print_double(double)` | `print` of a `double` (format below), followed by a newline |
 | `sa_print_float(float)` | same as `sa_print_double`, used with `double.bits = 32` |
@@ -239,6 +239,24 @@ scientific notation otherwise (`1e+20`, `1.5e-07`); `inf`, `-inf`, `nan`. Fixed 
 shortest digits, padded with zeros: `2.296050312770239e16` prints as `22960503127702390.0`, not as the 17 digits of
 the binary value. The format is checked against Python's `repr` digits by a differential test during development
 and by the cases in `utils/tests/runtime/test_sa_rt.c`.
+
+**Program stack.** The language has no loops, so recursion is how a program iterates, and a recursion a million calls
+deep is an ordinary program. On the default 8 MiB process stack such a program would depend on the optimization level:
+`opt.level = 3` turns tail recursion and accumulator recursion (`return 1 + f(n - 1);`) into loops, while
+`opt.level = 0` keeps every frame and crashed with `SIGSEGV`. The runtime's `main` therefore runs `sa_main` on its own
+thread with a stack of `SA_RT_STACK_SIZE` (1 GiB on 64-bit targets, 256 MiB on 32-bit ones; the size Go allows a
+goroutine). The stack is reserved with `mmap(MAP_NORESERVE)`: only the pages a program touches use memory. Below it
+lies a 1 MiB inaccessible guard region, larger than any frame the compiler emits. A fault in the guard (an overflow)
+is caught by a `SIGSEGV` handler running on an alternate signal stack: it flushes stdout, prints
+`panic: stack overflow` to stderr and exits with **101**, like `sa_panic`, so the output printed before the overflow
+is kept also when stdout is a pipe or a file. A fault anywhere else keeps the default action (`SIGSEGV`). Under
+AddressSanitizer the handler reuses the alternate stack ASan installs on the thread. The flush in the handler is not
+async-signal-safe; the process exits right after it and the overflow can only interrupt code on the program thread,
+so it is a best effort. With `-O0` a frame of a small function is about 16 bytes, so 10 million nested calls fit
+(`cg6qa_deep_tail_recursion_10m`, `deep_recursion_nontail_5m`); unbounded recursion that no level turns into a loop
+overflows at every level after touching up to 1 GiB (`stack_overflow_panic`). If the stack cannot be reserved
+(a low `ulimit -v`) the program stops with `<runtime>: panic: cannot reserve the program stack`. On glibc older
+than 2.34 the program must be linked with `-pthread` (`--linker='cc -pthread'`).
 
 **Memory.** Strings produced by conversions and concatenation are never freed by the generated code yet: a
 program that concatenates in a loop grows its memory. This is a known limitation (C1) until the memory model in
@@ -302,12 +320,20 @@ error). `--dump=llvm` and `--emit=llvm` print the optimized module. In the phase
 `-O`, `-Os`, `-Oz`, `-Ofast` and `-O4` are errors (`unknown optimization option '-Os' (expected -O0, -O1, -O2 or
 -O3)`).
 
-The language has no undefined behavior for the optimizer to exploit: integer overflow wraps (no `nsw` / `nuw`
-flags), `INT_MIN / -1` is guarded, and the division-by-zero check is a call to `sa_panic`, a side effect that the
-optimizer may neither drop when the quotient is unused nor hoist out of a branch that does not run
-(`cg6_div_zero_not_speculated`). So every program prints the same output, the same stderr and exits with the same
-status at every level: the execution suite runs every case at `opt.level = 0` and `3` and compares the runs (see
-[Quality gate](#quality-gate)).
+With the default configuration the language has no undefined behavior for the optimizer to exploit: integer
+overflow wraps (no `nsw` / `nuw` flags), `INT_MIN / -1` is guarded, and the division-by-zero check is a call to
+`sa_panic`, a side effect that the optimizer may neither drop when the quotient is unused nor hoist out of a branch
+that does not run (`cg6_div_zero_not_speculated`). Deep recursion runs on the large program stack and an overflow is
+a deterministic panic ([Program stack](#runtime-library-runtime)). So every program that terminates prints the same
+output, the same stderr and exits with the same status at every level: the execution suite runs every case at
+`opt.level = 0` and `3` and compares the runs (see [Quality gate](#quality-gate)). Two exceptions (C8):
+
+- with `checks.div_zero = false`, an integer division or modulo by zero is undefined (plain `sdiv` / `srem`); what it
+  does may differ between levels (a `SIGFPE` at one level, an arbitrary value or a removed computation at another);
+- a program that never terminates may stop in different ways: unbounded tail recursion (`return f(n + 1);`)
+  overflows the stack at `opt.level = 0` (`panic: stack overflow`, exit 101, `stack_overflow_tail_o0`) but is a loop
+  that never ends at `opt.level >= 1`, where tail calls are eliminated. Unbounded recursion that cannot become a loop
+  panics with the same message at every level (`stack_overflow_panic`).
 
 ## Command line
 
@@ -319,7 +345,7 @@ SACompiler [options] <file.code> [ast.json]
 |---|---|
 | `-o <path>` | output file (at most once); default: input name without directory and extension (`prog.code` → `prog`, `prog.ll`, `prog.s`, `prog.o`); an input without extension gives `<name>.out`; `-o -` writes IR or assembly to stdout. An output (given or default) or AST JSON path that names an input of the compilation (the source file, a `--config` file, or for executables the runtime library; same file, also through `./`, a symlink or a hard link) is refused before anything is written, like gcc's "input file is the same as output file" (GNU ld would delete the runtime library before failing) |
 | `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
-| `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written |
+| `--stop-after=lex\|parse\|sema\|codegen` | last phase to run; no output file is written. `codegen` includes the `optimize` phase (the IR passes of `opt.level`), so `--stop-after=codegen --dump=llvm` prints the optimized module; only emission and linking are skipped |
 | `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout (comma list without empty items, repeatable) |
 | `--time-phases` | phase timing table on stderr |
 | `-v`, `--verbose` | phase log, configuration, back-end and link command on stderr |
@@ -407,8 +433,9 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   `0 1 2 3`): the runner passes `-C opt.level=<n>` before the case's own flags. Each run must match the directives,
   and the runs must agree with each other (identical stdout, stderr and exit status, so a level that changes a panic
   message fails even when `expect-stderr` only checks part of it). A failing run is reported with its level
-  (`run/x.code [O3]: ...`). A case whose `compile-flags` choose the level (`-C opt.level=<n>` or `-O<n>`) runs once,
-  with that level; `expect-compile-error` cases compile once, and `check-ir` is checked once, against the IR built
+  (`run/x.code [O3]: ...`). A case whose `compile-flags` choose the level (`-C opt.level=<n>`, `-O<n>`, or a `--config` file
+  with an `opt.level` line) runs once, with that level, and the runner adds no `-C opt.level` (which would override
+  the file); `expect-compile-error` cases compile once, and `check-ir` is checked once, against the IR built
   with the case's own flags (so a check-ir case that does not choose a level checks the `opt.level = 0` IR).
 - `compile-flags` is split like a POSIX shell does (`'...'` and `"..."` quote a value with spaces; no expansion). A
   case that runs the program may not set `-o`, `--emit` or `--stop-after` (the runner needs the executable); a case
@@ -485,4 +512,5 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |
+| C8 | the cross-level guarantee of [Optimization levels](#optimization-levels) covers programs that terminate, with `checks.div_zero = true`: a division by zero with `checks.div_zero = false` is undefined, and a program that never terminates may overflow the stack at `opt.level = 0` (exit 101) but loop forever at higher levels, where tail calls become loops |
 | C7 | the semantic analysis looks names up through every enclosing scope, so its time grows with the square of the nesting depth of functions and blocks (20000 nested functions take about 1.4 s in `sema`, against 60 ms in `codegen`). Code generation is linear |
