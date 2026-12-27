@@ -47,8 +47,10 @@ cJSON *checkLocation(Location *Location) {
   cJSON *jsonLocation = cJSON_CreateObject();
   cJSON_AddItemToObject(jsonLocation, "FileName",
                         cJSON_CreateString(Location->fileName));
+  // Location.line counts from 0 (like the lexer); the JSON counts from 1, like
+  // the diagnostics and --dump=tokens
   cJSON_AddItemToObject(jsonLocation, "line",
-                        cJSON_CreateNumber(Location->line));
+                        cJSON_CreateNumber((double)Location->line + 1));
   cJSON_AddItemToObject(jsonLocation, "column",
                         cJSON_CreateNumber(Location->column));
 
