@@ -12,6 +12,22 @@
 const char *keywords[] = {"var",    "print", "if", "int",   "double",
                           "string", "else",  "fn", "return"};
 
+// Keywords are lexed as identifiers: a declaration name must not be one, or
+// the name could never be used (`var int if;`, `fn int print(...)`)
+static void expectDeclarationName(Parser *parser, const char *message) {
+  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
+    parserError(parser, message);
+  }
+  for (size_t i = 0; i < sizeof keywords / sizeof *keywords; i++) {
+    if (tokenValueIs(parser, keywords[i])) {
+      char text[64];
+      snprintf(text, sizeof text, "Keyword '%s' cannot be used as a name\n",
+               keywords[i]);
+      parserError(parser, text);
+    }
+  }
+}
+
 Parser *createParser(LexicalAnalyzer *lexicalAnalyzer) {
   Parser *parser = (Parser *)malloc(sizeof(Parser));
 
@@ -339,9 +355,7 @@ VariableDeclaration *ParserVariableDeclaration(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
-  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
-    parserError(parser, "Expected variable name after type\n");
-  }
+  expectDeclarationName(parser, "Expected variable name after type\n");
 
   Identifier *identifier = createIdentifier(cl(parser), parser->token.value);
 
@@ -444,6 +458,8 @@ ParserFunctionDeclarationStatement(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
+  expectDeclarationName(
+      parser, "Expected identifier on ParserFunctionDeclarationStatement\n");
   if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") == 0) {
     Identifier *identifier = createIdentifier(cl(parser), parser->token.value);
 
@@ -670,9 +686,7 @@ Parameter *ParserParameter(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
-  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
-    parserError(parser, "Expected parameter name after type\n");
-  }
+  expectDeclarationName(parser, "Expected parameter name after type\n");
 
   Identifier *identifier = createIdentifier(cl(parser), parser->token.value);
 
@@ -689,6 +703,10 @@ static ParameterTail *ParserParameterTailUnguarded(Parser *parser) {
     if (checkToken(parser, "TOKEN_TYPE_COMMA") == 0) {
       controlNextToken(parser);
       logToken(parser);
+      // parameter_list = parameter { "," parameter }: no trailing comma
+      if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
+        parserError(parser, "Expected parameter after ','\n");
+      }
       Location *location = cl(parser);
       return createParameterTail(location, parameter,
                                  ParserParameterTail(parser));

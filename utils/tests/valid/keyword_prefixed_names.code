@@ -1,0 +1,5 @@
+// Names that start with or contain a keyword are ordinary identifiers.
+var int iff;
+var string printer;
+fn int returned(int ifx, string fnName) { return ifx; }
+iff = returned(1, "x");

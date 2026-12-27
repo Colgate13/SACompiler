@@ -147,6 +147,9 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Fixed
 
+- Parser: a keyword is no longer accepted as the name of a variable, function or parameter (`var int if;`,
+  `fn int print(int x)`: `Keyword 'if' cannot be used as a name`), and a trailing comma in a parameter list
+  (`fn int f(int a,)`) is a syntax error, as in an argument list.
 - With `-g`, a `CodeGen` error after a block local leaked the local's debug declare record; the record is now
   attached to the local's zero-initializing store instead of the end of the block.
 - Blocks and `if` bodies analyzed only their first statement.

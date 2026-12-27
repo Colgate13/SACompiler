@@ -55,6 +55,10 @@ The lexer does **not** tell keywords from identifiers. The parser compares the t
 
 `var` · `print` · `if` · `int` · `double` · `string` · `else` · `fn` · `return`
 
+A keyword cannot name a variable, a function or a parameter: `var int if;` is the parser error
+`Keyword 'if' cannot be used as a name` (such a name could never be used). Identifiers that only contain a
+keyword (`iff`, `printer`) are ordinary names.
+
 (`program` and `end`, from the first version of the grammar, are no longer keywords and are ordinary identifiers.)
 
 ## Comments
