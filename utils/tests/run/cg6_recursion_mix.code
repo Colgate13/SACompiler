@@ -1,0 +1,30 @@
+// CG6: recursive functions that the optimizer transforms (tail calls,
+// accumulator recursion, inlining); same output at every level
+// expect-output: 75025
+// expect-output: 9
+// expect-output: 61
+// expect-output: 6
+// expect-output: 111
+// expect-output: -1508607568
+// expect-output: 3628800
+fn int fib(int n) { if (n < 2) { return n; } return fib(n - 1) + fib(n - 2); }
+fn int ack(int m, int n) {
+  if (m == 0) { return n + 1; }
+  if (n == 0) { return ack(m - 1, 1); }
+  return ack(m - 1, ack(m, n - 1));
+}
+fn int gcd(int a, int b) { if (b == 0) { return a; } return gcd(b, a % b); }
+fn int collatz(int n, int steps) {
+  if (n == 1) { return steps; }
+  if (n % 2 == 0) { return collatz(n / 2, steps + 1); }
+  return collatz(3 * n + 1, steps + 1);
+}
+fn int sum(int n, int acc) { if (n == 0) { return acc; } return sum(n - 1, acc + n); }
+fn int fact(int n) { if (n <= 1) { return 1; } return n * fact(n - 1); }
+print(fib(25));
+print(ack(2, 3));
+print(ack(2, 29));
+print(gcd(1071, 462) / 3 - 1);
+print(collatz(27, 0));
+print(sum(20000, 0) * 4459);
+print(fact(10));

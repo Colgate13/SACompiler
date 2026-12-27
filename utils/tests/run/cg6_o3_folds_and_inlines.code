@@ -1,0 +1,11 @@
+// CG6: -O3 runs the LLVM new pass manager pipeline default<O3>: the call is
+// inlined, the global is promoted and the whole expression folds to a constant
+// compile-flags: -O3
+// check-ir: define noundef i32 @sa_main()
+// check-ir: call void @sa_print_int(i64 42)
+// check-ir: ret i32 0
+// expect-output: 42
+fn int sq(int x) { return x * x; }
+var int a;
+a = 2;
+print(sq(a) * 10 + 2);

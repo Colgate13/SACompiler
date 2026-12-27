@@ -207,6 +207,30 @@ for level in 0 1 2 3; do
   run -C opt.level=$level -o "opt$level" empty.code; expect "opt.level=$level builds" 0
   check "opt.level=$level executable runs" "$W/opt$level"
 done
+echo "• -O<n> shortcut (CG6)"
+for level in 0 1 2 3; do
+  run -O$level --print-config;  expect "-O$level sets opt.level" 0 "opt.level = $level"
+  run -O$level -o "O$level" empty.code; expect "-O$level builds" 0
+  check "-O$level executable runs" "$W/O$level"
+done
+run -O3 -C opt.level=1 --print-config; expect "-C after -O wins" 0 "opt.level = 1"
+run -C opt.level=1 -O2 --print-config; expect "-O after -C wins" 0 "opt.level = 2"
+printf 'opt.level = 1\n' >"$W/o1.cfg"
+run --config o1.cfg -O3 --print-config; expect "-O overrides --config" 0 "opt.level = 3"
+run -O3 --config o1.cfg --print-config; expect "-O overrides a later --config" 0 "opt.level = 3"
+run -O3 -O0 --print-config;            expect "last -O wins" 0 "opt.level = 0"
+for bad in -O -O4 -Os -Oz -O33 -O-1 -Ofast; do
+  run $bad empty.code; expect "$bad rejected" 1 "unknown optimization option '$bad' (expected -O0, -O1, -O2 or -O3)"
+done
+run --help;                            expect "--help lists -O" 0 "-O0 | -O1 | -O2 | -O3"
+run -O3 --emit=llvm -o - empty.code;   expect "-O3 IR" 0 "define"
+run -v -O2 empty.code;                 expect "-v shows the -O level" 0 "opt.level = 2"
+run --time-phases -O3 empty.code;      expect "--time-phases has an optimize row after codegen" 0 "codegen" "optimize" "emit" "link"
+run --time-phases -O0 empty.code;      expect "--time-phases has an optimize row at -O0" 0 "codegen" "optimize" "emit"
+run -v -O0 empty.code;                 expect "-v at -O0 says no IR pass runs" 0 "[SACompiler] optimize: start" "opt.level = 0 (no IR passes)" "[SACompiler] optimize: done"
+run --time-phases --stop-after=sema empty.code
+check "--stop-after=sema has no optimize row" bash -c "! grep -q '^optimize ' '$TMP/stderr.txt'"
+
 run -C double.bits=16 empty.code;      expect "double.bits=16" 1 "invalid value '16' for 'double.bits' (expected one of: 32, 64)"
 run -C double.bits=128 empty.code;     expect "double.bits=128" 1 "invalid value '128' for 'double.bits'"
 run -C int.bits=0 empty.code;          expect "int.bits=0" 1 "invalid value '0' for 'int.bits'"
@@ -1149,6 +1173,75 @@ if [[ -f "$ASAN_RT" ]] && command -v clang >/dev/null; then
   (cd "$W" && ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS="suppressions=$ROOT/utils/tests/lsan_exec.supp:print_suppressions=0" ./cg5_leak) >"$TMP/leak.txt" 2>&1
   check "cg5: lsan_exec.supp leaves the program clean" bash -c "grep -qx 'n=12.5!' '$TMP/leak.txt' && ! grep -q 'Sanitizer' '$TMP/leak.txt'"
 fi
+
+echo "• CG6: execution runner at several optimization levels"
+# Every case runs at each level of SA_OPT_LEVELS (default "0 3") and the runs
+# must agree. A wrapper compiler that miscompiles at opt.level=3 (it compiles
+# a shifted copy of the case, so a panic reports another line) must be caught
+# by the cross-level comparison even though both runs match the directives.
+REAL_COMPILER="$(cd "$ROOT" && realpath "$COMPILER")"
+cat >"$W/o3_shift.sh" <<SH
+#!/usr/bin/env bash
+args=("\$@")
+case " \$* " in
+*" opt.level=3 "*)
+  src="\${args[\${#args[@]}-1]}"
+  { echo; cat "\$src"; } >"$R/shifted.code"
+  args[\${#args[@]}-1]="$R/shifted.code"
+  ;;
+esac
+exec "$REAL_COMPILER" "\${args[@]}"
+SH
+chmod +x "$W/o3_shift.sh"
+printf '// expect-output: 1\n// expect-exit: 101\n// expect-stderr: division by zero\nvar int z;\nprint(1);\nprint(1 / z);\n' >"$R/cg6_panic.code"
+runner "$R/cg6_panic.code"
+expect "cg6: a panicking case passes at opt.level 0 and 3" 0 "at opt.level 0 3" "1 execution cases passed"
+SACOMPILER="$W/o3_shift.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_panic.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: stderr differing between levels fails the case" 1 "stderr at opt.level=3 differs from opt.level=0"
+# A wrapper that changes int.bits at opt.level=3 changes stdout: the O3 run
+# fails its directives and is named with its level
+cat >"$W/o3_bits.sh" <<SH
+#!/usr/bin/env bash
+case " \$* " in
+*" opt.level=3 "*) exec "$REAL_COMPILER" -C int.bits=8 "\$@" ;;
+esac
+exec "$REAL_COMPILER" "\$@"
+SH
+chmod +x "$W/o3_bits.sh"
+printf '// expect-output: 200\nprint(100 + 100);\n' >"$R/cg6_200.code"
+SACOMPILER="$W/o3_bits.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_200.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: a failing level is named in the report" 1 "cg6_200.code [O3]: stdout differs from the expect-output lines"
+# Levels, pinned cases and invalid settings
+cat >"$W/o_log.sh" <<SH
+#!/usr/bin/env bash
+echo "\$*" >>"$R/o_log.txt"
+exec "$REAL_COMPILER" "\$@"
+SH
+chmod +x "$W/o_log.sh"
+: >"$R/o_log.txt"
+SA_OPT_LEVELS="0 1 2 3" SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_200.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: SA_OPT_LEVELS selects the levels" 0 "at opt.level 0 1 2 3" "1 execution cases passed"
+check "cg6: one compilation per level" test "$(grep -c 'opt.level=' "$R/o_log.txt")" = 4
+printf '// expect-output: 200\n// compile-flags: -O2\nprint(100 + 100);\n' >"$R/cg6_pinned.code"
+: >"$R/o_log.txt"
+SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_pinned.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: a case that chooses its level passes" 0 "1 execution cases passed"
+check "cg6: a case that chooses its level is compiled once, without a runner level" \
+  bash -c "test \$(wc -l <'$R/o_log.txt') = 1 && ! grep -q 'opt.level=' '$R/o_log.txt'"
+printf '// expect-output: 200\n// compile-flags: -C opt.level=1\nprint(100 + 100);\n' >"$R/cg6_pinned_c.code"
+: >"$R/o_log.txt"
+SACOMPILER="$W/o_log.sh" bash "$ROOT/utils/tests/run_exec.sh" "$R/cg6_pinned_c.code" >"$OUT" 2>&1
+code=$?
+expect "cg6: a case with -C opt.level passes" 0 "1 execution cases passed"
+check "cg6: a case with -C opt.level is compiled once" test "$(wc -l <"$R/o_log.txt")" = 1
+SA_OPT_LEVELS="0 4" runner "$R/cg6_200.code"
+expect "cg6: an invalid SA_OPT_LEVELS level is refused" 1 "SA_OPT_LEVELS: invalid level '4'"
+SA_OPT_LEVELS=" " runner "$R/cg6_200.code"
+expect "cg6: an empty SA_OPT_LEVELS is refused" 1 "SA_OPT_LEVELS is empty"
 
 echo
 if [[ $fail -eq 0 ]]; then
