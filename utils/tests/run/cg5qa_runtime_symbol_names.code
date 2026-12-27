@@ -1,0 +1,28 @@
+// User functions and variables named like runtime or libc symbols do not clash
+// with them (fn.<name> / g.<name>); a nested function captures a string.
+// compile-flags: -C opt.level=2 -g
+// expect-output: yx
+// expect-output: user s
+// expect-output: puts m
+// expect-output: o3210|o3210
+// expect-output: 1
+fn string sa_str_concat(string a, string b) { return b + a; }
+fn string strcmp(string a) { return "user " + a; }
+fn int puts(string a) { print("puts " + a); return 0; }
+var string malloc;
+malloc = "m";
+print(sa_str_concat("x", "y"));
+print(strcmp("s"));
+puts(malloc);
+fn string outer(int n) {
+  var string acc;
+  acc = "o";
+  fn string inner(int k) {
+    acc = acc + k;
+    if (k > 0) { return inner(k - 1); }
+    return acc;
+  }
+  return inner(n) + "|" + acc;
+}
+print(outer(3));
+print("o" == "o" + "");

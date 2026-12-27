@@ -1,0 +1,15 @@
+// One literal text is one constant even when it appears at the top level, in a
+// function and in a nested (lambda-lifted) function; "" reuses @.str.empty.
+// compile-flags: -g
+// check-ir: @g.g = internal global ptr @.str.empty
+// check-ir: @.str = private unnamed_addr constant [4 x i8] c"dup\00"
+// expect-output: dupdupdup
+// expect-output: 0
+var string g;
+g = "dup";
+fn string f() {
+  fn string h() { return "dup" + ""; }
+  return h() + "dup" + "";
+}
+print(f() + g + "");
+print("" == g);

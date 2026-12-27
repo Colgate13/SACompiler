@@ -1,0 +1,246 @@
+// Differential case generated against a Python model of the semantics (wrapping
+// int.bits arithmetic, truncating division, byte-wise string comparison,
+// concatenation with decimal int conversion): seed 13, int.bits=32, O3.
+// compile-flags: -C int.bits=32 -C opt.level=3
+// expect-output: 0
+// expect-output: 381906
+// expect-output: 150
+// expect-output: 0
+// expect-output: -1
+// expect-output: 1400
+// expect-output: 882
+// expect-output: 0
+// expect-output: 0
+// expect-output: -92
+// expect-output: 9
+// expect-output: b
+// expect-output: 0
+// expect-output:
+// expect-output: 477972910
+// expect-output: Z
+// expect-output: 332a0
+// expect-output: abc
+// expect-output: b0
+// expect-output: 0
+// expect-output: -1
+// expect-output: 817
+// expect-output: 163ab
+// expect-output: 757
+// expect-output: 1
+// expect-output:
+// expect-output: 172
+// expect-output: 0
+// expect-output: 240
+// expect-output: 0
+// expect-output: 10-1
+// expect-output: a
+// expect-output: 633
+// expect-output: Z419b
+// expect-output: zz532ab1
+// expect-output: 802
+// expect-output: 0
+// expect-output: 0
+// expect-output: 10
+// expect-output: 924
+// expect-output: 1
+// expect-output: 1
+// expect-output: 987
+// expect-output: 985
+// expect-output: 0Z
+// expect-output: 651ab659
+// expect-output: zz-1
+// expect-output: 857ab0821
+// expect-output: 1080aab
+// expect-output: 1530
+// expect-output: zz
+// expect-output: 1
+// expect-output: 493
+// expect-output: a1089812670836a620abc0
+// expect-output: 0
+// expect-output: 626zz
+// expect-output: abc
+// expect-output: 10992626ab9
+// expect-output: 00441
+// expect-output: 910282
+// expect-output: 0ab0866
+// expect-output: 172
+// expect-output: 0
+// expect-output: -1
+// expect-output: zz716
+// expect-output: 1-10786ab
+// expect-output: 1ab
+// expect-output: ab
+// expect-output: ab
+// expect-output: 0
+// expect-output: Z
+// expect-output: 531527521b
+// expect-output: zzb43910
+// expect-output: b-2332973221510
+// expect-output: 657494b908
+// expect-output: abczz
+// expect-output: 0
+// expect-output: 242
+// expect-output:
+// expect-output: 0
+// expect-output: 0
+// expect-output: 981122Zb
+// expect-output: 250
+// expect-output: Z625
+// expect-output: 0010303zz129abc
+// expect-output: 45010
+// expect-output: 205
+// expect-output: 0
+// expect-output: 9
+// expect-output: 987
+// expect-output: 01
+// expect-output: 672zz3229abc123
+// expect-output: 1Z
+// expect-output: 415
+// expect-output: 1
+// expect-output: 233
+// expect-output: abc829
+// expect-output: zz
+// expect-output: 679
+// expect-output: 0-1zz541
+// expect-output: -1-204
+// expect-output: 313b-722abc-1
+// expect-output: 0
+// expect-output: 399
+// expect-output: 592
+// expect-output: 158282a202627
+// expect-output: 487babc1660954
+// expect-output: 0
+// expect-output: Z242Z0
+// expect-output: 819
+// expect-output: 00abc847512b
+// expect-output: 86
+// expect-output: -447
+// expect-output: 180Z-10
+// expect-output: 998
+// expect-output: 942
+// expect-output: 0
+// expect-output: ab
+// expect-output: -1332344
+// expect-output: 4960
+fn string str_id(string s) { return s; }
+fn int int_id(int v) { return v; }
+print((-(!150)));
+print((866 * 441));
+print(150);
+print((-(!(!(!(321 != 608))))));
+print("-1");
+print((380 + ((375 + 644) + (int_id(825) != ("abc" != "ab")))));
+print(882);
+print((((((658 + "") + "b") + ((481 + "") + 508)) >= ("zz" + int_id(700))) / (((310 + 355) + 452) + (("" != "0") * 254))));
+print((!847));
+print(((int_id(546) - (381 + 744)) % ((265 == (int_id(160) + (!472))) + 487)));
+print("9");
+print("b");
+print((-(!96)));
+print("");
+print(str_id(((477 + "9") + (729 + "10"))));
+print(str_id(str_id("Z")));
+print((332 + ("a" + "0")));
+print("abc");
+print((str_id("b") + (!105)));
+print("0");
+print("-1");
+print(817);
+print(("" + ((163 + "") + str_id("ab"))));
+print(int_id(757));
+print(("zz" > ((537 + str_id("a")) + "")));
+print("");
+print(172);
+print(int_id(((((576 + "zz") + "Z") + "9") < str_id("0"))));
+print(240);
+print((!788));
+print(("10" + "-1"));
+print("a");
+print(633);
+print((("Z" + 419) + str_id("b")));
+print(("zz" + ((532 + "ab") + (308 / 169))));
+print(802);
+print(((("9" + ((172 == 364) + (!755))) + (!int_id((-403)))) >= (((211 + 694) + "Z") + "zz")));
+print("0");
+print(str_id("10"));
+print(int_id(924));
+print(int_id(int_id((((970 < 244) + (208 + "b")) < (626 + ("abc" + 617))))));
+print(int_id((!((275 - 647) / 434))));
+print(987);
+print(985);
+print(str_id(((-(("" + "-1") > ("Z" + 276))) + "Z")));
+print(str_id((((428 + 223) + "ab") + 659)));
+print((str_id("zz") + (-int_id(("9" != (731 + "abc"))))));
+print((((857 + "ab") + (!545)) + int_id(821)));
+print(str_id(((99 + 981) + ("a" + "ab"))));
+print(int_id(((29 > 905) + int_id((838 + 692)))));
+print(str_id("zz"));
+print(int_id((str_id("a") >= ("-1" + ("9" + (548 + 592))))));
+print(493);
+print((((("a" + ("10" + 898)) + ("-1" <= "-1")) + 267) + (((str_id("0") + 836) + ("a" + (620 + "abc"))) + (!("-1" != ("9" + 796))))));
+print(((!715) >= 584));
+print((626 + "zz"));
+print("abc");
+print((str_id(("10" + 992)) + (((353 + 273) + "ab") + "9")));
+print(((!661) + ("0" + int_id(441))));
+print((("9" + ("" + str_id("10"))) + 282));
+print((str_id(((!674) + "ab")) + ("0" + (int_id(654) + 212))));
+print(172);
+print((!(-383)));
+print("-1");
+print(str_id(str_id(("zz" + 716))));
+print(((((("10" + "-1") > ("b" + 788)) > (-(102 + 420))) + str_id("-1")) + (((130 + "-1") == ("-1" + ("Z" + 395))) + (786 + "ab"))));
+print(str_id(((!((965 <= 840) != (!954))) + "ab")));
+print("ab");
+print("ab");
+print((!(int_id((!49)) != (265 + 630))));
+print("Z");
+print((((!int_id(342)) + (531 + (!936))) + (527 + str_id((521 + "b")))));
+print((("zz" + ("b" + 439)) + "10"));
+print((str_id(((str_id("b") + (-23)) + (442 * 746))) + (215 + "10")));
+print(((657 + (494 + "b")) + (908 + "")));
+print((("abc" + "zz") + ""));
+print((((((230 + 285) * int_id(712)) + ((!720) + (525 + 886))) + ("0" + str_id("ab"))) >= str_id((("a" + "") + (!811)))));
+print(242);
+print("");
+print((!655));
+print(((-215) / int_id(769)));
+print((("" + ((585 + 396) + (122 + "Z"))) + "b"));
+print(250);
+print((("" + "Z") + 625));
+print(("0" + (((!190) + "10") + ((303 + "zz") + (129 + "abc")))));
+print((450 + "10"));
+print(205);
+print(int_id((str_id("10") >= ("10" + "0"))));
+print(str_id("9"));
+print(987);
+print(("0" + ((((!133) + int_id(164)) + "abc") != (str_id("abc") + "abc"))));
+print((672 + ((("zz" + (799 - 477)) + str_id(("9" + "abc"))) + (124 + (-("a" <= "zz"))))));
+print((int_id(("" < (348 + "b"))) + "Z"));
+print((415 + (!(int_id(147) * 709))));
+print(((53 != ((-(69 + 335)) + ("0" < (521 + "10")))) != (-(((220 + "Z") == "0") != 338))));
+print(233);
+print(str_id(str_id((str_id("abc") + 829))));
+print("zz");
+print((679 + ((!(int_id(512) + 149)) % (-736))));
+print(((!(((167 % 166) < (-55)) + 491)) + (("-1" + "zz") + (219 + 322))));
+print(("-1" + (str_id("") + int_id((-204)))));
+print(str_id(((int_id(313) + str_id("b")) + ((-722) + ("abc" + "-1")))));
+print((!204));
+print(399);
+print(592);
+print((((175 + (478 + 929)) + (82 + ("a" + 202))) + 627));
+print(((("-1" <= "a") + 486) + ("b" + (("abc" + 166) + ("0" + 954)))));
+print(((444 + (298 * 627)) * (!(374 % 514))));
+print((("Z" + ((104 + 138) + (!928))) + ("Z" + (189 / (200 + 870)))));
+print(819);
+print((("Z" < (684 + "a")) + ((("0" < "0") + "abc") + (847 + (512 + "b")))));
+print(86);
+print(((18 - (193 * (413 * 861))) % 668));
+print((str_id(((180 + "Z") + "-1")) + "0"));
+print(int_id(998));
+print(942);
+print((!223));
+print("ab");
+print((("-1" + 332) + 344));
+print(str_id(((-(-int_id(496))) + "0")));

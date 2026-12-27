@@ -1,0 +1,24 @@
+// Strings of 50000 bytes built by recursion: equality and ordering compare all
+// the bytes, a deep recursion returns a string, and 100000 frames are fine.
+// expect-output: 1
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: ababab
+// expect-output: s .
+// expect-output: depth 100000
+fn string rep(string s, int n) {
+  if (n == 0) { return ""; }
+  return s + rep(s, n - 1);
+}
+var string big;
+big = rep("0123456789", 5000);
+print(big == rep("0123456789", 5000));
+print(big > rep("0123456789", 4999));
+print(rep("0123456789", 4999) + "X" > big);
+print(big == rep("0123456789", 4999) + "012345678");
+print(rep("ab", 3));
+fn string sdepth(int n) { if (n == 0) { return "."; } return sdepth(n - 1); }
+print("s " + sdepth(100000));
+fn int depth(int n) { if (n == 0) { return 0; } return 1 + depth(n - 1); }
+print("depth " + depth(100000));

@@ -1,0 +1,35 @@
+// Narrow ints wrap before they are converted for a concatenation (sign-extended
+// to int64_t for sa_int_to_str), with a float double, at int.bits=16, O3.
+// compile-flags: -C int.bits=16 -C double.bits=32 -C opt.level=3
+// expect-output: x=128
+// expect-output: x=127
+// expect-output: m=254
+// expect-output: neg=-128
+// expect-output: call=128
+// expect-output: div=-3 mod=-1
+// expect-output: f=16777216.0
+// expect-output: f=0.3
+// expect-output: f=0.33333334,0.6666667
+// expect-output: cmp=1
+// expect-output: big=3.4028235e+38
+// expect-output: over=inf
+var int x;
+x = 127;
+x = x + 1;
+print("x=" + x);
+x = x - 1;
+print("x=" + x);
+print("m=" + (x * 2));
+print("neg=" + (0 - x - 1));
+fn int id(int v) { return v; }
+print("call=" + id(x + 1));
+print("div=" + (0 - 7) / 2 + " mod=" + (0 - 7) % 2);
+var double f;
+f = 16777217.0;
+print("f=" + f);
+f = 0.1 + 0.2;
+print("f=" + f);
+print("f=" + 1 / 3.0 + "," + 2 / 3.0);
+print("cmp=" + (f == 0.3));
+print("big=" + 340282346638528859811704183484516925440.0);
+print("over=" + 340282346638528859811704183484516925440.0 * 2);

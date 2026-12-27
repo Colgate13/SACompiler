@@ -1,0 +1,23 @@
+// Concatenation with promoted values: an int returned as double prints with a
+// fractional digit, a double comparison converts as int 0/1. Same output with
+// int.bits=16, double.bits=32 at O3.
+// compile-flags: -C opt.level=3 -C double.bits=32 -C int.bits=16
+// expect-output: a1
+// expect-output: a3.5
+// expect-output: a12.5
+// expect-output: [h=2.0]
+// expect-output: [h=2.5]
+// expect-output: [3.0]3.5
+// expect-output: dd=3.0,1
+fn double half(int n) { return n / 2; }
+fn double halfd(double n) { return n / 2; }
+fn string show(string s) { return "[" + s + "]"; }
+print("a" + (1.5 < 2.0));
+print("a" + (1 + 2.5));
+print("a" + 1 + 2.5);
+print(show("h=" + half(5)));
+print(show("h=" + halfd(5)));
+print(show(half(7) + "") + halfd(7));
+var double dd;
+dd = 3;
+print("dd=" + dd + "," + (dd == 3));
