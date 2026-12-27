@@ -1466,6 +1466,104 @@ check "cg7: the line table has rows for source lines 4 and 14" bash -c "
   awk '/name: \"cg7.code\"/ {f=1} f && /^0x/ {print \$2}' '$OUT' | grep -qx 4 &&
   awk '/name: \"cg7.code\"/ {f=1} f && /^0x/ {print \$2}' '$OUT' | grep -qx 14"
 
+
+echo "• CG7 QA: dump and debug info edge cases"
+# empty source: the token dump is only the end token, every dump stays valid
+: >"$W/cg7q_empty.code"
+run --stop-after=lex --dump=tokens cg7q_empty.code
+expect "cg7 QA: --dump=tokens of an empty file" 0
+check "cg7 QA: an empty file's tokens are exactly '1:1 END <eof>'" test "$(cat "$STDOUT")" = "1:1	TOKEN_TYPE_END	<eof>"
+run --stop-after=sema --dump=ast,typed-ast cg7q_empty.code; expect "cg7 QA: AST dumps of an empty file" 0
+check "cg7 QA: an empty file's AST dumps are two JSON documents" python3 -c '
+import json, sys
+t = open(sys.argv[1]).read(); dec = json.JSONDecoder(); docs = []; i = 0
+while i < len(t):
+    if t[i].isspace(): i += 1; continue
+    o, i = dec.raw_decode(t, i); docs.append(o)
+sys.exit(0 if len(docs) == 2 else 1)' "$STDOUT"
+run --stop-after=parse --dump=ast cg7q_empty.code; cp "$STDOUT" "$W/cg7q_empty.json"
+# the root (program) Location is created at 1:1 and must print as line 1
+check "cg7 QA: an empty file's AST root location is line 1, not past the file" json_check "$W/cg7q_empty.json" 'lines(d) == {1}'
+printf 'var int x;\nx = 1;\n' >"$W/cg7q_root.code"
+run --stop-after=parse --dump=ast cg7q_root.code; cp "$STDOUT" "$W/cg7q_root.json"
+check "cg7 QA: the AST root Location is 1:1" json_check "$W/cg7q_root.json" 'd["Location"]["line"] == 1 and d["Location"]["column"] == 1'
+run --stop-after=codegen --dump=llvm -g cg7q_empty.code; expect "cg7 QA: -g IR of an empty file" 0 "!DICompileUnit(" "!DISubprogram(name: \"sa_main\""
+cp "$STDOUT" "$W/cg7q_empty.ll"
+check "cg7 QA: llvm-as accepts the -g IR of an empty file" "$LLVM_BIN/llvm-as" "$W/cg7q_empty.ll" -o /dev/null
+
+# CRLF line endings count lines like LF in the tokens, the AST and the DWARF lines
+printf 'var int x;\r\nx = 1;\r\nprint(x);\r\n' >"$W/cg7q_crlf.code"
+run --stop-after=lex --dump=tokens cg7q_crlf.code
+expect "cg7 QA: CRLF tokens count lines from 1" 0 "2:1	TOKEN_TYPE_IDENTIFIER	x" "3:1	TOKEN_TYPE_IDENTIFIER	print"
+run --stop-after=parse --dump=ast cg7q_crlf.code; cp "$STDOUT" "$W/cg7q_crlf.json"
+check "cg7 QA: CRLF AST lines are 1..3" json_check "$W/cg7q_crlf.json" 'min(lines(d)) == 1 and {2, 3} <= lines(d)'
+run --stop-after=codegen --dump=llvm -g cg7q_crlf.code
+check "cg7 QA: CRLF -g IR has DILocations for lines 2 and 3 only past 1" bash -c "
+  test \"\$(grep -o 'DILocation(line: [0-9]*' '$STDOUT' | sort -u | tr '\n' ' ')\" = 'DILocation(line: 1 DILocation(line: 2 DILocation(line: 3 '"
+
+# a string with a tab: the value field keeps the bytes after the second tab
+printf 'var string s;\ns = "a\tb";\nprint(s);\n' >"$W/cg7q_tab.code"
+run --stop-after=lex --dump=tokens cg7q_tab.code; expect "cg7 QA: --dump=tokens with a tab in a string" 0
+check "cg7 QA: a tab inside a string is kept verbatim in the value field" bash -c "grep -qxF '2:5	TOKEN_TYPE_STRING	\"a	b\"' '$STDOUT'"
+
+# failing phases: dumps of the phases that succeeded only
+printf 'var int x;\nx = 1 $ 2;\n' >"$W/cg7q_lerr.code"
+run --stop-after=lex --dump=tokens cg7q_lerr.code
+expect "cg7 QA: a lexical error stops --dump=tokens" 1 "Invalid character '\$'"
+check "cg7 QA: tokens before a lexical error are printed, no END token" bash -c "grep -qx '2:5	TOKEN_TYPE_NUMBER	1' '$STDOUT' && ! grep -q TOKEN_TYPE_END '$STDOUT'"
+printf 'var int x;\nx = ;\n' >"$W/cg7q_perr.code"
+run --stop-after=sema --dump=ast,typed-ast cg7q_perr.code; expect "cg7 QA: a parse error with AST dumps" 1 "Expected number"
+check "cg7 QA: a parse error prints no AST" test ! -s "$STDOUT"
+printf 'var int x;\ny = 1;\n' >"$W/cg7q_serr.code"
+run --stop-after=sema --dump=ast,typed-ast cg7q_serr.code; expect "cg7 QA: a semantic error with AST dumps" 1 "Variable 'y' not declared"
+cp "$STDOUT" "$W/cg7q_serr.json"
+check "cg7 QA: a semantic error prints the untyped AST only (one JSON document)" json_check "$W/cg7q_serr.json" 'types(d) <= {"unknown"}'
+run --stop-after=codegen --dump=llvm,asm cg7q_serr.code; expect "cg7 QA: a semantic error with IR dumps" 1
+check "cg7 QA: a semantic error prints no IR or assembly" test ! -s "$STDOUT"
+
+# -g in a subdirectory: DIFile is the base name plus the absolute directory
+mkdir -p "$W/cg7q_dir"
+cat >"$W/cg7q_dir/f.code" <<'EOF'
+var int g;
+fn int sq(int v) {
+  var int r;
+  r = v * v;
+  return r;
+}
+g = sq(5);
+print(g);
+EOF
+run --stop-after=codegen --dump=llvm -g cg7q_dir/f.code
+expect "cg7 QA: -g DIFile in a subdirectory" 0 "!DIFile(filename: \"f.code\", directory: \"$W/cg7q_dir\")" \
+  "!DILocalVariable(name: \"r\", scope:" "!DISubprogram(name: \"sq\", scope:"
+cp "$STDOUT" "$W/cg7q_f.ll"
+check "cg7 QA: -g the multiply in sq carries a line-4 location" python3 -c '
+import re, sys
+t = open(sys.argv[1]).read()
+m = re.search(r"= mul [^\n]*!dbg (![0-9]+)", t)
+sys.exit(0 if m and re.search("^%s = !DILocation\\(line: 4," % re.escape(m.group(1)), t, re.M) else 1)' "$W/cg7q_f.ll"
+run -g --emit=llvm -o cg7q_f_emit.ll cg7q_dir/f.code; expect "cg7 QA: -g --emit=llvm" 0
+check "cg7 QA: -g --emit=llvm equals -g --dump=llvm" cmp -s "$W/cg7q_f_emit.ll" "$W/cg7q_f.ll"
+run -g --emit=asm -o cg7q_f.s cg7q_dir/f.code; expect "cg7 QA: -g --emit=asm" 0
+check "cg7 QA: -g assembly has .file 0 and .loc rows for line 4" bash -c "grep -q '^	\.file	0 \"$W/cg7q_dir\" \"f.code\"' '$W/cg7q_f.s' && grep -qE '^	\.loc	0 4 ' '$W/cg7q_f.s'"
+check "cg7 QA: llvm-mc assembles the -g assembly" "$LLVM_BIN/llvm-mc" -filetype=obj "$W/cg7q_f.s" -o /dev/null
+run -g -O3 --emit=obj -o cg7q_f3.o cg7q_dir/f.code; expect "cg7 QA: -g -O3 object" 0
+"$LLVM_BIN/llvm-dwarfdump" --verify "$W/cg7q_f3.o" >"$OUT" 2>&1
+code=$?
+expect "cg7 QA: llvm-dwarfdump --verify accepts the -g -O3 object" 0 "No errors."
+
+# option spellings: repeated --dump equals the comma list; -v and --time-phases together
+run --stop-after=codegen --dump=llvm --dump=asm cg7q_dir/f.code; cp "$STDOUT" "$W/cg7q_rep.txt"
+run --stop-after=codegen --dump=llvm,asm cg7q_dir/f.code
+check "cg7 QA: repeated --dump equals the comma list" cmp -s "$STDOUT" "$W/cg7q_rep.txt"
+run --stop-after=parse cg7q_dir/f.code cg7q_p.json; expect "cg7 QA: AST JSON file at --stop-after=parse" 0
+run --stop-after=parse --dump=ast cg7q_dir/f.code
+check "cg7 QA: the AST JSON file at --stop-after=parse equals --dump=ast" cmp -s "$STDOUT" "$W/cg7q_p.json"
+run -v --time-phases --stop-after=sema cg7q_dir/f.code; expect "cg7 QA: -v with --time-phases" 0 "[SACompiler] sema: done (" "phase         time (ms)"
+check "cg7 QA: the timing table comes after the last -v line" python3 -c '
+import sys
+t = open(sys.argv[1]).read()
+sys.exit(0 if t.index("[SACompiler] sema: done") < t.index("phase         time") < t.index("total") else 1)' "$TMP/stderr.txt"
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"
