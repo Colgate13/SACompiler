@@ -169,7 +169,8 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 ### Fixed
 
 - AST JSON (`--dump=ast`, `--dump=typed-ast`, the 2nd positional file): `line` counts from 1, like the diagnostics
-  and `--dump=tokens` (it counted from 0).
+  and `--dump=tokens` (it counted from 0). The program root is at line 1 too (it was line 2, past the end of an
+  empty file).
 - Parser: a keyword is no longer accepted as the name of a variable, function or parameter (`var int if;`,
   `fn int print(int x)`: `Keyword 'if' cannot be used as a name`), and a trailing comma in a parameter list
   (`fn int f(int a,)`) is a syntax error, as in an argument list.

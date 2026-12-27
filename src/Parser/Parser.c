@@ -153,7 +153,7 @@ int parserDepthLimitForStack(size_t stackBytes) {
  */
 void ParserProgram(Parser *parser) {
   parser->ast->program =
-      createProgram(createLocation(parser->lexicalAnalyzer->filePath, 1, 1));
+      createProgram(createLocation(parser->lexicalAnalyzer->filePath, 0, 1));
 
   /**
    * @note Using LookHead to get the first token without consuming it. I can
