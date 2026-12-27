@@ -1,0 +1,13 @@
+// Unbounded recursion that no optimization level can turn into a loop
+// overflows the program stack (SA_RT_STACK_SIZE) at every level. The runtime
+// reports it like a panic: the output printed so far is flushed, stderr says
+// "panic: stack overflow" and the exit status is 101 (not a SIGSEGV, 139).
+// expect-output: before
+// expect-stderr: panic: stack overflow
+// expect-exit: 101
+fn int r(int n) {
+  return r(n + 1) * 3 % 7;
+}
+print("before");
+print(r(0));
+print("after");

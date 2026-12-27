@@ -22,12 +22,25 @@
 #ifndef SA_RT_H
 #define SA_RT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define SA_RT_ABI_VERSION 1
 
 /* Exit status of a program stopped by sa_panic. */
 #define SA_RT_PANIC_EXIT 101
+
+/*
+ * Stack of the thread that runs sa_main. The language iterates by recursion,
+ * so the stack is large: 1 GiB on 64-bit targets (256 MiB on 32-bit ones),
+ * reserved without committing memory. Overflowing it is a panic
+ * ("panic: stack overflow", exit SA_RT_PANIC_EXIT), not a SIGSEGV.
+ */
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define SA_RT_STACK_SIZE ((size_t)1 << 30)
+#else
+#define SA_RT_STACK_SIZE ((size_t)256 << 20)
+#endif
 
 /* Defined by the generated code. Its return value is the process exit code. */
 int32_t sa_main(void);

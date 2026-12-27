@@ -1,0 +1,14 @@
+// Unbounded tail recursion at opt.level 0 keeps every frame and overflows the
+// program stack: a "stack overflow" panic, exit 101. At opt.level 3 the tail
+// call becomes a loop and the program never ends, so this case pins level 0
+// (docs/codegen.md, Optimization levels: non-terminating programs are outside
+// the cross-level guarantee).
+// compile-flags: -O0
+// expect-output: start
+// expect-stderr: panic: stack overflow
+// expect-exit: 101
+fn int r(int n) {
+  return r(n + 1);
+}
+print("start");
+print(r(0));
