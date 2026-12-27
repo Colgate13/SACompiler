@@ -1,0 +1,17 @@
+// Strings with a narrow int, a float double, the optimizer at O3 and debug
+// info together: conversions, pooled literals, comparisons and calls.
+// compile-flags: -C int.bits=16 -C double.bits=32 -C opt.level=3 -g
+// expect-output: n=-32768
+// expect-output: f=0.1 t=0.33333334
+// expect-output: same
+// expect-output: abcabc
+// expect-output: 1
+var int n;
+n = 32767;
+n = n + 1;
+print("n=" + n);
+print("f=" + 0.1 + " t=" + 1 / 3.0);
+fn string twice(string x) { return x + x; }
+if ("abc" == "abc") { print("same"); }
+print(twice("abc"));
+print(twice("abc") > "abc");

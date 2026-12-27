@@ -1,0 +1,18 @@
+// The bytes between the quotes are kept as written: there are no escapes, so
+// a backslash is an ordinary byte; comment markers inside a string are text;
+// UTF-8 bytes pass through untouched. A string cannot contain a double
+// quote: "\" is the one-byte string \.
+// expect-output: a\nb\t c
+// expect-output: # not a comment // nor this /* nor this */
+// expect-output: it's quoted, no double quote inside
+// expect-output: ção ü 日本 😀
+// expect-output: !@$%^&*()[]{};:,.<>?|~`=-_+
+// expect-output:    leading and trailing spaces   |
+// expect-output: 1
+print("a\nb\t c");
+print("# not a comment // nor this /* nor this */");
+print("it's " + "quoted" + ", no double quote inside");
+print("ção ü 日本 😀");
+print("!@$%^&*()[]{};:,.<>?|~`=-_+");
+print("   leading and trailing spaces   " + "|");
+print("\" == "\");

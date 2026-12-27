@@ -1,0 +1,2 @@
+// expect: invalid operation on strings
+var string s; s = "a" + 1 - 2;
