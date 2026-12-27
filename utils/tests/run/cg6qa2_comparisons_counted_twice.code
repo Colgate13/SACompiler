@@ -1,0 +1,13 @@
+// CG6 QA2: comparison results are int 0/1 values the optimizer must keep
+// exact when they are added, multiplied and negated
+// expect-output: 2
+// expect-output: -1
+// expect-output: 0
+// expect-output: 3
+fn int lt(int x, int y) { return (x < y) + (x < y); }
+fn int neg(int x, int y) { return -(x <= y); }
+fn int prod(int x, int y) { return (x == y) * (x != y); }
+print(lt(1, 2));
+print(neg(2, 2));
+print(prod(4, 4));
+print((1 < 2) + (2 >= 2) + (3 != 4));

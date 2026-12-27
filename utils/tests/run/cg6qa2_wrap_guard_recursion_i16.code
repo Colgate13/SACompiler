@@ -1,0 +1,10 @@
+// CG6 QA2: the same wrap guard with int.bits = 16, 32768 frames at opt.level 0
+// compile-flags: -C int.bits=16
+// expect-output: 32767
+fn int up(int x) {
+  if (x + 1 > x) {
+    return up(x + 1);
+  }
+  return x;
+}
+print(up(0));

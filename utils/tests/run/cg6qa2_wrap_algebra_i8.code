@@ -1,0 +1,19 @@
+// CG6 QA2: identities that only hold without overflow must not be applied:
+// x * 2 / 2 == x, -x < 0 for x < 0, x - 1 < x, (x + y) - y == x after a wrap
+// compile-flags: -C int.bits=8
+// expect-output: 0
+// expect-output: -28
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: -128
+fn int half_of_double(int x) { return x * 2 / 2; }
+fn int neg_is_negative(int x) { return -x < 0; }
+fn int dec_is_less(int x) { return x - 1 < x; }
+fn int add_sub(int x, int y) { return (x + y) - y; }
+print(half_of_double(100) == 100);
+print(half_of_double(100));
+print(neg_is_negative(-128));
+print(dec_is_less(-128));
+print(add_sub(120, 100) == 120);
+print(-128 * -1);

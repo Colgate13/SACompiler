@@ -1,0 +1,16 @@
+// CG6 QA2: no fast-math at any level: x == x is false and x != x true for a
+// NaN, and x - x is not folded to 0.0 for an infinity
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+fn double make_nan(double z) { return z / z; }
+fn double sub_self(double x) { return x - x; }
+var double n;
+n = make_nan(0.0);
+print(n == n);
+print(n != n);
+print(n < n + 1.0);
+print(sub_self(1.0 / 0.0) == 0.0);
+print(sub_self(1.0 / 0.0) != sub_self(1.0 / 0.0));

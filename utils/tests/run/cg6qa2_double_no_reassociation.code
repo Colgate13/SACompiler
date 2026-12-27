@@ -1,0 +1,17 @@
+// CG6 QA2: IEEE order of evaluation is kept: (a + 1.0) - a is 0.0 for
+// a = 1e16, (0.1 + 0.2) + 0.3 differs from 0.1 + (0.2 + 0.3), and x * 0.0
+// keeps the sign of zero
+// expect-output: 0.0
+// expect-output: 1
+// expect-output: 0.6000000000000001
+// expect-output: 0.6
+// expect-output: -0.0
+fn double f(double a) { return (a + 1.0) - a; }
+fn double left(double a, double b, double c) { return (a + b) + c; }
+fn double right(double a, double b, double c) { return a + (b + c); }
+fn double times_zero(double x) { return x * 0.0; }
+print(f(10000000000000000.0));
+print(left(0.1, 0.2, 0.3) != right(0.1, 0.2, 0.3));
+print(left(0.1, 0.2, 0.3));
+print(right(0.1, 0.2, 0.3));
+print(times_zero(-1.0));

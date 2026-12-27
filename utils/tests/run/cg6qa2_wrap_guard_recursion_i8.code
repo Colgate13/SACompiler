@@ -1,0 +1,16 @@
+// CG6 QA2: 'x + 1 > x' is false only when x + 1 wraps; without nsw the
+// optimizer may not fold it to true, so the recursion stops at INT_MAX
+// (the 128 calls wrap the counter to -128)
+// compile-flags: -C int.bits=8
+// expect-output: 127
+// expect-output: -128
+var int calls;
+fn int up(int x) {
+  calls = calls + 1;
+  if (x + 1 > x) {
+    return up(x + 1);
+  }
+  return x;
+}
+print(up(0));
+print(calls);
