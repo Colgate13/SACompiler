@@ -7,6 +7,8 @@
 #   make test-cli      command line, configuration and observability
 #   make test-runtime  runtime unit tests (built with ASan + UBSan)
 #   make test-run      compile, run and check the output of utils/tests/run/
+#   make test-run-sanitized  the execution suite linked with a runtime built
+#                      with ASan + UBSan (part of test-asan)
 #   make check         the full quality gate (warnings as errors, every suite,
 #                      sanitizers, formatting and documentation)
 #   make docs          regenerate docs/ (needs python3, graphviz, imagemagick)
@@ -62,10 +64,15 @@ RUNTIME_HEADERS = runtime/include/sa_rt.h
 RUNTIME_OBJECTS = $(RUNTIME_SOURCES:runtime/%.c=$(BIN_DIR)/runtime/%.o)
 RUNTIME_LIB     = $(BIN_DIR)/libsa_rt.a
 RUNTIME_TEST    = utils/tests/runtime/test_sa_rt.c
+# The runtime built with ASan + UBSan: generated programs linked with it (by a
+# sanitizing linker driver) have every runtime call checked
+ASAN_RUNTIME_OBJECTS = $(RUNTIME_SOURCES:runtime/%.c=$(ASAN_DIR)/runtime/%.o)
+ASAN_RUNTIME_LIB     = $(ASAN_DIR)/libsa_rt.a
 
 FORMAT_FILES = $(SOURCES) $(HEADERS) $(RUNTIME_SOURCES) $(RUNTIME_HEADERS) $(RUNTIME_TEST)
 
 .PHONY: all asan test test-asan test-frontend test-cli test-runtime test-run \
+        test-run-sanitized \
         check docs docs-check format format-check clean
 
 all: $(TARGET) $(RUNTIME_LIB)
@@ -96,6 +103,14 @@ $(RUNTIME_LIB): $(RUNTIME_OBJECTS)
 	rm -f $@
 	ar rcs $@ $^
 
+$(ASAN_DIR)/runtime/%.o: runtime/%.c $(RUNTIME_HEADERS)
+	mkdir -p $(ASAN_DIR)/runtime
+	$(CC) $(ASAN_CFLAGS) $(SANITIZE) -std=c11 -O1 -fPIC -c -o $@ $<
+
+$(ASAN_RUNTIME_LIB): $(ASAN_RUNTIME_OBJECTS)
+	rm -f $@
+	ar rcs $@ $^
+
 $(BIN_DIR):
 	mkdir -p $@
 
@@ -114,9 +129,16 @@ test-runtime: $(BIN_DIR)
 test-run: all
 	bash utils/tests/run_exec.sh
 
+# Programs are compiled by the plain compiler and linked with the sanitized
+# runtime; utils/tests/run_exec.sh fails a case on any sanitizer report
+test-run-sanitized: all $(ASAN_RUNTIME_LIB)
+	SA_RUNTIME=$(CURDIR)/$(ASAN_RUNTIME_LIB) SA_EXEC_SANITIZE=1 \
+	  SA_EXEC_LINKER='$(CC) -fsanitize=address,undefined' \
+	  bash utils/tests/run_exec.sh
+
 test: test-frontend test-cli test-runtime test-run
 
-test-asan: asan
+test-asan: asan test-run-sanitized
 	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/run.sh
 	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/cli.sh
 	SACOMPILER=$(ASAN_TARGET) SA_RUNTIME=$(CURDIR)/$(RUNTIME_LIB) ASAN=1 bash utils/tests/run_exec.sh

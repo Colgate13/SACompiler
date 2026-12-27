@@ -1126,6 +1126,30 @@ if command -v gdb >/dev/null; then
     "inner (b=5) at cg4_gdb.code:5" "outer (a=1000) at cg4_gdb.code:8" "\$1 = 5" "\$2 = 10" "1105"
 fi
 
+# CG5: literals with the same bytes share one constant: 20000 prints of the
+# same literal and 2000 distinct ones give 2001 constants plus "" (.str.empty)
+python3 -c "
+lines = ['print(\"same\");'] * 20000 + ['print(\"v%d\");' % i for i in range(2000)] + ['print(\"\");']
+open('$W/cg5_pool.code', 'w').write('\n'.join(lines) + '\n')"
+trun 120 --stop-after=codegen --dump=llvm cg5_pool.code
+expect "cg5: 22001 string literals compile" 0
+check "cg5: one constant per distinct literal" test "$(grep -c '^@\.str' "$STDOUT")" = 2002
+check "cg5: the repeated literal is defined once" test "$(grep -c 'c"same\\00"' "$STDOUT")" = 1
+
+# CG5: a program linked with the sanitized runtime (make test-run-sanitized)
+# reports the run-time string leaks (C1) without utils/tests/lsan_exec.supp
+# and is clean with it, so the execution gate does detect runtime errors
+ASAN_RT="$ROOT/bin/asan/libsa_rt.a"
+if [[ -f "$ASAN_RT" ]] && command -v clang >/dev/null; then
+  printf 'var string s;\ns = "n=" + 1 + 2.5;\nprint(s + "!");\n' >"$W/cg5_leak.code"
+  run --linker='clang -fsanitize=address,undefined' --runtime="$ASAN_RT" -o cg5_leak cg5_leak.code
+  expect "cg5: link with the sanitized runtime" 0
+  (cd "$W" && ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS=print_suppressions=0 ./cg5_leak) >"$TMP/leak.txt" 2>&1
+  check "cg5: unsuppressed run-time strings are reported as leaks" grep -q 'ERROR: LeakSanitizer' "$TMP/leak.txt"
+  (cd "$W" && ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS="suppressions=$ROOT/utils/tests/lsan_exec.supp:print_suppressions=0" ./cg5_leak) >"$TMP/leak.txt" 2>&1
+  check "cg5: lsan_exec.supp leaves the program clean" bash -c "grep -qx 'n=12.5!' '$TMP/leak.txt' && ! grep -q 'Sanitizer' '$TMP/leak.txt'"
+fi
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

@@ -7,6 +7,13 @@
 #   bash utils/tests/run_exec.sh <file>...   # only the given cases
 #   SA_RUN_DIR=<dir> bash utils/tests/run_exec.sh   # the cases in <dir>
 #   ASAN=1 bash utils/tests/run_exec.sh      # sanitizer compiler, see utils/tests/lib.sh
+#   SA_EXEC_SANITIZE=1 SA_RUNTIME=bin/asan/libsa_rt.a bash utils/tests/run_exec.sh
+#                                            # sanitized programs (make test-run-sanitized):
+#                                            # links with --linker="$SA_EXEC_LINKER" (default
+#                                            # 'clang -fsanitize=address,undefined') and fails a
+#                                            # case on any sanitizer report of the program; the
+#                                            # run-time string leaks (C1) are suppressed by
+#                                            # utils/tests/lsan_exec.supp
 #
 # Directives are comment lines anywhere in the case (they are valid source, so
 # line numbers are not shifted):
@@ -44,6 +51,12 @@ if [[ "${1:-}" == "-v" ]]; then
 fi
 
 COMPILER="$(sacompiler_path)" || exit 1
+EXEC_SANITIZE="${SA_EXEC_SANITIZE:-0}"
+EXEC_FLAGS=()
+if [[ $EXEC_SANITIZE == 1 ]]; then
+  # Before the case's own flags, so a case that chooses its linker keeps it
+  EXEC_FLAGS=("--linker=${SA_EXEC_LINKER:-clang -fsanitize=address,undefined}")
+fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -155,7 +168,7 @@ run_case() { # file
   fi
 
   rm -f "$exe"
-  sa_compile "$COMPILER" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
+  sa_compile "$COMPILER" "${EXEC_FLAGS[@]}" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
   local compile_code=$?
 
   if compile_timed_out "$compile_code"; then
@@ -201,8 +214,19 @@ run_case() { # file
   fi
 
   local stdout="$TMP/stdout.txt" stderr="$TMP/stderr.txt" expected="$TMP/expected.txt"
-  timeout 10 "$exe" >"$stdout" 2>"$stderr"
+  if [[ $EXEC_SANITIZE == 1 ]]; then
+    ASAN_OPTIONS="detect_leaks=1:abort_on_error=0:malloc_context_size=30" \
+      LSAN_OPTIONS="suppressions=$ROOT/utils/tests/lsan_exec.supp:print_suppressions=0" \
+      UBSAN_OPTIONS="print_stacktrace=1" \
+      timeout 10 "$exe" >"$stdout" 2>"$stderr"
+  else
+    timeout 10 "$exe" >"$stdout" 2>"$stderr"
+  fi
   local code=$?
+  if [[ $EXEC_SANITIZE == 1 ]] && sanitizer_failed "$stderr"; then
+    report_fail "$name" "sanitizer report while running the program" "$stderr"
+    return
+  fi
   local expect_exit
   expect_exit="$(directives "$f" expect-exit | head -n1)"
   expect_exit="${expect_exit:-0}"
