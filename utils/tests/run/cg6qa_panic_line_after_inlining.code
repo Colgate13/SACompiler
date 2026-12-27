@@ -1,0 +1,16 @@
+// CG6 QA: at opt.level 3 'quot' is inlined into both call sites; the panic
+// must still name the line of the division inside 'quot', not a call site.
+// expect-output: 5
+// expect-output: before
+// expect-exit: 101
+// expect-stderr: cg6qa_panic_line_after_inlining.code:9: panic: division by zero
+fn int quot(int a, int b) {
+  var int q;
+  q = a / b;
+  return q;
+}
+var int zero;
+print(quot(10, 2));
+print("before");
+print(quot(1, zero));
+print("unreached");

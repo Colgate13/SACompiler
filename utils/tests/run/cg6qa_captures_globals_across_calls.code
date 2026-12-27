@@ -1,0 +1,48 @@
+// CG6 QA: nested functions writing captured locals and a global through
+// sibling calls, recursion and argument evaluation order; the optimizer may
+// not cache a captured or global value across a call. Checked by hand.
+// expect-output: 6
+// expect-output: 6
+// expect-output: 32
+// expect-output: 141
+// expect-output: 168
+// expect-output: 28
+// expect-output: 148
+// expect-output: 120
+// expect-output: 15619
+// expect-output: 126
+var int g;
+fn int bumpg(int k) {
+  g = g + k;
+  return g;
+}
+fn int outer(int n) {
+  var int x;
+  x = n;
+  fn int inc(int by) {
+    x = x + by;
+    g = g + 1;
+    return x;
+  }
+  fn int dbl(int v) {
+    x = x * 2;
+    return v + inc(1);
+  }
+  fn int rec(int d) {
+    if (d == 0) { return x; }
+    x = x + d;
+    return rec(d - 1) + inc(0);
+  }
+  print(inc(x));
+  print(x);
+  print(dbl(x) + x);
+  print(x + bumpg(x) + x);
+  print(rec(5));
+  print(x);
+  return x + g;
+}
+g = 100;
+print(outer(3));
+print(g);
+print(bumpg(1) + bumpg(2) * bumpg(3));
+print(g);
