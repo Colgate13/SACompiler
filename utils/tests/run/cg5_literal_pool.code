@@ -1,0 +1,24 @@
+// Literals with the same bytes share one private constant, also across
+// functions; "" is the constant string variables start with (.str.empty).
+// cli.sh checks that the module holds exactly one constant per distinct text.
+// check-ir: @g.s = internal global ptr @.str.empty
+// check-ir: @.str.empty = private unnamed_addr constant [1 x i8] zeroinitializer
+// check-ir: @.str = private unnamed_addr constant [3 x i8] c"hi\00", align 1
+// check-ir: call void @sa_print_string(ptr @.str)
+// check-ir: call void @sa_print_string(ptr @.str)
+// check-ir: call void @sa_print_string(ptr @.str.empty)
+// expect-output: hi
+// expect-output: hi
+// expect-output:
+// expect-output: 1
+// expect-output: hi
+// expect-output: 1
+var string s;
+print("hi");
+print("hi");
+print("");
+fn string f() { return "hi"; }
+print(f() == "hi");
+s = f();
+print(s);
+print(s == "hi" + "");

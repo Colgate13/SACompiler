@@ -118,6 +118,14 @@ typedef struct FunctionContext {
   FunctionInfo *info;      // user function being lowered (NULL for sa_main)
 } FunctionContext;
 
+// One entry of the string literal pool: the bytes between the quotes and
+// the private constant that holds them (NULL marks a free slot)
+typedef struct StringLiteral {
+  char *text; // owned copy, NUL-terminated
+  size_t length;
+  LLVMValueRef global;
+} StringLiteral;
+
 typedef struct LLVMBackendState {
   CodeGenOptions options;
   char *triple;
@@ -156,6 +164,12 @@ typedef struct LLVMBackendState {
   // Runtime declarations (NULL until used) and their function types
   LLVMValueRef runtime[RUNTIME_FUNCTION_COUNT];
   LLVMTypeRef runtimeType[RUNTIME_FUNCTION_COUNT];
+
+  // String literal pool: one private constant per distinct literal text
+  // (hash table keyed by the bytes, open addressing; owned)
+  StringLiteral *literals;
+  unsigned literalCapacity; // power of two
+  unsigned literalCount;
 
   // Constant strings for sa_panic (NULL until used)
   LLVMValueRef sourceFileString;

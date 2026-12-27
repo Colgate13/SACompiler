@@ -313,6 +313,13 @@ void llvmLowerDispose(LLVMBackendState *state) {
   }
   free(state->freeNames);
   state->freeNames = NULL;
+  for (unsigned i = 0; i < state->literalCapacity; i++) {
+    free(state->literals[i].text);
+  }
+  free(state->literals);
+  state->literals = NULL;
+  state->literalCapacity = 0;
+  state->literalCount = 0;
   state->freeNameCapacity = 0;
   state->freeNameCount = 0;
   state->functionCount = 0;
@@ -548,8 +555,53 @@ static NOINLINE LLVMValueRef toStringValue(LLVMBackendState *state,
 // ---------------------------------------------------------------------------
 // Strings
 
-// A string literal: a private constant array with the bytes between the
-// quotes (the lexer keeps the quotes in the token; there are no escapes)
+#define INITIAL_LITERALS 64
+
+static unsigned hashBytes(const char *bytes, size_t length) {
+  unsigned hash = 2166136261u; // FNV-1a
+  for (size_t i = 0; i < length; i++) {
+    hash = (hash ^ (unsigned char)bytes[i]) * 16777619u;
+  }
+  return hash;
+}
+
+// Slot of `text` in the literal pool: its entry, or the free slot where it
+// belongs (the table always has free slots: it grows at half load)
+static StringLiteral *literalSlot(LLVMBackendState *state, const char *text,
+                                  size_t length) {
+  unsigned mask = state->literalCapacity - 1;
+  unsigned index = hashBytes(text, length) & mask;
+  while (state->literals[index].global != NULL) {
+    StringLiteral *entry = &state->literals[index];
+    if (entry->length == length && memcmp(entry->text, text, length) == 0) {
+      return entry;
+    }
+    index = (index + 1) & mask;
+  }
+  return &state->literals[index];
+}
+
+static NOINLINE void growLiterals(LLVMBackendState *state) {
+  StringLiteral *old = state->literals;
+  unsigned oldCapacity = state->literalCapacity;
+  state->literalCapacity =
+      oldCapacity == 0 ? INITIAL_LITERALS : oldCapacity * 2;
+  state->literals = calloc(state->literalCapacity, sizeof *state->literals);
+  if (state->literals == NULL) {
+    fatalError("CodeGen", "out of memory");
+  }
+  for (unsigned i = 0; i < oldCapacity; i++) {
+    if (old[i].global != NULL) {
+      *literalSlot(state, old[i].text, old[i].length) = old[i];
+    }
+  }
+  free(old);
+}
+
+// A string literal: a private unnamed_addr constant array with the bytes
+// between the quotes (the lexer keeps the quotes in the token; there are no
+// escapes). Literals with the same bytes share one constant, and "" is the
+// constant that string variables start with.
 static NOINLINE LLVMValueRef stringLiteral(LLVMBackendState *state,
                                            const String *string) {
   const char *text = string->value;
@@ -558,6 +610,17 @@ static NOINLINE LLVMValueRef stringLiteral(LLVMBackendState *state,
     text++;
     length -= 2;
   }
+  if (length == 0) {
+    return zeroValue(state, TYPE_STRING);
+  }
+  if (state->literalCount * 2 >= state->literalCapacity) {
+    growLiterals(state);
+  }
+  StringLiteral *slot = literalSlot(state, text, length);
+  if (slot->global != NULL) {
+    return slot->global;
+  }
+
   LLVMValueRef constant =
       LLVMConstStringInContext2(state->context, text, length, 0 /* add NUL */);
   LLVMValueRef global =
@@ -567,6 +630,16 @@ static NOINLINE LLVMValueRef stringLiteral(LLVMBackendState *state,
   LLVMSetLinkage(global, LLVMPrivateLinkage);
   LLVMSetUnnamedAddress(global, LLVMGlobalUnnamedAddr);
   LLVMSetAlignment(global, 1);
+
+  slot->text = malloc(length + 1);
+  if (slot->text == NULL) {
+    fatalError("CodeGen", "out of memory");
+  }
+  memcpy(slot->text, text, length);
+  slot->text[length] = '\0';
+  slot->length = length;
+  slot->global = global;
+  state->literalCount++;
   return global;
 }
 
