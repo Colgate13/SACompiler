@@ -1139,7 +1139,7 @@ check "cg5: the repeated literal is defined once" test "$(grep -c 'c"same\\00"' 
 # CG5: a program linked with the sanitized runtime (make test-run-sanitized)
 # reports the run-time string leaks (C1) without utils/tests/lsan_exec.supp
 # and is clean with it, so the execution gate does detect runtime errors
-ASAN_RT="$ROOT/bin/asan/libsa_rt.a"
+ASAN_RT="$ROOT/bin/asan/runtime/libsa_rt.a"
 if [[ -f "$ASAN_RT" ]] && command -v clang >/dev/null; then
   printf 'var string s;\ns = "n=" + 1 + 2.5;\nprint(s + "!");\n' >"$W/cg5_leak.code"
   run --linker='clang -fsanitize=address,undefined' --runtime="$ASAN_RT" -o cg5_leak cg5_leak.code

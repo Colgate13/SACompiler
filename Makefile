@@ -65,9 +65,10 @@ RUNTIME_OBJECTS = $(RUNTIME_SOURCES:runtime/%.c=$(BIN_DIR)/runtime/%.o)
 RUNTIME_LIB     = $(BIN_DIR)/libsa_rt.a
 RUNTIME_TEST    = utils/tests/runtime/test_sa_rt.c
 # The runtime built with ASan + UBSan: generated programs linked with it (by a
-# sanitizing linker driver) have every runtime call checked
+# sanitizing linker driver) have every runtime call checked. Not next to the
+# sanitizer compiler, so it is never that compiler's default runtime.
 ASAN_RUNTIME_OBJECTS = $(RUNTIME_SOURCES:runtime/%.c=$(ASAN_DIR)/runtime/%.o)
-ASAN_RUNTIME_LIB     = $(ASAN_DIR)/libsa_rt.a
+ASAN_RUNTIME_LIB     = $(ASAN_DIR)/runtime/libsa_rt.a
 
 FORMAT_FILES = $(SOURCES) $(HEADERS) $(RUNTIME_SOURCES) $(RUNTIME_HEADERS) $(RUNTIME_TEST)
 

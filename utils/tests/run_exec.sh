@@ -7,7 +7,7 @@
 #   bash utils/tests/run_exec.sh <file>...   # only the given cases
 #   SA_RUN_DIR=<dir> bash utils/tests/run_exec.sh   # the cases in <dir>
 #   ASAN=1 bash utils/tests/run_exec.sh      # sanitizer compiler, see utils/tests/lib.sh
-#   SA_EXEC_SANITIZE=1 SA_RUNTIME=bin/asan/libsa_rt.a bash utils/tests/run_exec.sh
+#   SA_EXEC_SANITIZE=1 SA_RUNTIME=bin/asan/runtime/libsa_rt.a bash utils/tests/run_exec.sh
 #                                            # sanitized programs (make test-run-sanitized):
 #                                            # links with --linker="$SA_EXEC_LINKER" (default
 #                                            # 'clang -fsanitize=address,undefined') and fails a
