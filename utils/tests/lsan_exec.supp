@@ -1,13 +1,17 @@
 # LeakSanitizer suppressions for generated programs linked with the sanitized
 # runtime (make test-run-sanitized).
 #
-# Strings created at run time by conversions, concatenation and read_all are
-# never freed by the generated code (known limitation C1 in docs/codegen.md), so
-# every allocation of these runtime functions may leak. Nothing else in the
-# runtime allocates; any other leak is reported and fails the case. Remove
-# these lines once the memory model frees run-time strings.
+# Strings created at run time by conversions, concatenation, read_all,
+# fmt_fixed, substr and chr are never freed by the generated code (known
+# limitation C1 in docs/codegen.md), so every allocation of these runtime
+# functions may leak. Nothing else in the runtime allocates; any other leak is
+# reported and fails the case. Remove these lines once the memory model frees
+# run-time strings.
 leak:sa_int_to_str
 leak:sa_double_to_str
 leak:sa_float_to_str
 leak:sa_str_concat
 leak:sa_read_all
+leak:sa_fmt_fixed
+leak:sa_substr
+leak:sa_chr

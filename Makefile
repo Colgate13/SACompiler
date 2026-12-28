@@ -127,7 +127,7 @@ test-cli: all
 
 test-runtime: $(BIN_DIR)
 	$(CC) $(ASAN_CFLAGS) -std=c11 $(SANITIZE) -o $(BIN_DIR)/test_sa_rt \
-	  runtime/sa_rt.c $(RUNTIME_TEST)
+	  runtime/sa_rt.c $(RUNTIME_TEST) -lm
 	$(BIN_DIR)/test_sa_rt
 
 test-run: all

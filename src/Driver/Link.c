@@ -99,7 +99,7 @@ int linkExecutable(const char *linker, const char *objectPath,
     return -1;
   }
 
-  char **argv = malloc((wordCount + 5) * sizeof *argv);
+  char **argv = malloc((wordCount + 6) * sizeof *argv);
   if (argv == NULL) {
     fatalError(LINK_COMPONENT, "out of memory");
   }
@@ -110,6 +110,7 @@ int linkExecutable(const char *linker, const char *objectPath,
   }
   argv[argc++] = (char *)objectPath;
   argv[argc++] = (char *)runtimePath;
+  argv[argc++] = "-lm"; // sa_sqrt, sa_sqrtf
   argv[argc++] = "-o";
   argv[argc++] = (char *)outputPath;
   argv[argc] = NULL;

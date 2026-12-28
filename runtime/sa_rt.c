@@ -6,7 +6,9 @@
 
 #include <ctype.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -278,6 +280,81 @@ char *sa_str_concat(const char *left, const char *right) {
 int64_t sa_str_compare(const char *left, const char *right) {
   int order = strcmp(orEmpty(left), orEmpty(right));
   return (order > 0) - (order < 0);
+}
+
+// sa_panic with a printf-formatted message
+static _Noreturn void panicf(const char *file, int64_t line, const char *format,
+                             ...) __attribute__((format(printf, 3, 4)));
+
+static _Noreturn void panicf(const char *file, int64_t line, const char *format,
+                             ...) {
+  char message[256];
+  va_list arguments;
+  va_start(arguments, format);
+  vsnprintf(message, sizeof message, format, arguments);
+  va_end(arguments);
+  sa_panic(message, file, line);
+}
+
+char *sa_fmt_fixed(double value, int64_t digits, const char *file,
+                   int64_t line) {
+  if (digits < 0 || digits > INT_MAX) {
+    panicf(file, line, "fmt_fixed: digits %" PRId64 " out of range", digits);
+  }
+  int length = snprintf(NULL, 0, "%.*f", (int)digits, value);
+  if (length < 0) {
+    sa_panic("out of memory", "<runtime>", 0);
+  }
+  char *result = checkedMalloc((size_t)length + 1);
+  snprintf(result, (size_t)length + 1, "%.*f", (int)digits, value);
+  return result;
+}
+
+double sa_sqrt(double value) { return sqrt(value); }
+
+float sa_sqrtf(float value) { return sqrtf(value); }
+
+int64_t sa_str_len(const char *value) {
+  return (int64_t)strlen(orEmpty(value));
+}
+
+int64_t sa_str_char_at(const char *value, int64_t index, const char *file,
+                       int64_t line) {
+  value = orEmpty(value);
+  int64_t length = (int64_t)strlen(value);
+  if (index < 0 || index >= length) {
+    panicf(file, line,
+           "char_at: index %" PRId64 " out of range for length %" PRId64, index,
+           length);
+  }
+  return (unsigned char)value[index];
+}
+
+char *sa_substr(const char *value, int64_t start, int64_t count,
+                const char *file, int64_t line) {
+  value = orEmpty(value);
+  int64_t length = (int64_t)strlen(value);
+  // count > length - start, not start + count > length: no overflow
+  if (start < 0 || count < 0 || start > length || count > length - start) {
+    panicf(file, line,
+           "substr: start %" PRId64 " and count %" PRId64
+           " out of range for length %" PRId64,
+           start, count, length);
+  }
+  char *result = checkedMalloc((size_t)count + 1);
+  memcpy(result, value + start, (size_t)count);
+  result[count] = '\0';
+  return result;
+}
+
+char *sa_chr(int64_t byte, const char *file, int64_t line) {
+  if (byte < 1 || byte > 255) {
+    panicf(file, line, "chr: byte %" PRId64 " out of range 1..255", byte);
+  }
+  char *result = checkedMalloc(2);
+  result[0] = (char)(unsigned char)byte;
+  result[1] = '\0';
+  return result;
 }
 
 _Noreturn void sa_panic(const char *message, const char *file, int64_t line) {

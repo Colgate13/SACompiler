@@ -4,6 +4,7 @@
  */
 #include "../../../runtime/include/sa_rt.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -201,6 +202,27 @@ static void panicAfterWrite(void) {
   sa_panic("boom", NULL, 0);
 }
 
+static void expectInt(const char *what, int64_t got, int64_t expected) {
+  checks++;
+  if (got != expected) {
+    failures++;
+    fprintf(stderr, "FAIL %s: expected %lld, got %lld\n", what,
+            (long long)expected, (long long)got);
+  }
+}
+
+// Each runs one failing LF3 builtin in a child process
+static void charAtPastEnd(void) { sa_str_char_at("a", 5, "a.code", 2); }
+static void charAtNegative(void) { sa_str_char_at("a", -1, "a.code", 2); }
+static void substrTooLong(void) { sa_substr("abc", 2, 2, "a.code", 4); }
+static void substrNegativeCount(void) { sa_substr("abc", 0, -1, "a.code", 4); }
+static void substrHugeCount(void) {
+  sa_substr("abc", 1, INT64_MAX, "a.code", 4);
+}
+static void chrZero(void) { sa_chr(0, "a.code", 6); }
+static void chr256(void) { sa_chr(256, "a.code", 6); }
+static void fmtFixedNegative(void) { sa_fmt_fixed(1.0, -1, "a.code", 8); }
+
 int main(void) {
   expectChild("sa_write_*", writeValues, "", "-52.50.1|", 0);
   expectChild("sa_eprint_* flushes stdout first", eprintValues, "",
@@ -285,6 +307,60 @@ int main(void) {
   expectCompare("x", NULL, 1);
   expectCompare("Z", "a", -1);
   expectCompare("\xC3\xA9", "z", 1); // unsigned bytes: UTF-8 sorts after ASCII
+
+  expectOwned("sa_fmt_fixed(14.285714, 2)", sa_fmt_fixed(14.285714, 2, "", 0),
+              "14.29");
+  expectOwned("sa_fmt_fixed(1.0, 0)", sa_fmt_fixed(1.0, 0, "", 0), "1");
+  expectOwned("sa_fmt_fixed keeps 6 decimals",
+              sa_fmt_fixed(2070414682157.233154, 6, "", 0),
+              "2070414682157.233154");
+  expectOwned("sa_fmt_fixed(-0.001, 2)", sa_fmt_fixed(-0.001, 2, "", 0),
+              "-0.00");
+  expectOwned("sa_fmt_fixed(inf, 2)", sa_fmt_fixed(1.0 / 0.0, 2, "", 0), "inf");
+  expectOwned("sa_fmt_fixed(2.5, 0)", sa_fmt_fixed(2.5, 0, "", 0), "2");
+  expectOwned("sa_fmt_fixed(sqrt(2), 15)",
+              sa_fmt_fixed(sa_sqrt(2.0), 15, "", 0), "1.414213562373095");
+  expectInt("sa_sqrt(16)", (int64_t)sa_sqrt(16.0), 4);
+  expectInt("sa_sqrt(-1) is NaN", isnan(sa_sqrt(-1.0)), 1);
+  expectInt("sa_sqrtf(2.25f) * 100", (int64_t)(sa_sqrtf(2.25f) * 100.0f), 150);
+  expectInt("sa_str_len(\"\")", sa_str_len(""), 0);
+  expectInt("sa_str_len(NULL)", sa_str_len(NULL), 0);
+  expectInt("sa_str_len UTF-8",
+            sa_str_len("\xE2\x94\x94\xE2\x94\x80\xE2\x94\x80"), 9);
+  expectInt("sa_str_char_at(\"A\", 0)", sa_str_char_at("A", 0, "", 0), 65);
+  expectInt("sa_str_char_at unsigned", sa_str_char_at("\xE2", 0, "", 0), 226);
+  expectOwned("sa_substr", sa_substr("file:///x", 0, 8, "", 0), "file:///");
+  expectOwned("sa_substr empty at end", sa_substr("abc", 3, 0, "", 0), "");
+  expectOwned("sa_substr middle", sa_substr("abcdef", 2, 3, "", 0), "cde");
+  expectOwned("sa_chr(65)", sa_chr(65, "", 0), "A");
+  expectOwned("sa_chr(255)", sa_chr(255, "", 0), "\xFF");
+  expectChild("sa_str_char_at past the end", charAtPastEnd, "",
+              "a.code:2: panic: char_at: index 5 out of range for length 1\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_str_char_at negative", charAtNegative, "",
+              "a.code:2: panic: char_at: index -1 out of range for length 1\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_substr past the end", substrTooLong, "",
+              "a.code:4: panic: substr: start 2 and count 2 out of range for "
+              "length 3\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_substr negative count", substrNegativeCount, "",
+              "a.code:4: panic: substr: start 0 and count -1 out of range for "
+              "length 3\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_substr count overflow", substrHugeCount, "",
+              "a.code:4: panic: substr: start 1 and count 9223372036854775807 "
+              "out of range for length 3\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_chr(0)", chrZero, "",
+              "a.code:6: panic: chr: byte 0 out of range 1..255\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_chr(256)", chr256, "",
+              "a.code:6: panic: chr: byte 256 out of range 1..255\n",
+              SA_RT_PANIC_EXIT);
+  expectChild("sa_fmt_fixed negative digits", fmtFixedNegative, "",
+              "a.code:8: panic: fmt_fixed: digits -1 out of range\n",
+              SA_RT_PANIC_EXIT);
 
   expectPanic("division by zero", "a.code", 3,
               "a.code:3: panic: division by zero\n");

@@ -90,6 +90,42 @@ char *sa_float_to_str(float value); /* double.bits = 32 */
 char *sa_str_concat(const char *left, const char *right);
 
 /*
+ * String and number builtins (LF3). Functions that can fail take the source
+ * file and line of the call and stop the program through sa_panic (exit
+ * SA_RT_PANIC_EXIT) with that location. Strings they return are
+ * heap-allocated and owned by the caller.
+ *
+ * fmt_fixed(x, digits): exactly printf("%.*f", digits, x) (glibc rounding,
+ * "-nan", "inf", "-0.00"); panics when digits < 0 or digits > INT_MAX.
+ */
+char *sa_fmt_fixed(double value, int64_t digits, const char *file,
+                   int64_t line);
+
+/* sqrt(x): IEEE square root (sqrt(-1) is NaN); sa_sqrtf for double.bits = 32 */
+double sa_sqrt(double value);
+float sa_sqrtf(float value);
+
+/* len(s): byte length (a NULL string has length 0). */
+int64_t sa_str_len(const char *value);
+
+/* char_at(s, i): the byte at i as 0..255; panics outside [0, len). */
+int64_t sa_str_char_at(const char *value, int64_t index, const char *file,
+                       int64_t line);
+
+/*
+ * substr(s, start, count): a new string with `count` bytes from `start`;
+ * panics when start < 0, count < 0 or start + count > len.
+ */
+char *sa_substr(const char *value, int64_t start, int64_t count,
+                const char *file, int64_t line);
+
+/*
+ * chr(b): a 1-byte string; panics outside 1..255 (0 cannot be stored in a
+ * NUL-terminated string).
+ */
+char *sa_chr(int64_t byte, const char *file, int64_t line);
+
+/*
  * String comparison (< <= > >= == != on strings): compares the contents byte
  * by byte as unsigned char, like strcmp. Returns -1, 0 or 1.
  */
