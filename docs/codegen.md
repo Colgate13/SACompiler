@@ -10,7 +10,7 @@ Status legend: ✅ implemented · 🟠 partial · ⬜ not implemented.
 ```
 file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (LLVM) ─► LLVM IR ─► verify ─► optimize
                                                                                             │
-           executable ◄── link (clang driver + libsa_rt.a + libc) ◄── object file ◄─ LLVMTargetMachine
+           executable ◄── link (clang driver + libsa_rt.a + libm + libc) ◄── object file ◄─ LLVMTargetMachine
 ```
 
 | Phase | Code | Status | Notes |

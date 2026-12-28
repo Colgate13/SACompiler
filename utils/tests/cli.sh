@@ -1029,7 +1029,7 @@ for kind in obj asm llvm; do
   ext="$kind"; [[ $kind == asm ]] && ext=s; [[ $kind == llvm ]] && ext=ll
   run -C int.bits=16 --emit=$kind -o "qa8_emit.$ext" qa8_emit.code
   expect "qa8: --emit=$kind" 0
-  (cd "$W" && clang -w "qa8_emit.$ext" "$ROOT/bin/libsa_rt.a" -o "qa8_emit_$kind" && ./"qa8_emit_$kind" >"$TMP/qa8_$kind.txt")
+  (cd "$W" && clang -w "qa8_emit.$ext" "$ROOT/bin/libsa_rt.a" -lm -o "qa8_emit_$kind" && ./"qa8_emit_$kind" >"$TMP/qa8_$kind.txt")
   check "qa8: --emit=$kind linked by hand prints what the executable prints" cmp -s "$TMP/qa8_ref.txt" "$TMP/qa8_$kind.txt"
 done
 
