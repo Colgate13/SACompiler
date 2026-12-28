@@ -61,7 +61,7 @@ program = { statement } EOF ;
 <a id="statement"></a>
 ### `statement`
 
-The parser decides on the first token: a keyword ("fn", "if", "while", "for", "break", "continue", "print", "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means assignment and "(" means a call. Comments are removed by the lexer. Statements ending in ";" require it ("Expected ; after ...").
+The parser decides on the first token: a keyword ("fn", "if", "while", "for", "break", "continue", "print", "write", "eprint", "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means assignment and "(" means a call. Comments are removed by the lexer. Statements ending in ";" require it ("Expected ; after ...").
 
 **AST:** `Statement (field type = EStatementsType)`
 
@@ -133,10 +133,12 @@ call_statement = function_call ";" ;
 <a id="print_statement"></a>
 ### `print_statement`
 
-**AST:** `PrintStatement`
+print: stdout with a newline · write: stdout, no newline · eprint: stderr with a newline (stdout is flushed first). Same operand rules (SEM#007).
+
+**AST:** `PrintStatement (kind = PrintKind)`
 
 ```ebnf
-print_statement = "print" "(" expression ")" ";" ;
+print_statement = ( "print" | "write" | "eprint" ) "(" expression ")" ";" ;
 ```
 
 ![print_statement](images/grammar/print_statement.svg)
@@ -364,7 +366,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value).
+Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value). The builtins read_int(), read_all() and exit(int) are called with this rule too: they are names, not keywords, and cannot be redeclared (SEM#023).
 
 **AST:** `FunctionCall`
 

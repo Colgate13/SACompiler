@@ -21,7 +21,7 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | ✅ | compile unit, file, `sa_main` subprogram (line 1), a `DISubprogram` per user function (source name, line, return and parameter types), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, parameters (with their argument number) and captured variables, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block |
 | LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | ✅ | every statement and expression of the language: `print` of every type (CG1, CG2, CG4); variable declarations, assignments and blocks (CG2); `if` / `else` and else-if chains (CG3); `while`, `for`, `break`, `continue`, short-circuit `&&` / `\|\|` and `void` functions (LF1); function declarations (nested ones lambda lifted), `return`, calls as expressions and statements (CG4); literals of every type, variable reads, `+ - * / %`, string concatenation, the six comparisons (strings by contents), unary `- + !`, int → double promotion, division-by-zero panic. The only `CodeGen` errors left are internal compiler errors |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
-| Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
+| Runtime library | `runtime/` | ✅ | `sa_print_*`, `sa_write_*`, `sa_eprint_*`, `sa_read_int`, `sa_read_all`, `sa_exit`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
 The C-emitting stub that used to live in `src/CodeGen/` was removed.
 
@@ -141,6 +141,14 @@ inferred_type`) converts each operand that is not a string (`sa_int_to_str` afte
 `sa_double_to_str`, or `sa_float_to_str` with `double.bits = 32`) and calls `sa_str_concat`; the result is a new heap
 string that is never freed (C1). A comparison of two strings is `icmp <op> i64 (sa_str_compare(a, b)), 0`.
 
+**Console I/O.** `print`, `write` and `eprint` share one lowering (`lowerPrint`, keyed by `PrintStatement.kind`): the
+value goes to the `_int`, `_double` / `_float` (with `double.bits = 32`) or `_string` entry point of `sa_print_*`,
+`sa_write_*` or `sa_eprint_*`. A builtin call (`FunctionCall.builtin`) is a runtime call: `read_int()` calls
+`sa_read_int` and truncates its `int64_t` to `int.bits`, `read_all()` calls `sa_read_all` (a run-time string, C1),
+and `exit(n)` sign-extends `n`, calls `sa_exit` (declared `noreturn`) and ends the block with `unreachable`; code
+after it is dead and lowered into a block without predecessors, like code after a `return`. A builtin is not a free
+name of the capture analysis.
+
 **Control flow.** `if` is lowered to basic blocks named after their role:
 
 ```
@@ -257,6 +265,11 @@ library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`
 | `sa_print_double(double)` | `print` of a `double` (format below), followed by a newline |
 | `sa_print_float(float)` | same as `sa_print_double`, used with `double.bits = 32` |
 | `sa_print_string(const char *)` | `print` of a `string`, followed by a newline |
+| `sa_write_int/double/float/string` | `write`: same formats as `sa_print_*`, without a newline |
+| `sa_eprint_int/double/float/string` | `eprint`: flushes stdout, then writes the value and a newline to stderr |
+| `int64_t sa_read_int(void)` | `read_int()`: skips white space, reads an optional sign and decimal digits from stdin (saturated to the `int64_t` range; the code truncates to `int.bits`). At end of input or without a digit returns 0 and leaves the non-digit unread (a sign with no digit after it stays consumed, like `scanf`) |
+| `char *sa_read_all(void)` | `read_all()`: the rest of stdin as a new heap string (`""` at end of input; a NUL byte in the input ends the string) |
+| `sa_exit(int64_t)` | `exit(n)`: flushes stdout and exits with status `n` (`noreturn`) |
 | `sa_int_to_str(int64_t)` | decimal representation (new heap string) |
 | `sa_double_to_str(double)` | double format below (new heap string) |
 | `sa_float_to_str(float)` | same as `sa_double_to_str`, used with `double.bits = 32` |
@@ -294,7 +307,10 @@ overflows at every level after touching up to 1 GiB (`stack_overflow_panic`). If
 (a low `ulimit -v`) the program stops with `<runtime>: panic: cannot reserve the program stack`. On glibc older
 than 2.34 the program must be linked with `-pthread` (`--linker='cc -pthread'`).
 
-**Memory.** Strings produced by conversions and concatenation are never freed by the generated code yet: a
+Output order: stdout is flushed before every stderr write of the runtime (`sa_eprint_*`, `sa_panic`, the stack
+overflow handler) and by `sa_exit`, so a program's two streams keep their order when both go to one file or pipe.
+
+**Memory.** Strings produced by conversions, concatenation and `read_all` are never freed by the generated code yet: a
 program that concatenates in a loop grows its memory. This is a known limitation (C1) until the memory model in
 [`utils/proposals/memory-management.md`](../utils/proposals/memory-management.md) is implemented.
 
@@ -483,6 +499,9 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 // compile-flags: -C int.bits=16 -g
 // check-ir: sdiv i32           text the --dump=llvm output must contain, in order
 // expect-compile-error: msg    compilation must fail with this message
+// stdin-file: data/in.txt      the program reads this file as stdin (default /dev/null)
+// expect-output-file: out.txt  stdout must equal this file byte for byte (cmp)
+// source: ../prog.code         compile this file instead of the case file
 ```
 
 - Every case is compiled and run once per level of `SA_OPT_LEVELS` (default `0 3`; `make test-run-levels` uses
@@ -497,7 +516,14 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
   case that runs the program may not set `-o`, `--emit` or `--stop-after` (the runner needs the executable); a case
   with `expect-compile-error` may.
 - Every `expect-compile-error` line must be found in the compiler output, in order.
-- A directive-like comment (`// expect-...:`, `// check-...:`, `// compile-...:`) with an unknown name fails the case,
+- `stdin-file`, `expect-output-file` and `source` take a path relative to the directory of the case file (or an
+  absolute one); the data files of `utils/tests/run/` live in `utils/tests/run_data/`. Without `stdin-file` the
+  program's stdin is `/dev/null`. `expect-output-file` compares with `cmp`, so a missing or extra final newline
+  fails (the way to check `write` output), and it cannot be combined with `expect-output`. `source` compiles another
+  file (also outside `utils/tests/run/`) while the directives stay in the case file. A missing, empty or unreadable
+  path, a directory, or a second directive of the same name fails the case with the reason. All three work at every
+  level, in the cross-level comparison and in `make test-run-sanitized`.
+- A directive-like comment (`// expect-...:`, `// check-...:`, `// compile-...:`, `// stdin...:`, `// source...:`) with an unknown name fails the case,
   so a typo cannot disable a check; so does one of another shape (`//expect-output:` without the space,
   `// Expect-Output:`, `// expect_output:`, `// expect-output :`, `// expect-output:1`), and a second `expect-exit`. A run that finds no case fails (`SA_RUN_DIR=<dir>` selects another directory).
 
@@ -571,7 +597,7 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 
 | ID | Limitation |
 |---|---|
-| C1 | strings created at run time (conversions, concatenation) are never freed. `utils/tests/lsan_exec.supp` suppresses their leaks in `make test-run-sanitized` by the four allocating runtime functions; remove it when the memory model frees them |
+| C1 | strings created at run time (conversions, concatenation, `read_all`) are never freed. `utils/tests/lsan_exec.supp` suppresses their leaks in `make test-run-sanitized` by the five allocating runtime functions; remove it when the memory model frees them |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |

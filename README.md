@@ -45,7 +45,7 @@ Code generation goes through **LLVM** (LLVM-C API) behind a small back-end inter
 `libsa_rt.a`, the project's own runtime (`sa_*` symbols). The infrastructure is in place (driver, `-C` configuration,
 dumps of every layer, IR verification, emission of `.ll` / `.s` / `.o`, linking). Lowering is in progress: global and
 local variables, assignments, blocks, `if` / `else`, loops, `int`, `double` and string expressions, logical operators,
-functions (nested, recursive, `void`) and `print` compile to a working executable. See
+functions (nested, recursive, `void`) and console I/O (`print`, `write`, `eprint`, `read_int`, `read_all`, `exit`) compile to a working executable. See
 [`docs/codegen.md`](docs/codegen.md).
 The project is meant as a readable, tested reference for how a compiler works.
 
@@ -89,14 +89,20 @@ fn void countdown(int from) {   // void: no value, may fall off its end
 countdown(3);
 
 while (a > 0 && 10 / a > 1) a = a - 1;   // && short-circuits
+
+write("sum: ");                          // no newline
+print(read_int() + read_int());          // reads two ints from stdin
+eprint("done");                          // stderr
+exit(0);
 ```
 
 | Area | Supported |
 |---|---|
 | Types | `int`, `double`, `string`; static checking, `int` → `double` promotion, string concatenation with `+` |
-| Statements | `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `while`, `for`, `break`, `continue`, `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
+| Statements | `var`, assignment, `print`, `write` (no newline), `eprint` (stderr), `if` / `else` (block or inline, `else if`), `while`, `for`, `break`, `continue`, `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
 | Expressions | `+ - * / %`, relational `== != < <= > >=`, short-circuit `&&` and `\|\|`, unary `+ - !`, parentheses, function calls |
 | Functions | typed parameters, `void` functions, nested and recursive calls, a return required on every path of a non-void function |
+| Builtins | `read_int()` and `read_all()` read stdin, `exit(n)` ends the program; their names cannot be redeclared |
 | Lexical | identifiers `[a-zA-Z_][a-zA-Z0-9_]*`, `//` and multi-line `/* */` comments |
 
 The full grammar, with a syntax diagram for every rule, is in [`docs/grammar.md`](docs/grammar.md).
@@ -233,6 +239,7 @@ utils/
 - [x] Code generation: every statement and expression compiles to a native executable (`print`, variables, blocks,
   `if` / `else`, `int` / `double` arithmetic, strings, functions with recursion and nested functions)
 - [x] Control flow and logic: `while`, `for`, `break` / `continue`, short-circuit `&&` / `||`, `void` functions
+- [x] Console I/O: `write`, `eprint`, `read_int()`, `read_all()`, `exit(n)`
 - [ ] Variable declaration with an initializer: `var int x = 1;`
 - [ ] Arrays
 - [ ] Source line and caret in semantic error messages

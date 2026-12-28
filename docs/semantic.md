@@ -37,7 +37,7 @@ token the node begins with, counted from 1 (`a = "x";` indented by two spaces re
 | SEM#004 | relational operator | ❌ string compared with a non-string. Result: `int`. Applies everywhere (if, assignment, print, return, arguments) | ✅ |
 | SEM#005 | arithmetic operators | tables below. ❌ string with `- * / %`. ❌ `%` with double | ✅ |
 | SEM#006 | identifier in an expression | ❌ not declared. Yields the symbol type and marks it as used | ✅ |
-| SEM#007 | `print(expr);` | infers the expression type (any type is accepted) | ✅ |
+| SEM#007 | `print(expr);`, `write(expr);`, `eprint(expr);` | infers the expression type (`int`, `double` or `string`; a `void` call is rejected by SEM#022) | ✅ |
 | SEM#008 | `fn T f(...) {...}` | ❌ `f` already exists. ➕ inserts `f` (FUNCTION, return type `T`) | ✅ |
 | SEM#009 | parameters | ❌ duplicate parameter name. Parameters enter the function scope | ✅ |
 | SEM#010 | function body | analyzes the statements in their own scope (with the parameters) | ✅ |
@@ -53,9 +53,23 @@ token the node begins with, counted from 1 (`a = "x";` indented by two spaces re
 | SEM#020 | `a && b`, `a \|\| b` | ❌ an operand is not `int`. Result: `int` (0 or 1) | ✅ |
 | SEM#021 | `return` and `void` | ❌ `return expr;` in a `void` function. ❌ a bare `return;` in a non-void function. Sets `target_type` (`void` for a void function) | ✅ |
 | SEM#022 | call used as a value | ❌ a call to a `void` function in an expression, a `print`, an assignment, an argument or a condition (`x = f();`). A void call is only a call statement | ✅ |
+| SEM#023 | builtin names | ❌ a variable, function or parameter named `read_int`, `read_all` or `exit` (see [Builtin functions](#builtin-functions)) | ✅ |
 | (call statement) | `f(...);` | same rules as SEM#012 to #014; the return value is discarded | ✅ |
 | (block) | `{ ... }` | opens a scope, analyzes every statement of the block and closes the scope | ✅ |
 | ⬜ | unused variable | the `isUsed` field exists, but no warning is emitted | ⬜ |
+
+## Builtin functions
+
+Predeclared in every program. They are names, not keywords: a call goes through the ordinary call rules
+(SEM#013 argument count, SEM#014 argument types, SEM#015 a builtin used without a call, SEM#022 a `void` builtin used
+as a value), and a declaration of the same name is an error (SEM#023). The call node gets `builtin` set instead of
+`declaration`.
+
+| Builtin | Type | Runtime | Behavior |
+|---|---|---|---|
+| `read_int()` | `int` | `sa_read_int` | skips white space, reads an optional sign and decimal digits from stdin (like `scanf("%d")`); returns 0 at end of input or when no digit follows, leaving the non-digit unread |
+| `read_all()` | `string` | `sa_read_all` | the rest of stdin (`""` at end of input) |
+| `exit(int)` | `void` | `sa_exit` | flushes stdout and ends the program with that status |
 
 ## Type tables
 
@@ -117,6 +131,7 @@ The semantic analysis writes its results into the AST, so code generation never 
 | `Assignment` | `target_type` | declared type of the variable |
 | `Return` | `target_type` | return type of the enclosing function |
 | `FunctionCall` | `declaration` | the `FunctionDeclarationStatement` called (parameter types, return type) |
+| `FunctionCall` | `builtin` | `BUILTIN_READ_INT` / `BUILTIN_READ_ALL` / `BUILTIN_EXIT` for a builtin call (`declaration` stays `NULL`), `BUILTIN_NONE` otherwise |
 
 Every field starts as `TYPE_UNKNOWN` (or `NULL`) and is filled in by the analysis. An `int` expression in a place whose
 target is `double` (`target_type`, or the parameter type through `declaration`) is where the generator inserts the

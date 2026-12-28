@@ -58,6 +58,7 @@ digraph ast {
 
   PrintStatement [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">
     <tr><td bgcolor="#FEEBC8"><b>PrintStatement</b></td></tr>
+    <tr><td align="left"><font face="DejaVu Sans Mono" point-size="9">kind: PrintKind (print · write · eprint)</font></td></tr>
     <tr><td port="e" align="left">expression</td></tr></table>>];
 
   IfStatement [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#4A5568">

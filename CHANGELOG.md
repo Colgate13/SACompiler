@@ -8,6 +8,15 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Console I/O (LF2): statements `write(expr);` (stdout, no newline) and `eprint(expr);` (stderr, newline), with the
+  operand rules of `print` (new keywords; `PrintStatement.kind`, `"Keyword"` in the AST JSON), and the builtin
+  functions `read_int()` (`scanf("%d")`-like, 0 at end of input or on a non-number), `read_all()` (rest of stdin) and
+  `exit(int)` (flushes stdout). Builtins are predeclared names resolved by the call rules; declaring a variable,
+  function or parameter with their name is an error (SEM#023). New runtime symbols `sa_write_*`, `sa_eprint_*`,
+  `sa_read_int`, `sa_read_all` and `sa_exit`; stdout is flushed before every stderr write and before exiting.
+  `read_all` strings fall under C1 (suppressed in `lsan_exec.supp`). The execution runner has three new directives:
+  `// stdin-file:` (stdin of the program, `/dev/null` otherwise), `// expect-output-file:` (byte-exact stdout with
+  `cmp`) and `// source:` (compile another file); paths are relative to the case, and a bad path fails the case.
 - Control flow and logic (LF1): `while (cond) S`, `for ([i = e]; [cond]; [i = e]) S` (no condition means always true;
   `continue` runs the step), `break;` and `continue;`, short-circuit `&&` and `||` (new precedence levels above the
   relational operators; a chained relational stays an error) and `void` functions (`fn void f()`, `return;`, a void

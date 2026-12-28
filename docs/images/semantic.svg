@@ -40,16 +40,17 @@
 <!-- vd -->
 <g id="node3" class="node">
 <title>vd</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M776.5,-756.5C776.5,-756.5 623.5,-756.5 623.5,-756.5 617.5,-756.5 611.5,-750.5 611.5,-744.5 611.5,-744.5 611.5,-731.5 611.5,-731.5 611.5,-725.5 617.5,-719.5 623.5,-719.5 623.5,-719.5 776.5,-719.5 776.5,-719.5 782.5,-719.5 788.5,-725.5 788.5,-731.5 788.5,-731.5 788.5,-744.5 788.5,-744.5 788.5,-750.5 782.5,-756.5 776.5,-756.5"/>
-<text text-anchor="start" x="658.5" y="-744.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#001 var</text>
-<text text-anchor="start" x="619.5" y="-735.3" font-family="DejaVu Sans" font-size="9.00">❌ name exists in ANY visible scope</text>
-<text text-anchor="start" x="620" y="-726.3" font-family="DejaVu Sans" font-size="9.00">➕ inserts symbol (VARIABLE, type)</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M776.5,-764C776.5,-764 623.5,-764 623.5,-764 617.5,-764 611.5,-758 611.5,-752 611.5,-752 611.5,-730 611.5,-730 611.5,-724 617.5,-718 623.5,-718 623.5,-718 776.5,-718 776.5,-718 782.5,-718 788.5,-724 788.5,-730 788.5,-730 788.5,-752 788.5,-752 788.5,-758 782.5,-764 776.5,-764"/>
+<text text-anchor="start" x="658.5" y="-752.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#001 var</text>
+<text text-anchor="start" x="619.5" y="-742.8" font-family="DejaVu Sans" font-size="9.00">❌ name exists in ANY visible scope</text>
+<text text-anchor="start" x="630.5" y="-733.8" font-family="DejaVu Sans" font-size="9.00">SEM#023 ❌ name of a builtin</text>
+<text text-anchor="start" x="620" y="-724.8" font-family="DejaVu Sans" font-size="9.00">➕ inserts symbol (VARIABLE, type)</text>
 </g>
 <!-- dispatch&#45;&gt;vd -->
 <g id="edge2" class="edge">
 <title>dispatch&#45;&gt;vd</title>
-<path fill="none" stroke="#4a5568" d="M333.63,-496.01C341.75,-531.79 364.65,-612.32 414,-658 465.68,-705.85 543.7,-725.39 605.05,-733.23"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="605.1,-735.35 611.31,-733.99 605.61,-731.18 605.1,-735.35"/>
+<path fill="none" stroke="#4a5568" d="M333.63,-496.01C341.75,-531.79 364.65,-612.32 414,-658 465.83,-705.98 543.84,-726.38 605.15,-734.97"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="605.18,-737.09 611.4,-735.81 605.74,-732.93 605.18,-737.09"/>
 <text text-anchor="middle" x="471.5" y="-719.8" font-family="DejaVu Sans" font-size="9.00">VARIABLE_DECLARATION</text>
 </g>
 <!-- asg -->
@@ -118,80 +119,81 @@
 <!-- prt -->
 <g id="node8" class="node">
 <title>prt</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M755,-459.5C755,-459.5 645,-459.5 645,-459.5 639,-459.5 633,-453.5 633,-447.5 633,-447.5 633,-434.5 633,-434.5 633,-428.5 639,-422.5 645,-422.5 645,-422.5 755,-422.5 755,-422.5 761,-422.5 767,-428.5 767,-434.5 767,-434.5 767,-447.5 767,-447.5 767,-453.5 761,-459.5 755,-459.5"/>
-<text text-anchor="start" x="654" y="-447.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#007 print</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M788,-459.5C788,-459.5 612,-459.5 612,-459.5 606,-459.5 600,-453.5 600,-447.5 600,-447.5 600,-434.5 600,-434.5 600,-428.5 606,-422.5 612,-422.5 612,-422.5 788,-422.5 788,-422.5 794,-422.5 800,-428.5 800,-434.5 800,-434.5 800,-447.5 800,-447.5 800,-453.5 794,-459.5 788,-459.5"/>
+<text text-anchor="start" x="608" y="-447.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#007 print / write / eprint</text>
 <text text-anchor="start" x="641" y="-438.3" font-family="DejaVu Sans" font-size="9.00">infers the expression type</text>
-<text text-anchor="start" x="648.5" y="-429.3" font-family="DejaVu Sans" font-size="9.00">(any type is accepted)</text>
+<text text-anchor="start" x="651" y="-429.3" font-family="DejaVu Sans" font-size="9.00">(int, double or string)</text>
 </g>
 <!-- dispatch&#45;&gt;prt -->
 <g id="edge5" class="edge">
 <title>dispatch&#45;&gt;prt</title>
-<path fill="none" stroke="#4a5568" d="M396.01,-469.99C402.09,-469.3 408.16,-468.62 414,-468 486.24,-460.28 568.9,-452.57 626.53,-447.38"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="626.94,-449.45 632.73,-446.82 626.57,-445.27 626.94,-449.45"/>
+<path fill="none" stroke="#4a5568" d="M396.01,-469.99C402.09,-469.3 408.16,-468.62 414,-468 473.36,-461.66 539.76,-455.32 593.53,-450.38"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="593.91,-452.46 599.69,-449.82 593.52,-448.27 593.91,-452.46"/>
 <text text-anchor="middle" x="471.5" y="-470.8" font-family="DejaVu Sans" font-size="9.00">PRINT</text>
 </g>
 <!-- fn -->
 <g id="node9" class="node">
 <title>fn</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M807.5,-406C807.5,-406 592.5,-406 592.5,-406 586.5,-406 580.5,-400 580.5,-394 580.5,-394 580.5,-354 580.5,-354 580.5,-348 586.5,-342 592.5,-342 592.5,-342 807.5,-342 807.5,-342 813.5,-342 819.5,-348 819.5,-354 819.5,-354 819.5,-394 819.5,-394 819.5,-400 813.5,-406 807.5,-406"/>
-<text text-anchor="start" x="633.5" y="-394.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#008–010, 016 fn</text>
-<text text-anchor="start" x="613" y="-384.8" font-family="DejaVu Sans" font-size="9.00">❌ name exists · ➕ FUNCTION symbol</text>
-<text text-anchor="start" x="622.5" y="-375.8" font-family="DejaVu Sans" font-size="9.00">SEM#009 ❌ duplicate parameter</text>
-<text text-anchor="start" x="611.5" y="-366.8" font-family="DejaVu Sans" font-size="9.00">📥 function scope with the parameters</text>
-<text text-anchor="start" x="588.5" y="-357.8" font-family="DejaVu Sans" font-size="9.00">SEM#016 ❌ a path without return (not for void;</text>
-<text text-anchor="start" x="624" y="-348.8" font-family="DejaVu Sans" font-size="9.00">a loop never counts as returning)</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M823.5,-406.5C823.5,-406.5 576.5,-406.5 576.5,-406.5 570.5,-406.5 564.5,-400.5 564.5,-394.5 564.5,-394.5 564.5,-345.5 564.5,-345.5 564.5,-339.5 570.5,-333.5 576.5,-333.5 576.5,-333.5 823.5,-333.5 823.5,-333.5 829.5,-333.5 835.5,-339.5 835.5,-345.5 835.5,-345.5 835.5,-394.5 835.5,-394.5 835.5,-400.5 829.5,-406.5 823.5,-406.5"/>
+<text text-anchor="start" x="633.5" y="-394.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#008–010, 016 fn</text>
+<text text-anchor="start" x="613" y="-385.3" font-family="DejaVu Sans" font-size="9.00">❌ name exists · ➕ FUNCTION symbol</text>
+<text text-anchor="start" x="622.5" y="-376.3" font-family="DejaVu Sans" font-size="9.00">SEM#009 ❌ duplicate parameter</text>
+<text text-anchor="start" x="572.5" y="-367.3" font-family="DejaVu Sans" font-size="9.00">SEM#023 ❌ function or parameter named like a builtin</text>
+<text text-anchor="start" x="611.5" y="-358.3" font-family="DejaVu Sans" font-size="9.00">📥 function scope with the parameters</text>
+<text text-anchor="start" x="588.5" y="-349.3" font-family="DejaVu Sans" font-size="9.00">SEM#016 ❌ a path without return (not for void;</text>
+<text text-anchor="start" x="624" y="-340.3" font-family="DejaVu Sans" font-size="9.00">a loop never counts as returning)</text>
 </g>
 <!-- dispatch&#45;&gt;fn -->
 <g id="edge9" class="edge">
 <title>dispatch&#45;&gt;fn</title>
-<path fill="none" stroke="#4a5568" d="M369.68,-459.96C383.53,-454.07 399.28,-447.81 414,-443 465.73,-426.08 523.95,-411.26 574.23,-399.73"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="574.93,-401.73 580.32,-398.34 574,-397.63 574.93,-401.73"/>
+<path fill="none" stroke="#4a5568" d="M370.14,-459.89C383.89,-454.06 399.47,-447.86 414,-443 460.45,-427.46 512.1,-413.32 558.52,-401.71"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="559.13,-403.72 564.45,-400.24 558.12,-399.65 559.13,-403.72"/>
 <text text-anchor="middle" x="471.5" y="-445.8" font-family="DejaVu Sans" font-size="9.00">FUNCTION_DECLARATION</text>
 </g>
 <!-- ret -->
 <g id="node10" class="node">
 <title>ret</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M841,-325.5C841,-325.5 559,-325.5 559,-325.5 553,-325.5 547,-319.5 547,-313.5 547,-313.5 547,-282.5 547,-282.5 547,-276.5 553,-270.5 559,-270.5 559,-270.5 841,-270.5 841,-270.5 847,-270.5 853,-276.5 853,-282.5 853,-282.5 853,-313.5 853,-313.5 853,-319.5 847,-325.5 841,-325.5"/>
-<text text-anchor="start" x="649.5" y="-313.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#011 return</text>
-<text text-anchor="start" x="651.5" y="-304.3" font-family="DejaVu Sans" font-size="9.00">❌ outside a function</text>
-<text text-anchor="start" x="555" y="-295.3" font-family="DejaVu Sans" font-size="9.00">SEM#021 ❌ value in a void function · ❌ bare return otherwise</text>
-<text text-anchor="start" x="578.5" y="-286.3" font-family="DejaVu Sans" font-size="9.00">❌ type does not fit the return type (int → double ok)</text>
-<text text-anchor="start" x="663" y="-277.3" font-family="DejaVu Sans" font-size="9.00">sets target_type</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M841,-317.5C841,-317.5 559,-317.5 559,-317.5 553,-317.5 547,-311.5 547,-305.5 547,-305.5 547,-274.5 547,-274.5 547,-268.5 553,-262.5 559,-262.5 559,-262.5 841,-262.5 841,-262.5 847,-262.5 853,-268.5 853,-274.5 853,-274.5 853,-305.5 853,-305.5 853,-311.5 847,-317.5 841,-317.5"/>
+<text text-anchor="start" x="649.5" y="-305.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">SEM#011 return</text>
+<text text-anchor="start" x="651.5" y="-296.3" font-family="DejaVu Sans" font-size="9.00">❌ outside a function</text>
+<text text-anchor="start" x="555" y="-287.3" font-family="DejaVu Sans" font-size="9.00">SEM#021 ❌ value in a void function · ❌ bare return otherwise</text>
+<text text-anchor="start" x="578.5" y="-278.3" font-family="DejaVu Sans" font-size="9.00">❌ type does not fit the return type (int → double ok)</text>
+<text text-anchor="start" x="663" y="-269.3" font-family="DejaVu Sans" font-size="9.00">sets target_type</text>
 </g>
 <!-- dispatch&#45;&gt;ret -->
 <g id="edge10" class="edge">
 <title>dispatch&#45;&gt;ret</title>
-<path fill="none" stroke="#4a5568" d="M346.37,-459.71C362.41,-442.53 388.14,-416.87 414,-399 468.13,-361.6 485.05,-356.16 547,-334 553.35,-331.73 559.91,-329.56 566.56,-327.49"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="567.58,-329.38 572.7,-325.62 566.35,-325.36 567.58,-329.38"/>
-<text text-anchor="middle" x="471.5" y="-401.8" font-family="DejaVu Sans" font-size="9.00">RETURN</text>
+<path fill="none" stroke="#4a5568" d="M346.15,-459.79C362.22,-442.33 388.17,-415.9 414,-397 468.25,-357.31 484.12,-348.76 547,-325 552.12,-323.07 557.37,-321.22 562.71,-319.46"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="563.47,-321.42 568.53,-317.58 562.18,-317.43 563.47,-321.42"/>
+<text text-anchor="middle" x="471.5" y="-399.8" font-family="DejaVu Sans" font-size="9.00">RETURN</text>
 </g>
 <!-- blk -->
 <g id="node11" class="node">
 <title>blk</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M818,-254C818,-254 582,-254 582,-254 576,-254 570,-248 570,-242 570,-242 570,-230 570,-230 570,-224 576,-218 582,-218 582,-218 818,-218 818,-218 824,-218 830,-224 830,-230 830,-230 830,-242 830,-242 830,-248 824,-254 818,-254"/>
-<text text-anchor="start" x="679.5" y="-238.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">BLOCK</text>
-<text text-anchor="start" x="578" y="-228.8" font-family="DejaVu Sans" font-size="9.00">📥 pushScope · analyzes every statement · popScope</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M818,-246C818,-246 582,-246 582,-246 576,-246 570,-240 570,-234 570,-234 570,-222 570,-222 570,-216 576,-210 582,-210 582,-210 818,-210 818,-210 824,-210 830,-216 830,-222 830,-222 830,-234 830,-234 830,-240 824,-246 818,-246"/>
+<text text-anchor="start" x="679.5" y="-230.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">BLOCK</text>
+<text text-anchor="start" x="578" y="-220.8" font-family="DejaVu Sans" font-size="9.00">📥 pushScope · analyzes every statement · popScope</text>
 </g>
 <!-- dispatch&#45;&gt;blk -->
 <g id="edge11" class="edge">
 <title>dispatch&#45;&gt;blk</title>
-<path fill="none" stroke="#4a5568" d="M336.2,-459.57C347.38,-428.78 373.56,-366.47 414,-328 454.62,-289.35 511.6,-266.94 563.94,-253.94"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="564.63,-255.93 569.97,-252.48 563.64,-251.85 564.63,-255.93"/>
-<text text-anchor="middle" x="471.5" y="-330.8" font-family="DejaVu Sans" font-size="9.00">BLOCK</text>
+<path fill="none" stroke="#4a5568" d="M335.38,-459.98C345.76,-427.87 371.4,-360.28 414,-319 454.32,-279.93 511.39,-257.63 563.89,-244.91"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="564.58,-246.9 569.94,-243.48 563.61,-242.81 564.58,-246.9"/>
+<text text-anchor="middle" x="471.5" y="-321.8" font-family="DejaVu Sans" font-size="9.00">BLOCK</text>
 </g>
 <!-- cst -->
 <g id="node12" class="node">
 <title>cst</title>
-<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M770,-110C770,-110 630,-110 630,-110 624,-110 618,-104 618,-98 618,-98 618,-86 618,-86 618,-80 624,-74 630,-74 630,-74 770,-74 770,-74 776,-74 782,-80 782,-86 782,-86 782,-98 782,-98 782,-104 776,-110 770,-110"/>
-<text text-anchor="start" x="666.5" y="-94.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">CALL f(...);</text>
-<text text-anchor="start" x="626" y="-84.8" font-family="DejaVu Sans" font-size="9.00">SEM#012–014 · value discarded</text>
+<path fill="#c6f6d5" stroke="#4a5568" stroke-width="1.1" d="M770,-106C770,-106 630,-106 630,-106 624,-106 618,-100 618,-94 618,-94 618,-82 618,-82 618,-76 624,-70 630,-70 630,-70 770,-70 770,-70 776,-70 782,-76 782,-82 782,-82 782,-94 782,-94 782,-100 776,-106 770,-106"/>
+<text text-anchor="start" x="666.5" y="-90.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">CALL f(...);</text>
+<text text-anchor="start" x="626" y="-80.8" font-family="DejaVu Sans" font-size="9.00">SEM#012–014 · value discarded</text>
 </g>
 <!-- dispatch&#45;&gt;cst -->
 <g id="edge12" class="edge">
 <title>dispatch&#45;&gt;cst</title>
-<path fill="none" stroke="#4a5568" d="M332.44,-459.73C338.82,-418.28 359.45,-315.78 414,-252 474.15,-181.68 573.32,-136.02 637.38,-112.14"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="638.18,-114.09 643.09,-110.04 636.73,-110.14 638.18,-114.09"/>
-<text text-anchor="middle" x="471.5" y="-254.8" font-family="DejaVu Sans" font-size="9.00">CALL</text>
+<path fill="none" stroke="#4a5568" d="M332,-459.83C337.58,-417.08 356.82,-308.7 414,-242 472.45,-173.82 568.87,-130.78 633.15,-108.04"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="633.91,-110 638.88,-106.04 632.52,-106.04 633.91,-110"/>
+<text text-anchor="middle" x="471.5" y="-244.8" font-family="DejaVu Sans" font-size="9.00">CALL</text>
 </g>
 <!-- scopes -->
 <g id="node19" class="node">
@@ -231,9 +233,9 @@
 <!-- ifs&#45;&gt;dispatch -->
 <g id="edge13" class="edge">
 <title>ifs&#45;&gt;dispatch</title>
-<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M613.29,-614.09C588.41,-610.7 563.53,-602.01 547,-583 510.89,-541.47 568.62,-126.2 529,-88 510.6,-70.26 433.88,-71.94 414,-88 356.35,-134.56 336.39,-375.77 331.39,-453.69"/>
-<polygon fill="#718096" stroke="#718096" points="329.28,-453.75 331,-459.87 333.47,-454.01 329.28,-453.75"/>
-<text text-anchor="middle" x="471.5" y="-90.8" font-family="DejaVu Sans" font-size="9.00">then / else</text>
+<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M613.29,-614.09C588.41,-610.71 563.53,-602.01 547,-583 510.6,-541.13 568.93,-122.52 529,-84 510.61,-66.26 433.87,-67.92 414,-84 355.83,-131.07 336.22,-374.74 331.34,-453.45"/>
+<polygon fill="#718096" stroke="#718096" points="329.23,-453.57 330.97,-459.69 333.43,-453.83 329.23,-453.57"/>
+<text text-anchor="middle" x="471.5" y="-86.8" font-family="DejaVu Sans" font-size="9.00">then / else</text>
 </g>
 <!-- ifs&#45;&gt;iexp -->
 <g id="edge24" class="edge">
@@ -244,9 +246,9 @@
 <!-- lop&#45;&gt;dispatch -->
 <g id="edge8" class="edge">
 <title>lop&#45;&gt;dispatch</title>
-<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M592.27,-548.86C574.9,-543.56 558.77,-534.85 547,-521 513.6,-481.68 566.18,-92.77 529,-57 510.58,-39.28 433.76,-40.79 414,-57 351.8,-108.02 334.77,-372.36 330.96,-453.98"/>
-<polygon fill="#718096" stroke="#718096" points="328.86,-453.89 330.69,-459.97 333.06,-454.08 328.86,-453.89"/>
-<text text-anchor="middle" x="471.5" y="-59.8" font-family="DejaVu Sans" font-size="9.00">body</text>
+<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M592.27,-548.87C574.9,-543.56 558.77,-534.86 547,-521 513.32,-481.33 566.5,-89.08 529,-53 510.59,-35.28 433.74,-36.78 414,-53 351.28,-104.54 334.61,-371.37 330.92,-453.75"/>
+<polygon fill="#718096" stroke="#718096" points="328.82,-453.72 330.66,-459.81 333.02,-453.9 328.82,-453.72"/>
+<text text-anchor="middle" x="471.5" y="-55.8" font-family="DejaVu Sans" font-size="9.00">body</text>
 </g>
 <!-- lop&#45;&gt;iexp -->
 <g id="edge25" class="edge">
@@ -257,48 +259,49 @@
 <!-- prt&#45;&gt;iexp -->
 <g id="edge22" class="edge">
 <title>prt&#45;&gt;iexp</title>
-<path fill="none" stroke="#4a5568" d="M767.15,-447.9C794.21,-451.85 825.55,-457.9 853,-467 897.22,-481.66 944.23,-506.52 977.07,-525.58"/>
+<path fill="none" stroke="#4a5568" d="M800.18,-453.52C818,-457.02 836.23,-461.44 853,-467 897.22,-481.66 944.23,-506.52 977.07,-525.58"/>
 <polygon fill="#4a5568" stroke="#4a5568" points="976.38,-527.61 982.62,-528.83 978.5,-523.98 976.38,-527.61"/>
 </g>
 <!-- fn&#45;&gt;dispatch -->
 <g id="edge14" class="edge">
 <title>fn&#45;&gt;dispatch</title>
-<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M580.36,-358.38C567.57,-352.26 555.97,-344.02 547,-333 504.55,-280.87 577.93,-77.1 529,-31 491.8,4.05 453.34,1.63 414,-31 348.11,-85.66 333.57,-368.46 330.67,-453.67"/>
-<polygon fill="#718096" stroke="#718096" points="328.56,-453.86 330.47,-459.92 332.76,-453.99 328.56,-453.86"/>
-<text text-anchor="middle" x="471.5" y="-33.8" font-family="DejaVu Sans" font-size="9.00">body</text>
+<path fill="none" stroke="#718096" stroke-dasharray="5,2" d="M564.45,-341.58C557.96,-336.84 552.05,-331.36 547,-325 505.72,-273.07 577.31,-72.48 529,-27 491.79,8.03 453.31,5.67 414,-27 347.52,-82.25 333.38,-368.06 330.62,-453.71"/>
+<polygon fill="#718096" stroke="#718096" points="328.52,-453.7 330.44,-459.76 332.72,-453.83 328.52,-453.7"/>
+<text text-anchor="middle" x="471.5" y="-29.8" font-family="DejaVu Sans" font-size="9.00">body</text>
 </g>
 <!-- ret&#45;&gt;iexp -->
 <g id="edge23" class="edge">
 <title>ret&#45;&gt;iexp</title>
-<path fill="none" stroke="#4a5568" d="M838.39,-325.67C843.44,-328.21 848.33,-330.98 853,-334 927.59,-382.32 982.11,-475.87 1006.23,-523.15"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="1004.44,-524.27 1009.02,-528.68 1008.19,-522.38 1004.44,-524.27"/>
+<path fill="none" stroke="#4a5568" d="M840.29,-317.56C844.67,-319.85 848.93,-322.32 853,-325 929.81,-375.48 983.82,-474.12 1007.13,-523.05"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="1005.36,-524.23 1009.82,-528.76 1009.16,-522.44 1005.36,-524.23"/>
 </g>
 <!-- gaps -->
 <g id="node20" class="node">
 <title>gaps</title>
-<polygon fill="#f0fff4" stroke="#38a169" stroke-width="1.1" points="1135,-255 901,-255 901,-217 1141,-217 1141,-249 1135,-255"/>
-<polyline fill="none" stroke="#38a169" stroke-width="1.1" points="1135,-255 1135,-249 "/>
-<polyline fill="none" stroke="#38a169" stroke-width="1.1" points="1141,-249 1135,-249 "/>
-<text text-anchor="start" x="911" y="-242" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">Known gaps</text>
-<text text-anchor="start" x="980" y="-242" font-family="DejaVu Sans" font-size="10.00"> (add a line when one is found)</text>
-<text text-anchor="start" x="911" y="-226" font-family="DejaVu Sans" font-size="10.00">• none open</text>
+<polygon fill="#f0fff4" stroke="#38a169" stroke-width="1.1" points="1135,-247 901,-247 901,-209 1141,-209 1141,-241 1135,-247"/>
+<polyline fill="none" stroke="#38a169" stroke-width="1.1" points="1135,-247 1135,-241 "/>
+<polyline fill="none" stroke="#38a169" stroke-width="1.1" points="1141,-241 1135,-241 "/>
+<text text-anchor="start" x="911" y="-234" font-family="DejaVu Sans" font-weight="bold" font-size="10.00">Known gaps</text>
+<text text-anchor="start" x="980" y="-234" font-family="DejaVu Sans" font-size="10.00"> (add a line when one is found)</text>
+<text text-anchor="start" x="911" y="-218" font-family="DejaVu Sans" font-size="10.00">• none open</text>
 </g>
 <!-- blk&#45;&gt;gaps -->
 <!-- icall -->
 <g id="node17" class="node">
 <title>icall</title>
-<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2525,-586.5C2525,-586.5 2306,-586.5 2306,-586.5 2300,-586.5 2294,-580.5 2294,-574.5 2294,-574.5 2294,-543.5 2294,-543.5 2294,-537.5 2300,-531.5 2306,-531.5 2306,-531.5 2525,-531.5 2525,-531.5 2531,-531.5 2537,-537.5 2537,-543.5 2537,-543.5 2537,-574.5 2537,-574.5 2537,-580.5 2531,-586.5 2525,-586.5"/>
-<text text-anchor="start" x="2349" y="-574.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFunctionCallType</text>
-<text text-anchor="start" x="2319" y="-565.3" font-family="DejaVu Sans" font-size="9.00">SEM#012 ❌ not declared / not a function</text>
-<text text-anchor="start" x="2302" y="-556.3" font-family="DejaVu Sans" font-size="9.00">SEM#013 ❌ argument count ≠ parameter count</text>
-<text text-anchor="start" x="2302.5" y="-547.3" font-family="DejaVu Sans" font-size="9.00">SEM#014 ❌ argument does not fit its parameter</text>
-<text text-anchor="start" x="2332.5" y="-538.3" font-family="DejaVu Sans" font-size="9.00">type = return type · sets declaration</text>
+<path fill="white" stroke="#4a5568" stroke-width="1.1" d="M2525,-593C2525,-593 2306,-593 2306,-593 2300,-593 2294,-587 2294,-581 2294,-581 2294,-541 2294,-541 2294,-535 2300,-529 2306,-529 2306,-529 2525,-529 2525,-529 2531,-529 2537,-535 2537,-541 2537,-541 2537,-581 2537,-581 2537,-587 2531,-593 2525,-593"/>
+<text text-anchor="start" x="2349" y="-581.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00">inferFunctionCallType</text>
+<text text-anchor="start" x="2316.5" y="-571.8" font-family="DejaVu Sans" font-size="9.00">builtins read_int · read_all · exit: sets builtin</text>
+<text text-anchor="start" x="2319" y="-562.8" font-family="DejaVu Sans" font-size="9.00">SEM#012 ❌ not declared / not a function</text>
+<text text-anchor="start" x="2302" y="-553.8" font-family="DejaVu Sans" font-size="9.00">SEM#013 ❌ argument count ≠ parameter count</text>
+<text text-anchor="start" x="2302.5" y="-544.8" font-family="DejaVu Sans" font-size="9.00">SEM#014 ❌ argument does not fit its parameter</text>
+<text text-anchor="start" x="2332.5" y="-535.8" font-family="DejaVu Sans" font-size="9.00">type = return type · sets declaration</text>
 </g>
 <!-- cst&#45;&gt;icall -->
 <g id="edge26" class="edge">
 <title>cst&#45;&gt;icall</title>
-<path fill="none" stroke="#4a5568" d="M738.29,-73.82C796.83,-47.01 914.52,0 1020,0 1020,0 1020,0 2066.5,0 2315.26,0 2392.56,-403.9 2410.15,-525.05"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2408.11,-525.64 2411.04,-531.28 2412.27,-525.04 2408.11,-525.64"/>
+<path fill="none" stroke="#4a5568" d="M739.83,-69.98C798.96,-44.23 915.73,0 1020,0 1020,0 1020,0 2066.5,0 2313.05,0 2390.97,-396.13 2409.57,-522.65"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2407.53,-523.19 2410.46,-528.82 2411.69,-522.58 2407.53,-523.19"/>
 </g>
 <!-- iarit -->
 <g id="node14" class="node">
@@ -468,16 +471,16 @@
 <!-- ifac&#45;&gt;icall -->
 <g id="edge19" class="edge">
 <title>ifac&#45;&gt;icall</title>
-<path fill="none" stroke="#4a5568" d="M2235.15,-560.03C2252.75,-559.93 2270.42,-559.83 2287.44,-559.73"/>
-<polygon fill="#4a5568" stroke="#4a5568" points="2287.7,-561.83 2293.68,-559.69 2287.67,-557.63 2287.7,-561.83"/>
-<text text-anchor="middle" x="2264.5" y="-561.8" font-family="DejaVu Sans" font-size="9.00"> f(...)</text>
+<path fill="none" stroke="#4a5568" d="M2235.15,-561C2252.75,-561 2270.42,-561 2287.44,-561"/>
+<polygon fill="#4a5568" stroke="#4a5568" points="2287.68,-563.1 2293.68,-561 2287.68,-558.9 2287.68,-563.1"/>
+<text text-anchor="middle" x="2264.5" y="-563.8" font-family="DejaVu Sans" font-size="9.00"> f(...)</text>
 </g>
 <!-- icall&#45;&gt;iexp -->
 <g id="edge20" class="edge">
 <title>icall&#45;&gt;iexp</title>
-<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M2315.05,-586.55C2289.2,-592.53 2261.23,-597.97 2235,-601 1794.31,-651.87 1679.46,-616.05 1237,-584 1209.97,-582.04 1181.18,-578.66 1153.75,-574.82"/>
+<path fill="none" stroke="#4a5568" stroke-dasharray="5,2" d="M2293.93,-591.66C2274.35,-595.54 2254.2,-598.89 2235,-601 1794.04,-649.54 1679.46,-616.05 1237,-584 1209.97,-582.04 1181.18,-578.66 1153.75,-574.82"/>
 <polygon fill="#4a5568" stroke="#4a5568" points="1153.79,-572.7 1147.56,-573.94 1153.2,-576.86 1153.79,-572.7"/>
-<text text-anchor="middle" x="1776" y="-628.8" font-family="DejaVu Sans" font-size="9.00">each argument</text>
+<text text-anchor="middle" x="1776" y="-627.8" font-family="DejaVu Sans" font-size="9.00">each argument</text>
 </g>
 </g>
 </svg>
