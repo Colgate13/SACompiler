@@ -1,0 +1,19 @@
+// QA: statements after break/continue are dead, zero-trip loops, void if/else and while returns
+// expect-output: 0
+// expect-output: 5
+// expect-output: done
+var int i;
+for (i = 0; i < 3; i = i + 1) {
+  if (i == 1) { continue; print("dead"); }
+  print(i);
+  break;
+  print("dead2");
+}
+while (0) { print("never"); }
+for (i = 5; 0; i = i + 1) { print("never"); }
+print(i);
+fn void v() { if (1) { return; } else { return; } }
+v();
+fn void w() { while (1) { return; } }
+w();
+print("done");

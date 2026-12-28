@@ -1,0 +1,6 @@
+// expect: 'break' outside of a loop
+fn void f() {
+  var int i;
+  for (i = 0; i < 1; i = i + 1) { }
+  break;
+}

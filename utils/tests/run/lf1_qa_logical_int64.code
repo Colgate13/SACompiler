@@ -1,0 +1,12 @@
+// QA: logical operators and a loop condition with && at int.bits = 64
+// compile-flags: -C int.bits=64
+// expect-output: 1000
+// expect-output: 1
+// expect-output: 0
+var int x; var int n;
+x = 100;
+n = 0;
+while (x != 0 && n < 1000) { x = x + 100; n = n + 1; }
+print(n);
+print(x || 0);
+print(x == 0 && 1);

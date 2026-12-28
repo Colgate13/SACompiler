@@ -1,0 +1,33 @@
+// QA: && binds tighter than ||, operands run left to right and only when needed
+// expect-output: side 1
+// expect-output: 1
+// expect-output: side 0
+// expect-output: side 0
+// expect-output: 0
+// expect-output: side 0
+// expect-output: 0
+// expect-output: side 2
+// expect-output: side 3
+// expect-output: 1
+// expect-output: side 0
+// expect-output: side 1
+// expect-output: side 0
+// expect-output: 0
+// expect-output: 6
+// expect-output: 1
+// expect-output: 1
+fn int side(int v) { print("side " + v); return v; }
+var int r;
+r = side(1) || side(2);
+print(r);
+r = side(0) || side(0);
+print(r);
+r = side(0) && side(5);
+print(r);
+r = side(2) && side(3) || side(4);
+print(r);
+r = side(0) || side(1) && side(0);
+print(r);
+print((1 || 0) + 5);
+print(3 && 7);
+print(-1 || 0);

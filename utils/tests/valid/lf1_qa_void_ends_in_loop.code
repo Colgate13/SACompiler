@@ -1,0 +1,4 @@
+// QA: a void function may end in an infinite loop with no return
+fn void spin() { while (1) { } }
+fn void stop() { for (;;) { return; } }
+stop();

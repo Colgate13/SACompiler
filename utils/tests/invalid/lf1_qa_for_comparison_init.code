@@ -1,0 +1,3 @@
+// expect: Expected = or ( after 'i'
+var int i;
+for (i == 0; i < 2; i = i + 1) { }

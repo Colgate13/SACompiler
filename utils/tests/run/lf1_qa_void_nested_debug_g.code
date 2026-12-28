@@ -1,0 +1,22 @@
+// QA: void nested functions with captures and loops under -g
+// compile-flags: -g
+// expect-output: inner 1
+// expect-output: inner 3
+// expect-output: inner 5
+// expect-output: k 6
+// expect-output: 3
+// expect-output: 2
+// expect-output: 1
+fn void outer(int n) {
+  var int k;
+  fn void inner() {
+    k = k + 1;
+    if (k == 2) return;
+    print("inner " + k);
+  }
+  for (k = 0; k < n; k = k + 1) { inner(); }
+  print("k " + k);
+}
+outer(5);
+fn void rec(int n) { if (n == 0) return; print(n); rec(n - 1); }
+rec(3);
