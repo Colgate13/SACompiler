@@ -1,0 +1,4 @@
+// chr panics above 255
+// expect-exit: 101
+// expect-stderr: lf3_chr_256_panic.code:4: panic: chr: byte 256 out of range 1..255
+print(chr(256));

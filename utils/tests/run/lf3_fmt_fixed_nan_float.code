@@ -1,0 +1,11 @@
+// 0.0 / 0.0 computed at run time with double.bits = 32 is printed like C's
+// printf("%.2f", (float)0 / (float)0): the float is widened to double
+// compile-flags: -C double.bits=32
+// stdin-file: ../run_data/lf3_zeros.in
+// expect-output: -nan
+// check-ir: fpext float
+var double a;
+var double b;
+a = read_int();
+b = read_int();
+print(fmt_fixed(a / b, 2));

@@ -1,0 +1,9 @@
+// int.bits = 8: int arguments widen to int64_t, results are truncated
+// compile-flags: -C int.bits=8
+// expect-output: 3
+// expect-output: c
+// check-ir: call i64 @sa_str_len(ptr
+// check-ir: sext i8
+print(len("abc"));
+var int i; i = 2;
+print(substr("abc", i, 1));

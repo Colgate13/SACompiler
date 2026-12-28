@@ -1,0 +1,10 @@
+// sqrt is IEEE sqrt (sa_sqrt); sqrt(-1) is NaN, not a panic
+// expect-output: 1.414213562373095
+// expect-output: 3.0
+// expect-output: 1
+// check-ir: call double @sa_sqrt(double
+var double n;
+print(fmt_fixed(sqrt(2.0), 15));
+print(sqrt(9));
+n = sqrt(-1.0);
+if (n != n) { print(1); } else { print(0); }

@@ -1,0 +1,4 @@
+// substr panics when start < 0
+// expect-exit: 101
+// expect-stderr: lf3_substr_negative_start_panic.code:4: panic: substr: start -1 and count 1 out of range for length 3
+print(substr("abc", -1, 1));

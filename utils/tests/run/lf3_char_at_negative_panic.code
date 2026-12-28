@@ -1,0 +1,5 @@
+// A negative index panics
+// expect-exit: 101
+// expect-stderr: lf3_char_at_negative_panic.code:5: panic: char_at: index -1 out of range for length 3
+var int i; i = 0 - 1;
+print(char_at("abc", i));

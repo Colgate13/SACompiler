@@ -1,0 +1,4 @@
+// chr(0) panics: strings are NUL-terminated
+// expect-exit: 101
+// expect-stderr: lf3_chr_zero_panic.code:4: panic: chr: byte 0 out of range 1..255
+print(chr(0));
