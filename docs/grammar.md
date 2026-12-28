@@ -366,7 +366,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value). The builtins read_int(), read_all() and exit(int) are called with this rule too: they are names, not keywords, and cannot be redeclared (SEM#023).
+Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value). The builtins read_int(), read_all(), exit(int), fmt_fixed, sqrt, len, char_at, substr and chr are called with this rule too: they are names, not keywords, and cannot be redeclared (SEM#023).
 
 **AST:** `FunctionCall`
 

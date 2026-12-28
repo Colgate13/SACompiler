@@ -46,7 +46,7 @@ digraph semantic {
     iarit [label=<<b>inferArithmeticExpressionType</b><br/><font point-size="9">SEM#005: term { +|- term } (whole list)</font>>];
     iterm [label=<<b>inferTermType</b><br/><font point-size="9">SEM#005: factor { *|/|% factor }</font>>];
     ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)<br/>( expr ) → recursion · SEM#022 ❌ call to a void function<br/>SEM#017: -x +x need a number · !x needs int → int<br/>SEM#018: literal fits int.bits / double.bits (-N may reach the minimum)</font>>];
-    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">builtins read_int · read_all · exit: sets builtin<br/>SEM#012 ❌ not declared / not a function<br/>SEM#013 ❌ argument count ≠ parameter count<br/>SEM#014 ❌ argument does not fit its parameter<br/>type = return type · sets declaration</font>>];
+    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">builtins read_int · read_all · exit · fmt_fixed<br/>sqrt · len · char_at · substr · chr: sets builtin<br/>SEM#012 ❌ not declared / not a function<br/>SEM#013 ❌ argument count ≠ parameter count<br/>SEM#014 ❌ argument does not fit its parameter<br/>type = return type · sets declaration</font>>];
     iexp -> iarit [label=" left / right"];
     iarit -> iterm -> ifac;
     ifac -> iexp [style=dashed constraint=false label="( expr )"];

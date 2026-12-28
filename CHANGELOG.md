@@ -8,6 +8,13 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- String and number builtins (LF3): `fmt_fixed(double, int)` (exactly C `printf("%.*f")`, built on `snprintf`; a
+  float is widened to double with `double.bits = 32`), `sqrt(double)` (IEEE, libm; `sqrtf` with `double.bits = 32`),
+  `len(string)` (bytes), `char_at(string, int)` (byte 0..255), `substr(string, int, int)` and `chr(int)`. Out-of-range
+  indexes, counts, bytes (including `chr(0)`) and negative digits panic through `sa_panic` with the call's line (exit
+  101). Argument checks use SEM#013 / SEM#014 and the names are reserved by SEM#023. New runtime symbols
+  `sa_fmt_fixed`, `sa_sqrt`, `sa_sqrtf`, `sa_str_len`, `sa_str_char_at`, `sa_substr` and `sa_chr`; programs are now
+  linked with `-lm`. The new strings fall under C1 (suppressed in `lsan_exec.supp`).
 - Console I/O (LF2): statements `write(expr);` (stdout, no newline) and `eprint(expr);` (stderr, newline), with the
   operand rules of `print` (new keywords; `PrintStatement.kind`, `"Keyword"` in the AST JSON), and the builtin
   functions `read_int()` (`scanf("%d")`-like, 0 at end of input or on a non-number), `read_all()` (rest of stdin) and

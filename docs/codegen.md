@@ -20,8 +20,8 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | ✅ | compile unit, file, `sa_main` subprogram (line 1), a `DISubprogram` per user function (source name, line, return and parameter types), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, parameters (with their argument number) and captured variables, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block |
 | LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | ✅ | every statement and expression of the language: `print` of every type (CG1, CG2, CG4); variable declarations, assignments and blocks (CG2); `if` / `else` and else-if chains (CG3); `while`, `for`, `break`, `continue`, short-circuit `&&` / `\|\|` and `void` functions (LF1); function declarations (nested ones lambda lifted), `return`, calls as expressions and statements (CG4); literals of every type, variable reads, `+ - * / %`, string concatenation, the six comparisons (strings by contents), unary `- + !`, int → double promotion, division-by-zero panic. The only `CodeGen` errors left are internal compiler errors |
-| Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
-| Runtime library | `runtime/` | ✅ | `sa_print_*`, `sa_write_*`, `sa_eprint_*`, `sa_read_int`, `sa_read_all`, `sa_exit`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
+| Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -lm -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
+| Runtime library | `runtime/` | ✅ | `sa_print_*`, `sa_write_*`, `sa_eprint_*`, `sa_read_int`, `sa_read_all`, `sa_exit`, the LF3 builtins (`sa_fmt_fixed`, `sa_sqrt`, `sa_str_len`, ...), conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
 The C-emitting stub that used to live in `src/CodeGen/` was removed.
 
@@ -149,6 +149,14 @@ and `exit(n)` sign-extends `n`, calls `sa_exit` (declared `noreturn`) and ends t
 after it is dead and lowered into a block without predecessors, like code after a `return`. A builtin is not a free
 name of the capture analysis.
 
+**String and number builtins (LF3).** `fmt_fixed`, `sqrt`, `len`, `char_at`, `substr` and `chr` lower their
+arguments in order: an `int` argument of a `double` parameter is promoted (`sitofp`), the other `int` arguments are
+sign-extended to `int64_t`, and an `int64_t` result is truncated to `int.bits`. With `double.bits = 32`, `fmt_fixed`
+widens its float to double (`fpext`, as C does for a float passed to printf) and `sqrt` calls `sa_sqrtf`. The functions
+that can fail (`sa_fmt_fixed`, `sa_str_char_at`, `sa_substr`, `sa_chr`) take the source file and the call's line as
+their last two arguments and panic through `sa_panic` themselves. `fmt_fixed`, `substr` and `chr` return run-time
+strings (C1).
+
 **Control flow.** `if` is lowered to basic blocks named after their role:
 
 ```
@@ -270,6 +278,12 @@ library that implements the same symbols: `SACompiler --runtime=<path/to/lib.a>`
 | `int64_t sa_read_int(void)` | `read_int()`: skips white space, reads an optional sign and decimal digits from stdin (saturated to the `int64_t` range; the code truncates to `int.bits`). At end of input or without a digit returns 0 and leaves the non-digit unread (a sign with no digit after it stays consumed, like `scanf`) |
 | `char *sa_read_all(void)` | `read_all()`: the rest of stdin as a new heap string (`""` at end of input; a NUL byte in the input ends the string) |
 | `sa_exit(int64_t)` | `exit(n)`: flushes stdout and exits with status `n` (`noreturn`) |
+| `char *sa_fmt_fixed(double, int64_t digits, file, line)` | `fmt_fixed(x, digits)`: new heap string, exactly `printf("%.*f", digits, x)`; panics when `digits < 0` (or above `INT_MAX`) |
+| `double sa_sqrt(double)`, `float sa_sqrtf(float)` | `sqrt(x)`: IEEE square root from libm (programs are linked with `-lm`); `sa_sqrtf` with `double.bits = 32` |
+| `int64_t sa_str_len(const char *)` | `len(s)`: byte length |
+| `int64_t sa_str_char_at(s, int64_t i, file, line)` | `char_at(s, i)`: the byte at `i` (0..255); panics outside `[0, len)` |
+| `char *sa_substr(s, int64_t start, int64_t count, file, line)` | `substr(s, start, count)`: new heap string; panics when `start < 0`, `count < 0` or `start + count > len` |
+| `char *sa_chr(int64_t b, file, line)` | `chr(b)`: new 1-byte heap string; panics outside 1..255 |
 | `sa_int_to_str(int64_t)` | decimal representation (new heap string) |
 | `sa_double_to_str(double)` | double format below (new heap string) |
 | `sa_float_to_str(float)` | same as `sa_double_to_str`, used with `double.bits = 32` |
@@ -310,7 +324,7 @@ than 2.34 the program must be linked with `-pthread` (`--linker='cc -pthread'`).
 Output order: stdout is flushed before every stderr write of the runtime (`sa_eprint_*`, `sa_panic`, the stack
 overflow handler) and by `sa_exit`, so a program's two streams keep their order when both go to one file or pipe.
 
-**Memory.** Strings produced by conversions, concatenation and `read_all` are never freed by the generated code yet: a
+**Memory.** Strings produced by conversions, concatenation, `read_all`, `fmt_fixed`, `substr` and `chr` are never freed by the generated code yet: a
 program that concatenates in a loop grows its memory. This is a known limitation (C1) until the memory model in
 [`utils/proposals/memory-management.md`](../utils/proposals/memory-management.md) is implemented.
 
@@ -597,7 +611,7 @@ Execution tests live in `utils/tests/run/*.code`; their directives are comments,
 
 | ID | Limitation |
 |---|---|
-| C1 | strings created at run time (conversions, concatenation, `read_all`) are never freed. `utils/tests/lsan_exec.supp` suppresses their leaks in `make test-run-sanitized` by the five allocating runtime functions; remove it when the memory model frees them |
+| C1 | strings created at run time (conversions, concatenation, `read_all`, `fmt_fixed`, `substr`, `chr`) are never freed. `utils/tests/lsan_exec.supp` suppresses their leaks in `make test-run-sanitized` by the eight allocating runtime functions; remove it when the memory model frees them |
 | C4 | nesting is limited to 100000 levels (`PARSER_MAX_DEPTH`): nested statements, parentheses and unary operators, and the elements of one operator chain (`1 + 1 + ...`), argument list or parameter list each count one level, and so do the top-level statement and the outermost factor (so `print(` accepts 99998 nested parentheses, and 99998 nested blocks fit around a statement). An else-if chain is nested statements. Deeper source is a parser error, never a crash. When the 256 MiB compiler thread cannot be created (a low `ulimit -v`), the compiler runs on the main thread and lowers the limit to fit `RLIMIT_STACK` (2 KiB a level after a 256 KiB reserve; `-v` reports it), so deep source is still an error, not a stack overflow |
 | C5 | the front-end never frees the AST, the tokens or the symbol tables (the process exits after compiling). `utils/tests/lsan.supp` suppresses those leaks by entry point and token values at `emitToken`, so a token leaked outside the parser would be hidden too. Follow-up ticket: the parser owns and frees the tokens it consumes, and the AST is freed after code generation; then the suppressions go away |
 | C6 | front-end limits that restrict how `double` values can be written: there are no exponent literals (`1e300` is a parser error; write the digits, or compute the value), and a literal of 1000 characters or more is `Token too long` (`MAX_TERM_SIZE`, see [lexical.md](lexical.md)) |

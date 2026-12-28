@@ -53,7 +53,7 @@ token the node begins with, counted from 1 (`a = "x";` indented by two spaces re
 | SEM#020 | `a && b`, `a \|\| b` | ❌ an operand is not `int`. Result: `int` (0 or 1) | ✅ |
 | SEM#021 | `return` and `void` | ❌ `return expr;` in a `void` function. ❌ a bare `return;` in a non-void function. Sets `target_type` (`void` for a void function) | ✅ |
 | SEM#022 | call used as a value | ❌ a call to a `void` function in an expression, a `print`, an assignment, an argument or a condition (`x = f();`). A void call is only a call statement | ✅ |
-| SEM#023 | builtin names | ❌ a variable, function or parameter named `read_int`, `read_all` or `exit` (see [Builtin functions](#builtin-functions)) | ✅ |
+| SEM#023 | builtin names | ❌ a variable, function or parameter named like a builtin (`read_int`, `read_all`, `exit`, `fmt_fixed`, `sqrt`, `len`, `char_at`, `substr`, `chr`; see [Builtin functions](#builtin-functions)) | ✅ |
 | (call statement) | `f(...);` | same rules as SEM#012 to #014; the return value is discarded | ✅ |
 | (block) | `{ ... }` | opens a scope, analyzes every statement of the block and closes the scope | ✅ |
 | ⬜ | unused variable | the `isUsed` field exists, but no warning is emitted | ⬜ |
@@ -70,6 +70,15 @@ as a value), and a declaration of the same name is an error (SEM#023). The call 
 | `read_int()` | `int` | `sa_read_int` | skips white space, reads an optional sign and decimal digits from stdin (like `scanf("%d")`); returns 0 at end of input or when no digit follows, leaving the non-digit unread |
 | `read_all()` | `string` | `sa_read_all` | the rest of stdin (`""` at end of input) |
 | `exit(int)` | `void` | `sa_exit` | flushes stdout and ends the program with that status |
+| `fmt_fixed(double x, int digits)` | `string` | `sa_fmt_fixed` | exactly C `printf("%.*f", digits, x)` (glibc rounding, `-nan`, `inf`, `-0.00`); with `double.bits = 32` the float is widened to double first, as C does for printf. A negative `digits` panics |
+| `sqrt(double)` | `double` | `sa_sqrt` / `sa_sqrtf` | IEEE square root (libm); `sqrt(-1)` is NaN, not a panic. `sa_sqrtf` with `double.bits = 32` |
+| `len(string)` | `int` | `sa_str_len` | byte length (`len("└──")` is 9) |
+| `char_at(string s, int i)` | `int` | `sa_str_char_at` | the byte at `i` as 0..255; panics (exit 101, with the line) when `i` is outside `[0, len)` |
+| `substr(string s, int start, int count)` | `string` | `sa_substr` | a new string of `count` bytes from `start`; panics when `start < 0`, `count < 0` or `start + count > len` |
+| `chr(int b)` | `string` | `sa_chr` | a 1-byte string; panics outside 1..255 (`chr(0)` too: strings are NUL-terminated) |
+
+An `int` argument of a `double` parameter (`x` of `fmt_fixed`, `sqrt`) is promoted (`sqrt(2)` is valid). The panics go
+through `sa_panic`, like a division by zero: `<file>:<line>: panic: <message>` on stderr and exit status 101.
 
 ## Type tables
 
