@@ -1,0 +1,432 @@
+<section class="ch">
+<h1 id="roteiro"><span class="num">9</span>Roteiro prático: do zero ao executável</h1>
+<p class="lead">Este é o coração do manual. São 14 marcos pequenos e testáveis, de <b>M0</b> (preparar o notebook) a <b>M13</b> (o <code>example.code</code> compila, roda e passa no gate). Cada marco tem objetivo, arquivos, API do LLVM, tarefas com caixa de seleção (salvas neste navegador), testes prontos para colar, critério de pronto e armadilhas. O caminho é <b>a versão mais simples que funciona</b>: sem otimização, sem <code>-g</code>, sem config, emitindo <code>.ll</code> e linkando com o clang. A evolução até a paridade com o protótipo está no capítulo 11.</p>
+
+<h2 id="r-ponto" data-short="Ponto de partida">Ponto de partida: o que a <code>main</code> já tem</h2>
+<div class="grid2">
+<div class="card"><h4><span class="pill ok">pronto</span> na <code>main</code> (merge do PR #2, <code>29d9360</code>)</h4>
+<ul>
+<li>Léxico, parser e semântico de: <code>var</code>, atribuição, <code>print</code>, blocos, <code>if/else</code>, funções com <code>return</code>, chamadas (inclusive como statement), strings, unário <code>- + !</code>.</li>
+<li><b>AST tipada</b>: <code>inferred_type</code> em Factor/Term/ArithmeticExpression/Expression e nos tails; <code>target_type</code> em Assignment e Return; <code>FunctionCall.declaration</code>.</li>
+<li>Promoção int → double decidida no semântico. Suíte <code>utils/tests/run.sh</code> (valid/invalid/types).</li>
+<li><code>src/CodeGen/CodeGen.c</code> é um esboço; o <code>main.c</code> só aceita <code>arquivo.code [ast.json]</code>.</li>
+</ul></div>
+<div class="card"><h4><span class="pill warn">falta</span> o que este roteiro constrói</h4>
+<ul>
+<li>runtime <code>sa_*</code> + <code>main</code> do C (M1);</li>
+<li>runner de testes de <b>execução</b> (M2);</li>
+<li>driver: <code>-o</code>, <code>--emit</code>, <code>--dump=llvm</code>, link (M3);</li>
+<li>codegen LLVM: tudo o que a <code>main</code> já analisa (M4 a M10);</li>
+<li>LF1: <code>while/for/break/continue</code>, <code>&amp;&amp;/||</code>, <code>void</code>, front-end + codegen (M11);</li>
+<li>LF2: <code>write/eprint/read_int/read_all/exit</code> (M12);</li>
+<li>o gate final (M13).</li>
+</ul></div>
+</div>
+<div class="callout tip"><b>Crie a sua branch a partir da <code>main</code></b>
+<code>git switch main &amp;&amp; git pull &amp;&amp; git switch -c codegen-manual</code>. A <code>feature_codegen</code> (o protótipo) fica como gabarito: <code>git show feature_codegen:src/CodeGen/LLVM/LLVMLower.c</code> mostra o arquivo sem trocar de branch, e <code>git diff main feature_codegen -- src/Semantic</code> mostra o que mudou no semântico. Leve os dois no notebook.</div>
+
+<h2 id="r-mapa" data-short="Mapa de dependências">Mapa de dependências e tempo estimado</h2>
+<figure class="svgwrap">
+<svg viewBox="0 0 980 300" width="100%">
+<defs><marker id="mk9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker></defs>
+<g font-size="12" font-family="var(--mono)">
+<g id="row1">
+<rect x="10" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#6f7b8d"/><text x="20" y="40" fill="#e4e8ef" font-weight="700">M0</text><text x="20" y="56" fill="#a9b3c2" font-size="10.5">preparar</text>
+<rect x="130" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#ffb454"/><text x="140" y="40" fill="#e4e8ef" font-weight="700">M1</text><text x="140" y="56" fill="#a9b3c2" font-size="10.5">runtime+ABI</text>
+<rect x="250" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#ffb454"/><text x="260" y="40" fill="#e4e8ef" font-weight="700">M2</text><text x="260" y="56" fill="#a9b3c2" font-size="10.5">runner</text>
+<rect x="370" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="380" y="40" fill="#e4e8ef" font-weight="700">M3</text><text x="380" y="56" fill="#a9b3c2" font-size="10.5">esqueleto</text>
+<rect x="490" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="500" y="40" fill="#e4e8ef" font-weight="700">M4</text><text x="500" y="56" fill="#a9b3c2" font-size="10.5">print+arit</text>
+<rect x="610" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="620" y="40" fill="#e4e8ef" font-weight="700">M5</text><text x="620" y="56" fill="#a9b3c2" font-size="10.5">variáveis</text>
+<rect x="730" y="20" width="96" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="740" y="40" fill="#e4e8ef" font-weight="700">M6</text><text x="740" y="56" fill="#a9b3c2" font-size="10.5">/ % panic</text>
+<rect x="850" y="20" width="110" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="860" y="40" fill="#e4e8ef" font-weight="700">M7</text><text x="860" y="56" fill="#a9b3c2" font-size="10.5">cmp + if</text>
+</g>
+<path d="M106,43 L128,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M226,43 L248,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M346,43 L368,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M466,43 L488,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M586,43 L608,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M706,43 L728,43" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M826,43 L848,43" stroke="#6aa8ff" marker-end="url(#mk9)"/>
+<path d="M905,66 L905,90 L60,90 L60,118" fill="none" stroke="#6aa8ff" marker-end="url(#mk9)"/>
+<rect x="10" y="120" width="110" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="20" y="140" fill="#e4e8ef" font-weight="700">M8</text><text x="20" y="156" fill="#a9b3c2" font-size="10.5">doubles</text>
+<rect x="150" y="120" width="110" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="160" y="140" fill="#e4e8ef" font-weight="700">M9</text><text x="160" y="156" fill="#a9b3c2" font-size="10.5">funções</text>
+<rect x="290" y="120" width="110" height="46" rx="8" fill="var(--bg2)" stroke="#6aa8ff"/><text x="300" y="140" fill="#e4e8ef" font-weight="700">M10</text><text x="300" y="156" fill="#a9b3c2" font-size="10.5">strings</text>
+<rect x="430" y="120" width="150" height="46" rx="8" fill="var(--bg2)" stroke="#b48cff"/><text x="440" y="140" fill="#e4e8ef" font-weight="700">M11 · LF1</text><text x="440" y="156" fill="#a9b3c2" font-size="10.5">loops &amp;&amp; || void</text>
+<rect x="610" y="120" width="150" height="46" rx="8" fill="var(--bg2)" stroke="#b48cff"/><text x="620" y="140" fill="#e4e8ef" font-weight="700">M12 · LF2</text><text x="620" y="156" fill="#a9b3c2" font-size="10.5">I/O de console</text>
+<rect x="790" y="120" width="170" height="46" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="2"/><text x="800" y="140" fill="#4fcf8a" font-weight="700">M13 · GATE</text><text x="800" y="156" fill="#a9b3c2" font-size="10.5">example.code roda</text>
+<path d="M120,143 L148,143" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M260,143 L288,143" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M400,143 L428,143" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M580,143 L608,143" stroke="#6aa8ff" marker-end="url(#mk9)"/><path d="M760,143 L788,143" stroke="#6aa8ff" marker-end="url(#mk9)"/>
+<text x="10" y="200" fill="#ffb454">laranja: infraestrutura sem LLVM</text>
+<text x="10" y="220" fill="#6aa8ff">azul: codegen da linguagem que a main já analisa</text>
+<text x="10" y="240" fill="#b48cff">roxo: features novas (front-end + codegen)</text>
+<text x="10" y="260" fill="#4fcf8a">verde: a chegada (paridade até o LF2); o caminho mínimo fecha no M10</text>
+<text x="500" y="200" fill="#a9b3c2">Atalhos possíveis: M8 (doubles) e M10 (strings)</text>
+<text x="500" y="220" fill="#a9b3c2">podem trocar de ordem. M11 depende de M7 (blocos/br).</text>
+<text x="500" y="240" fill="#a9b3c2">M12 depende de M10 (read_all devolve string).</text>
+<text x="500" y="260" fill="#a9b3c2">M2 (runner) ANTES de qualquer codegen: não pule.</text>
+</g></svg>
+</figure>
+
+<table>
+<tr><th>Marco</th><th>Entrega</th><th>Estimativa</th><th>Acumulado</th><th>Linhas novas (aprox.)</th></tr>
+<tr><td>M0</td><td>notebook pronto, sem internet</td><td>1–2 h (antes de viajar)</td><td>2 h</td><td>0</td></tr>
+<tr><td>M1</td><td>runtime + <code>hand.ll</code> imprime 42</td><td>1 h</td><td>3 h</td><td>~50 C</td></tr>
+<tr><td>M2</td><td>runner de execução com 5 diretivas</td><td>1–2 h</td><td>5 h</td><td>~60 bash</td></tr>
+<tr><td>M3</td><td>driver + módulo com <code>sa_main</code> vazio</td><td>2–3 h</td><td>8 h</td><td>~150 C</td></tr>
+<tr><td>M4</td><td><code>print(int)</code> e aritmética</td><td>2 h</td><td>10 h</td><td>~120</td></tr>
+<tr><td>M5</td><td>globais, locais, atribuição, blocos</td><td>3 h</td><td>13 h</td><td>~120</td></tr>
+<tr><td>M6</td><td><code>/</code> e <code>%</code> com panic e guarda do -1</td><td>2 h</td><td>15 h</td><td>~60</td></tr>
+<tr><td>M7</td><td>comparações, <code>!</code>, if/else/else-if, código morto</td><td>3 h</td><td>18 h</td><td>~120</td></tr>
+<tr><td>M8</td><td>doubles e promoção</td><td>2 h</td><td>20 h</td><td>~80</td></tr>
+<tr><td>M9</td><td>funções, parâmetros, return, recursão</td><td>4 h</td><td>24 h</td><td>~150</td></tr>
+<tr><td>M10</td><td>strings: literais, concat, comparação</td><td>2–3 h</td><td>27 h</td><td>~90</td></tr>
+<tr><td>M11</td><td>LF1 completo (front-end + codegen)</td><td>6–8 h</td><td>35 h</td><td>~500 (metade front-end)</td></tr>
+<tr><td>M12</td><td>LF2 completo</td><td>4–5 h</td><td>40 h</td><td>~250</td></tr>
+<tr><td>M13</td><td>gate: example.code, 60+ casos, ASan</td><td>3–4 h</td><td><b>~44 h</b></td><td>casos de teste</td></tr>
+</table>
+<div class="callout concept"><b>Medindo o caminho para fechar</b>
+<ul>
+<li><b>Caminho mínimo funcional</b> (o que você pediu: "o codegen funcional"): M0 → M10, uns <b>27 h</b>. Termina com a linguagem atual da <code>main</code> inteira virando executável.</li>
+<li><b>Paridade de linguagem com o protótipo até o LF2</b>: + M11, M12 e M13, uns <b>44 h</b> no total. Numa semana de viagem, são umas 6 h por dia.</li>
+<li><b>Paridade total</b> (otimização, <code>.o</code> no processo, config, observabilidade, <code>-g</code>, funções aninhadas, pilha grande, gate rigoroso): mais uns <b>30–40 h</b>, no capítulo 11. Não é para esta viagem.</li>
+</ul>
+A estimativa assume que você já leu os capítulos 3 e 4. Se travar mais de 45 minutos num marco, pule para a seção correspondente do capítulo 6 e compare com o código do protótipo.</div>
+
+<h2 id="r-semana" data-short="Plano da semana">Um plano para 7 dias</h2>
+<table>
+<tr><th>Dia</th><th>Manhã</th><th>Tarde</th><th>Fim do dia, você tem…</th></tr>
+<tr><td>0 (antes)</td><td colspan="2">M0: instalar tudo, testar <code>hello_llvm.c</code>, baixar este HTML, clonar o repositório</td><td>um notebook que funciona sem internet</td></tr>
+<tr><td>1</td><td>Ler cap. 3 e 4; M1</td><td>M2, M3</td><td><code>./sac vazio.code &amp;&amp; ./a.out</code> sai com 0</td></tr>
+<tr><td>2</td><td>M4</td><td>M5, M6</td><td>aritmética, variáveis e panic de divisão</td></tr>
+<tr><td>3</td><td>M7</td><td>M8</td><td>if/else e doubles</td></tr>
+<tr><td>4</td><td>M9</td><td>M10</td><td><b>caminho mínimo fechado</b>: fatorial recursivo, strings</td></tr>
+<tr><td>5</td><td>M11 front-end (cap. 5, passos fe-1 a fe-7)</td><td>M11 codegen</td><td>loops, <code>&amp;&amp;</code>, <code>||</code></td></tr>
+<tr><td>6</td><td>M12</td><td>M13</td><td><code>example.code</code> rodando, gate verde</td></tr>
+<tr><td>7</td><td colspan="2">folga para atrasos, ou o primeiro item do capítulo 11 (<code>-O2</code> com <code>LLVMRunPasses</code>)</td><td>—</td></tr>
+</table>
+
+<!-- ============ M0 ============ -->
+<div class="milestone" id="m0"><header><span class="m">M0</span><h3>Preparar o notebook (com internet, antes de viajar)</h3><span class="est">1–2 h</span></header><div>
+<p><b>Objetivo:</b> tudo de que você vai precisar está instalado e testado. Sem internet, um pacote faltando trava a semana.</p>
+<div class="check"><input type="checkbox" data-id="r0-1"><span><code>sudo apt install clang-19 llvm-19 llvm-19-dev llvm-19-tools lld-19 gdb make python3 git</code> (e <code>clang-format-19</code> se quiser o <code>make format</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r0-2"><span><code>llvm-config-19 --version</code> mostra 19.x e <code>ls $(llvm-config-19 --includedir)/llvm-c/</code> lista <code>Core.h</code>, <code>Analysis.h</code>, <code>TargetMachine.h</code>. <b>Esses headers são a sua documentação offline</b>: são bem comentados.</span></div>
+<div class="check"><input type="checkbox" data-id="r0-3"><span>Compile e rode o <code>hello_llvm.c</code> do capítulo 4. Ele precisa imprimir o IR e depois <code>42</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r0-4"><span><code>git fetch --all</code>; confira que <code>main</code> e <code>feature_codegen</code> existem localmente. Rode <code>make &amp;&amp; make test</code> na <code>main</code> (precisa passar) e <code>git switch feature_codegen &amp;&amp; make &amp;&amp; ./bin/SACompiler utils/examples/example.code -o ex &amp;&amp; ./ex</code> (o protótipo funcionando é o seu oráculo).</span></div>
+<div class="check"><input type="checkbox" data-id="r0-5"><span>Guarde o binário do protótipo fora do repo: <code>cp bin/SACompiler ~/sac-proto; cp bin/libsa_rt.a ~/</code>. Para comparar IR: <code>~/sac-proto --emit=llvm -o - x.code</code> (se rodar de fora do repo, passe <code>--runtime=~/libsa_rt.a</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r0-6"><span>Abra este HTML com o Wi-Fi desligado e confira: busca, abas, caixas de seleção e explorador funcionam (é tudo embutido, sem CDN).</span></div>
+<div class="check"><input type="checkbox" data-id="r0-7"><span>Opcional, mas útil: <code>man 3 posix_spawn</code>, <code>man 2 mmap</code> e <code>man 7 signal-safety</code> funcionam offline (<code>sudo apt install manpages-dev manpages-posix-dev</code>).</span></div>
+<p><b>Pronto quando:</b> as 7 caixas estiverem marcadas, com o Wi-Fi desligado.</p>
+</div></div>
+
+<!-- ============ M1 ============ -->
+<div class="milestone" id="m1"><header><span class="m">M1</span><h3>Runtime mínimo e prova do ABI</h3><span class="est">1 h</span></header><div>
+<p><b>Objetivo:</b> provar que <code>sa_main</code> + runtime + clang geram um executável, <b>antes</b> de escrever codegen. <b>Arquivos:</b> <code>runtime/sa_rt.c</code>, <code>runtime/sa_rt_main.c</code>, <code>runtime/include/sa_rt.h</code>, alvo no Makefile. <b>Referência:</b> capítulo 7, "runtime mínimo".</p>
+<div class="check"><input type="checkbox" data-id="r1-1"><span><code>sa_rt.h</code> com os protótipos de <code>sa_print_int/double/string</code>, <code>sa_int_to_str</code>, <code>sa_double_to_str</code>, <code>sa_str_concat</code>, <code>sa_str_compare</code>, <code>sa_panic</code> e <code>int32_t sa_main(void)</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r1-2"><span><code>sa_rt.c</code> com as funções (copie a versão mínima); <code>sa_rt_main.c</code> só com <code>main</code>. O <code>main</code> fica num objeto <b>separado</b> para os testes unitários do runtime terem o seu próprio <code>main</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r1-3"><span>Makefile: <code>bin/libsa_rt.a</code> com <code>-std=c11 -O2 -fPIC</code> e <code>ar rcs</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r1-4"><span>Escreva <code>hand.ll</code> à mão (declare + <code>define i32 @sa_main()</code> que chama <code>sa_print_int(i64 42)</code>) e rode <code>clang hand.ll bin/libsa_rt.a -o hand &amp;&amp; ./hand</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r1-5"><span>Panic à mão: um <code>hand2.ll</code> que imprime 1 e depois chama <code>sa_panic</code> com um <code>@msg</code> e um <code>@file</code> (<code>private constant [N x i8] c"...\00"</code>) e linha 3, seguido de <code>unreachable</code>. Confira com <code>./hand2 &gt; out 2&gt;&amp;1; echo $?; cat out</code>: exit <b>101</b>, e o <code>1</code> aparece <b>antes</b> da mensagem.</span></div>
+<pre data-raw><code class="lang-ir">; hand2.ll
+@msg = private unnamed_addr constant [17 x i8] c"division by zero\00"
+@file = private unnamed_addr constant [7 x i8] c"x.code\00"
+declare void @sa_print_int(i64)
+declare void @sa_panic(ptr, ptr, i64)
+define i32 @sa_main() {
+  call void @sa_print_int(i64 1)
+  call void @sa_panic(ptr @msg, ptr @file, i64 3)
+  unreachable
+}</code></pre>
+<p><b>Pronto quando:</b> <code>./hand</code> imprime <code>42</code>; <code>./hand2</code> imprime <code>1</code>, depois <code>x.code:3: panic: division by zero</code>, e sai com 101.</p>
+<div class="callout warn"><b>Armadilha</b> O tamanho do array tem que contar o <code>\00</code>: <code>"division by zero"</code> tem 16 caracteres, então é <code>[17 x i8]</code>. Errar dá erro de parse do <code>.ll</code>. <code>x.code</code> tem 6, então é <code>[7 x i8]</code>.</div>
+</div></div>
+
+<!-- ============ M2 ============ -->
+<div class="milestone" id="m2"><header><span class="m">M2</span><h3>Runner de testes de execução</h3><span class="est">1–2 h</span></header><div>
+<p><b>Objetivo:</b> antes da primeira linha de codegen, ter um comando que compila cada <code>utils/tests/run/*.code</code>, roda e compara stdout, stderr e exit code. <b>Referência:</b> capítulo 8, "runner mínimo" (<code>mini_run.sh</code>, 45 linhas, testado).</p>
+<div class="check"><input type="checkbox" data-id="r2-1"><span>Diretivas: <code>// expect-output:</code> (uma linha de stdout cada, em ordem), <code>// expect-exit: N</code>, <code>// expect-stderr: texto</code> (substring), <code>// check-ir: texto</code> (no <code>--dump=llvm</code>) e <code>// expect-compile-error: texto</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r2-2"><span><b>Diretiva desconhecida = falha</b> (um <code>// expect-ouput:</code> ignorado passaria em silêncio).</span></div>
+<div class="check"><input type="checkbox" data-id="r2-3"><span><code>timeout 10</code> na execução, <code>timeout 60</code> na compilação, stdin de <code>/dev/null</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r2-4"><span>Teste o runner com um caso que <b>tem</b> que falhar (saída esperada errada) e confira que ele falha. Um teste que não pode falhar é pior que nenhum.</span></div>
+<div class="check"><input type="checkbox" data-id="r2-5"><span>Alvo <code>make test-run</code>. Por enquanto, todos os casos falham: é o esperado.</span></div>
+<p><b>Pronto quando:</b> <code>make test-run</code> lista cada caso com PASS/FAIL e sai com status diferente de 0 quando algum falha.</p>
+</div></div>
+
+<!-- ============ M3 ============ -->
+<div class="milestone" id="m3"><header><span class="m">M3</span><h3>Esqueleto: driver + módulo + <code>sa_main</code> vazio</h3><span class="est">2–3 h</span></header><div>
+<p><b>Objetivo:</b> <code>./bin/SACompiler vazio.code -o p &amp;&amp; ./p</code> sai com 0. <b>Arquivos:</b> <code>src/main.c</code> (driver), <code>src/CodeGen/CodeGen.c</code> + <code>includes/CodeGen.h</code> (substitua o esboço), Makefile (flags do LLVM). <b>Referência:</b> cap. 7 "driver mínimo"; cap. 6 "fechando o módulo"; cap. 4 <code>hello_llvm.c</code>.</p>
+<p><b>API:</b> <code>LLVMContextCreate</code>, <code>LLVMModuleCreateWithNameInContext</code>, <code>LLVMCreateBuilderInContext</code>, <code>LLVMInt32TypeInContext</code>, <code>LLVMFunctionType</code>, <code>LLVMAddFunction</code>, <code>LLVMAppendBasicBlockInContext</code>, <code>LLVMPositionBuilderAtEnd</code>, <code>LLVMConstInt</code>, <code>LLVMBuildRet</code>, <code>LLVMVerifyModule</code>, <code>LLVMPrintModuleToString</code>/<code>LLVMPrintModuleToFile</code>, <code>LLVMDisposeMessage</code>, <code>LLVMDisposeBuilder</code>, <code>LLVMDisposeModule</code>, <code>LLVMContextDispose</code>.</p>
+<div class="check"><input type="checkbox" data-id="r3-1"><span>Makefile: <code>CPPFLAGS += $(shell llvm-config-19 --cppflags)</code>, <code>LDLIBS += $(shell llvm-config-19 --ldflags --libs core analysis) -Wl,-rpath,$(shell llvm-config-19 --libdir)</code>. <code>make</code> compila sem warnings.</span></div>
+<div class="check"><input type="checkbox" data-id="r3-2"><span><code>CodeGen.h</code>: <code>int codegenToFile(Program *p, const char *source, const char *outPath, int dumpLlvm);</code>. O driver não inclui nenhum header do LLVM.</span></div>
+<div class="check"><input type="checkbox" data-id="r3-3"><span><code>CodeGen.c</code>: cria contexto, módulo (nome = arquivo fonte), builder e os tipos (<code>i1 i32 i64 double ptr void</code>) numa struct <code>CG</code>; cria <code>i32 @sa_main()</code> com bloco <code>entry</code>; percorre os statements do programa (por enquanto um <code>switch</code> que dá "not implemented" com a linha); <code>ret i32 0</code>; verifica; imprime/grava; destrói na ordem certa (contexto por último).</span></div>
+<div class="check"><input type="checkbox" data-id="r3-4"><span><code>main.c</code>: <code>-o</code>, <code>--emit=llvm|exe</code>, <code>--dump=llvm</code>; para <code>exe</code>, grava <code>.ll</code> temporário com <code>mkstemps</code>, linka com <code>posix_spawnp("clang", ...)</code> e apaga o temporário. O runtime vem de <code>$SA_RUNTIME</code> ou do padrão <code>bin/libsa_rt.a</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r3-5"><span>Mantenha o 2º argumento antigo (<code>ast.json</code>), ou ajuste <code>utils/tests/run.sh</code> e o CI, para não quebrar a suíte do front-end.</span></div>
+<div class="check"><input type="checkbox" data-id="r3-6"><span>Primeiro caso de execução: <code>utils/tests/run/m3_empty.code</code> (vazio, exit 0) e <code>m3_ir.code</code> com <code>// check-ir: define i32 @sa_main()</code>.</span></div>
+<pre data-raw><code class="lang-ir">; esperado em --dump=llvm de um arquivo vazio:
+; ModuleID = 'vazio.code'
+source_filename = "vazio.code"
+
+define i32 @sa_main() {
+entry:
+  ret i32 0
+}</code></pre>
+<p><b>Pronto quando:</b> os dois casos passam; <code>make test</code> (front-end) continua passando; nenhum <code>/tmp/sac-*.ll</code> sobra.</p>
+<div class="callout warn"><b>Armadilhas</b> (1) O clang avisa "overriding the module target triple" se você não chamar <code>LLVMSetTarget</code>: é inofensivo, ou chame <code>LLVMSetTarget(mod, LLVMGetDefaultTargetTriple())</code> (e libere a string com <code>LLVMDisposeMessage</code>). (2) Os erros do front-end chamam <code>exit(1)</code> lá dentro: crie o <code>.ll</code> temporário só <b>depois</b> do semântico, ou registre um <code>atexit</code> para apagá-lo. (3) <code>mkstemps(ll, 3)</code>: o 3 é o tamanho de <code>.ll</code>.</div>
+</div></div>
+
+<!-- ============ M4 ============ -->
+<div class="milestone" id="m4"><header><span class="m">M4</span><h3><code>print(int)</code> e aritmética inteira</h3><span class="est">2 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "tipos e runtime" e "expressões". <b>API:</b> <code>LLVMInt64TypeInContext</code>, <code>LLVMVoidTypeInContext</code>, <code>LLVMGetNamedFunction</code>, <code>LLVMBuildCall2</code>, <code>LLVMBuildSExt</code>, <code>LLVMBuildAdd/Sub/Mul/Neg</code>, <code>LLVMBuildICmp</code>, <code>LLVMBuildZExt</code>.</p>
+<div class="check"><input type="checkbox" data-id="r4-1"><span>Helper <code>rt(g, nome, ret, params, n, &amp;tipo)</code> que declara uma vez (procura com <code>LLVMGetNamedFunction</code>) e devolve o tipo da função junto.</span></div>
+<div class="check"><input type="checkbox" data-id="r4-2"><span><code>lowerFactor</code> (número int, parênteses, unário <code>-</code>/<code>+</code>/<code>!</code>), <code>lowerTerm</code> (laço nos <code>TermTail</code>: só <code>*</code> por enquanto), <code>lowerArithmetic</code> (laço nos tails: <code>+ -</code>), <code>lowerExpression</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r4-3"><span><code>lowerPrint</code> para int: <code>sext</code> para i64 e <code>sa_print_int</code>. Chamada void com nome <code>""</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r4-4"><span>Literal: <code>LLVMConstInt(i32, valor, 0)</code>. O literal não tem sinal: <code>-5</code> é <code>neg(5)</code>.</span></div>
+<pre data-raw><code class="lang-sa">// utils/tests/run/m4_arith.code
+// expect-output: 42
+// expect-output: 11
+// expect-output: 9
+// expect-output: -7
+// expect-output: 1
+// expect-output: 0
+// check-ir: call void @sa_print_int(i64 42)
+print(42);
+print(1 + 2 * 3 - -4);
+print((1 + 2) * 3);
+print(-7);
+print(!0);
+print(!7);</code></pre>
+<p><b>Pronto quando:</b> o caso passa. Note que o IR já sai dobrado (<code>i64 11</code>): é o IRBuilder (cap. 6). Os testes com variáveis vêm no M5.</p>
+</div></div>
+
+<!-- ============ M5 ============ -->
+<div class="milestone" id="m5"><header><span class="m">M5</span><h3>Variáveis, atribuição e blocos</h3><span class="est">3 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "variáveis" e "dispatch". <b>API:</b> <code>LLVMAddGlobal</code>, <code>LLVMSetLinkage(LLVMInternalLinkage)</code>, <code>LLVMSetInitializer</code>, <code>LLVMConstNull</code>, <code>LLVMBuildAlloca</code>, <code>LLVMPositionBuilderBefore</code>, <code>LLVMGetFirstInstruction</code>, <code>LLVMGetNextInstruction</code>, <code>LLVMBuildLoad2</code>, <code>LLVMBuildStore</code>.</p>
+<div class="check"><input type="checkbox" data-id="r5-1"><span>Escopo: array <code>Var{name,type,llty,ptr}</code> buscado do fim; <code>lowerBlock</code> guarda <code>h = nvars</code>, gera os statements com <code>depth++</code> e restaura <code>nvars = h</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r5-2"><span>Declaração: <code>isMain &amp;&amp; depth == 0</code> → global <code>@g.nome</code> (internal, zero); senão <code>entryAlloca</code> + <code>store 0</code> no ponto da declaração.</span></div>
+<div class="check"><input type="checkbox" data-id="r5-3"><span><code>entryAlloca</code> com o 2º builder: insere depois do último alloca (ou antes da primeira instrução do entry).</span></div>
+<div class="check"><input type="checkbox" data-id="r5-4"><span>Atribuição: procura a variável, gera o lado direito, <code>store</code>. Identificador num fator: <code>load</code> com o tipo guardado (ponteiros opacos!).</span></div>
+<pre data-raw><code class="lang-sa">// m5_vars.code
+// expect-output: 12
+// expect-output: 5
+// expect-output: 3
+// expect-output: 7
+// check-ir: @g.a = internal global i32 0
+// check-ir: alloca i32
+var int a; var int b;
+a = 7; b = 2;
+print(a + b * 3 - 1);
+print(a - b);
+{ var int t; t = a - 4; print(t); }
+{ var int t; t = a; print(t); }</code></pre>
+<p><b>Pronto quando:</b> o caso passa e o IR de um bloco mostra o <code>alloca</code> no <code>entry</code> do <code>sa_main</code>, antes de qualquer store.</p>
+</div></div>
+
+<!-- ============ M6 ============ -->
+<div class="milestone" id="m6"><header><span class="m">M6</span><h3>Divisão e resto com panic e guarda do -1</h3><span class="est">2 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "divisão". <b>API:</b> <code>LLVMBuildSDiv</code>, <code>LLVMBuildSRem</code>, <code>LLVMBuildCondBr</code>, <code>LLVMBuildSelect</code>, <code>LLVMBuildUnreachable</code>, <code>LLVMBuildGlobalString</code>, <code>LLVMConstAllOnes</code>, <code>LLVMIsAConstantInt</code>, <code>LLVMConstIntGetSExtValue</code>.</p>
+<div class="check"><input type="checkbox" data-id="r6-1"><span>Primeiro só a checagem de zero: <code>div.zero</code> chama <code>sa_panic(@.str.divzero, @.str.file, linha+1)</code> + <code>unreachable</code>; continue em <code>div.ok</code>. A linha é a do <b>divisor</b> (<code>tail-&gt;location</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r6-2"><span>Depois a guarda do -1 com dois <code>select</code>; teste <code>INT_MIN / -1</code> e <code>INT_MIN % -1</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r6-3"><span>Atalho do divisor constante (diferente de 0 e de -1) → <code>sdiv</code> direto.</span></div>
+<div class="check"><input type="checkbox" data-id="r6-4"><span>Os dois globais de string são criados uma vez só (guarde-os na struct <code>CG</code>).</span></div>
+<pre data-raw><code class="lang-sa">// m6_div.code
+// expect-output: -3
+// expect-output: 1
+// expect-output: -1
+// expect-output: -2147483648
+// expect-output: 0
+// expect-exit: 101
+// expect-stderr: m6_div.code:17: panic: division by zero
+var int a; var int b; var int z;
+a = 7; b = -2;
+print(a / b);
+print(a % b);
+print(-7 % 2);
+b = -1; a = -2147483647 - 1;
+print(a / b);
+print(a % b);
+print(a / z);</code></pre>
+<p><b>Pronto quando:</b> passa. Confira à mão que <code>:17:</code> é mesmo a linha do <code>print(a / z)</code>: a primeira linha (o nome do arquivo) e as diretivas são comentários válidos e contam.</p>
+</div></div>
+
+<!-- ============ M7 ============ -->
+<div class="milestone" id="m7"><header><span class="m">M7</span><h3>Comparações, if/else/else-if e código morto</h3><span class="est">3 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "comparações", "if/else" e "dispatch". <b>API:</b> <code>LLVMGetInsertBlock</code>, <code>LLVMGetBasicBlockTerminator</code>, <code>LLVMBuildBr</code>, <code>LLVMBuildCondBr</code> (e, se quiser o IR em ordem, <code>LLVMGetLastBasicBlock</code> + <code>LLVMMoveBasicBlockAfter</code>).</p>
+<div class="check"><input type="checkbox" data-id="r7-1"><span><code>lowerRelationalBit</code> (int: <code>icmp</code> com predicados <b>com sinal</b>); <code>lowerExpression</code> faz <code>zext</code> para valor; <code>lowerCondition</code> devolve <code>i1</code> (int puro: <code>icmp ne x, 0</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r7-2"><span><code>lowerIf</code> iterativo com merge único; <code>lowerBranch</code> com escopo e <code>br merge</code> só se o bloco não terminou.</span></div>
+<div class="check"><input type="checkbox" data-id="r7-3"><span><code>ensureOpenBlock</code> no começo de <code>lowerStatement</code> e antes do <code>ret i32 0</code> do <code>sa_main</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r7-4"><span>Ramo como escopo: <code>if (c) var int t;</code> declara um <b>local</b>, mesmo no topo (<code>depth++</code> em <code>lowerBranch</code>).</span></div>
+<pre data-raw><code class="lang-sa">// m7_if.code
+// expect-output: 1
+// expect-output: 0
+// expect-output: 2
+// expect-output: 4
+// expect-output: 3
+var int a;
+print(3 &lt; 5);
+print(5 &lt;= 4);
+a = 0;
+if (a &lt; 0) print(1); else if (a == 0) print(2); else print(3);
+a = 7;
+if (a) print(4);
+if (a &lt; 0) { print(1); } else if (a == 0) { print(2); } else { print(3); }</code></pre>
+<p><b>Pronto quando:</b> passa, e a variação com <code>a = -5</code> imprime <code>1</code> e <code>4</code>. O teste do código morto entra no M9 (<code>return</code> no meio da função).</p>
+</div></div>
+
+<!-- ============ M8 ============ -->
+<div class="milestone" id="m8"><header><span class="m">M8</span><h3>Doubles e promoção int → double</h3><span class="est">2 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "expressões" (promoção por passo) e "comparações". <b>API:</b> <code>LLVMDoubleTypeInContext</code>, <code>LLVMConstReal</code>, <code>LLVMBuildFAdd/FSub/FMul/FDiv/FNeg</code>, <code>LLVMBuildFCmp</code> (<code>OEQ UNE OLT OLE OGT OGE</code>), <code>LLVMBuildSIToFP</code>.</p>
+<div class="check"><input type="checkbox" data-id="r8-1"><span><code>convertValue(v, from, to)</code>, com <code>from</code>/<code>to</code> SEMPRE vindos da AST (o <code>inferred_type</code> do tail é o tipo do resultado parcial).</span></div>
+<div class="check"><input type="checkbox" data-id="r8-2"><span>Use nos operadores binários, em <code>Assignment.target_type</code>, em <code>Return.target_type</code> (M9) e nos argumentos de chamada (M9).</span></div>
+<div class="check"><input type="checkbox" data-id="r8-3"><span><code>sa_print_double</code>; <code>fneg</code> no unário (e não <code>fsub 0, x</code>); comparação mista promove os dois lados.</span></div>
+<pre data-raw><code class="lang-sa">// m8_double.code
+// expect-output: 4.5
+// expect-output: 0
+// expect-output: -4.5
+// expect-output: 0.5
+// expect-output: 0.5
+// expect-output: inf
+var int i; var double d; var double z;
+i = 3; d = i; d = d / 2 + i;
+print(d); print(d &lt; i); print(-d);
+print(1 / 2 + 0.5);
+print(1 / 2.0);
+print(1.0 / z);</code></pre>
+<p><b>Pronto quando:</b> passa. Com o <code>%.17g</code> da v1, <code>4.5</code> sai certo, mas <code>0.1</code> sairia <code>0.10000000000000001</code>: evite 0.1 nos testes até portar o <code>formatShortest</code>.</p>
+</div></div>
+
+<!-- ============ M9 ============ -->
+<div class="milestone" id="m9"><header><span class="m">M9</span><h3>Funções, parâmetros, return e recursão</h3><span class="est">4 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "funções" e "chamadas". <b>API:</b> <code>LLVMGetParam</code>, <code>LLVMSetValueName2</code>, <code>LLVMBuildRetVoid</code>, <code>LLVMBuildCall2</code> com o tipo guardado.</p>
+<div class="check"><input type="checkbox" data-id="r9-1"><span>Tabela <code>Fn{name, decl, type, value}</code>; registre <b>antes</b> do corpo (recursão).</span></div>
+<div class="check"><input type="checkbox" data-id="r9-2"><span>Salve o contexto da função (<code>fn, entry, lastAlloca, depth, isMain, nvars</code>) e a posição do builder; crie <code>@fn.nome</code> internal com <code>entry</code> próprio; gere o corpo; restaure tudo.</span></div>
+<div class="check"><input type="checkbox" data-id="r9-3"><span>Parâmetros: <code>alloca nome.addr</code> + <code>store</code> do <code>LLVMGetParam</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r9-4"><span>Fim do corpo sem terminador: <code>unreachable</code> (o semântico garante que todo caminho retorna; o <code>ret void</code> vem com o <code>void</code> do LF1).</span></div>
+<div class="check"><input type="checkbox" data-id="r9-5"><span>Chamada: argumentos da esquerda para a direita, convertidos para o tipo do parâmetro; chamada como statement descarta o valor.</span></div>
+<div class="check"><input type="checkbox" data-id="r9-6"><span>No semântico: proíba função aninhada usando local de fora (mensagem clara), porque a v1 não faz captura.</span></div>
+<pre data-raw><code class="lang-sa">// m9_fn.code
+// expect-output: 5
+// expect-output: 2.5
+// expect-output: 3628800
+// expect-output: -1
+// expect-output: 7.5
+fn int add(int x, int y) { return x + y; }
+fn double half(int n) { return n / 2.0; }
+fn int fact(int n) { if (n &lt;= 1) return 1; return n * fact(n - 1); }
+fn int sign(int n) { if (n &lt; 0) return -1; else return 1; print(99); }
+fn double mul(double x, double y) { return x * y; }
+print(add(2, 3));
+print(half(5));
+print(fact(10));
+print(sign(-4));
+print(mul(3, 2.5));</code></pre>
+<p><b>Pronto quando:</b> passa. O <code>sign</code> exercita o <code>after.return</code> (código morto depois de dois <code>return</code>) e o <code>unreachable</code> no fim do corpo. <b>Atenção:</b> se o semântico da <code>main</code> recusar o <code>print(99)</code> depois dos returns, remova essa linha do teste.</p>
+</div></div>
+
+<!-- ============ M10 ============ -->
+<div class="milestone" id="m10"><header><span class="m">M10</span><h3>Strings: literais, concatenação e comparação</h3><span class="est">2–3 h</span></header><div>
+<p><b>Referência:</b> cap. 6 "strings". <b>API:</b> <code>LLVMBuildGlobalString</code> (ou <code>LLVMConstStringInContext2</code> + <code>LLVMAddGlobal</code> + <code>LLVMSetGlobalConstant</code> + <code>LLVMSetLinkage(Private)</code> + <code>LLVMSetUnnamedAddress</code>).</p>
+<div class="check"><input type="checkbox" data-id="r10-1"><span>Literal: tire as aspas do token; <code>""</code> → um global vazio único; pool simples (array de pares texto/global) para não duplicar.</span></div>
+<div class="check"><input type="checkbox" data-id="r10-2"><span>Variável string: global inicializado com o vazio; local com <code>store</code> do vazio.</span></div>
+<div class="check"><input type="checkbox" data-id="r10-3"><span><code>+</code> com resultado string: <code>toStringValue</code> dos dois lados (int → <code>sa_int_to_str(sext)</code>, double → <code>sa_double_to_str</code>) e <code>sa_str_concat</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r10-4"><span>Comparação: <code>icmp &lt;pred&gt; i64 sa_str_compare(a, b), 0</code>. Nunca compare ponteiros.</span></div>
+<div class="check"><input type="checkbox" data-id="r10-5"><span><code>print</code> de string → <code>sa_print_string</code>.</span></div>
+<pre data-raw><code class="lang-sa">// m10_str.code
+// expect-output: hi n=42
+// expect-output: 0
+// expect-output: hi
+// expect-output: 1
+// expect-output: half=2.5
+// expect-output: hello bob
+fn string greet(string who) { return "hello " + who; }
+var string s;
+s = "hi";
+s = s + " n=" + 42;
+print(s);
+print(s == "hi");
+print("hi");
+print("a" &lt; "b");
+print("half=" + 2.5);
+print(greet("bob"));</code></pre>
+<p><b>Pronto quando:</b> passa. <span class="pill ok">CAMINHO MÍNIMO FECHADO</span> A linguagem inteira da <code>main</code> compila para executável nativo. Faça um commit e comemore.</p>
+</div></div>
+
+<!-- ============ M11 ============ -->
+<div class="milestone" id="m11"><header><span class="m">M11</span><h3>LF1: while, for, break, continue, &amp;&amp;, || e void</h3><span class="est">6–8 h</span></header><div>
+<p><b>Referência:</b> front-end no capítulo 5 (passos <code>fe-1</code> a <code>fe-7</code>: lexer de <code>&amp;&amp;</code>/<code>||</code>, palavras-chave, gramática, AST, parser com <code>ParserLogical</code>, semântico com SEM#019 e o void); codegen no capítulo 6 "loops" e "&amp;&amp; e ||".</p>
+<div class="check"><input type="checkbox" data-id="r11-1"><span>Front-end completo do LF1 com os testes valid/invalid do capítulo 5 (break fora de loop, void com valor, <code>&amp;</code> sozinho…).</span></div>
+<div class="check"><input type="checkbox" data-id="r11-2"><span>Pilha de loops <code>{brk, cont}</code>; <code>lowerWhile</code> (cond/body/end); <code>lowerFor</code> (cond/body/step/end, <b>continue → step</b>); <code>lowerJump</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r11-3"><span><code>&amp;&amp;</code>/<code>||</code>, primeiro com alloca temporário (sem phi); depois, se quiser, com <code>LLVMBuildPhi</code> + <code>LLVMAddIncoming</code> e <code>leftEnd</code>/<code>rightEnd</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r11-4"><span><code>void</code>: tipo de retorno <code>void</code>, <code>return;</code> → <code>ret void</code>, fim do corpo sem terminador → <code>ret void</code>; chamada void sem nome.</span></div>
+<pre data-raw><code class="lang-sa">// m11_loops.code
+// expect-output: 1
+// expect-output: 2
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+// expect-output: 7
+// expect-output: 10
+// expect-output: 1
+// expect-output: 2
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: tick
+var int i; var int sum; var int z;
+fn void tick() { print("tick"); }
+i = 0;
+while (i &lt; 10) { i = i + 1; if (i == 3) continue; if (i == 8) break; print(i); }
+for (i = 0; i &lt; 5; i = i + 1) { sum = sum + i; }
+print(sum);
+for (;;) { break; } print(1);
+while (0) print(9); print(2);
+print(1 &amp;&amp; 0);
+print(0 || 5);
+print(0 &amp;&amp; 1 / z);
+print(1 || 1 / z);
+tick();</code></pre>
+<p><b>Pronto quando:</b> passa (repare que <code>0 &amp;&amp; 1 / z</code> e <code>1 || 1 / z</code> <b>não</b> dão panic) e a suíte do front-end continua verde.</p>
+</div></div>
+
+<!-- ============ M12 ============ -->
+<div class="milestone" id="m12"><header><span class="m">M12</span><h3>LF2: write, eprint, read_int, read_all, exit</h3><span class="est">4–5 h</span></header><div>
+<p><b>Referência:</b> capítulo 5 (passos <code>fe-8</code> a <code>fe-11</code>: <code>PrintStatement.kind</code>, tabela de builtins no semântico); capítulo 7 "LF2: I/O" (runtime); capítulo 6 "chamadas e builtins". No runner: diretiva <code>// stdin-file:</code>.</p>
+<div class="check"><input type="checkbox" data-id="r12-1"><span>Runtime: <code>sa_write_*</code>, <code>sa_eprint_*</code> (flush do stdout <b>antes</b>), <code>sa_read_int</code> (saturação, <code>ungetc</code>), <code>sa_read_all</code>, <code>sa_exit</code> (<code>noreturn</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r12-2"><span>Front-end: <code>write</code>/<code>eprint</code> como variantes de <code>print</code>; <code>read_int()</code>, <code>read_all()</code> e <code>exit(n)</code> como builtins resolvidos no semântico (<code>call-&gt;builtin</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r12-3"><span>Codegen: <code>read_int</code> → <code>trunc</code> do i64; <code>exit</code> → <code>sa_exit(sext)</code> + <code>unreachable</code>; <code>ensureOpenBlock</code> antes do <code>ret i32 0</code> (programa terminando em <code>exit</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r12-4"><span>Runner: <code>// stdin-file: m12.in</code> passa o arquivo como stdin.</span></div>
+<pre data-raw><code class="lang-sa">// m12_io.code
+// stdin-file: m12_io.in        (conteúdo: "  -12 +30 tail")
+// expect-output: sum: 18
+// expect-output: [ tail]
+// expect-stderr: to stderr
+// expect-exit: 7
+var int a; var int b; var string rest;
+write("sum: ");
+a = read_int(); b = read_int();
+print(a + b);
+eprint("to stderr");
+rest = read_all();
+print("[" + rest + "]");
+exit(7);
+print(99);</code></pre>
+<p><b>Pronto quando:</b> passa (o <code>99</code> nunca sai), e <code>./p &gt; out 2&gt;&amp;1</code> mantém a ordem <code>sum: 18</code> → <code>to stderr</code> → <code>[ tail]</code>.</p>
+</div></div>
+
+<!-- ============ M13 ============ -->
+<div class="milestone" id="m13"><header><span class="m">M13</span><h3>Gate: example.code roda e a suíte fica de pé</h3><span class="est">3–4 h</span></header><div>
+<p><b>Referência:</b> capítulo 8 (princípios, sanitizers, crescimento do gate) e capítulo 10 (lições).</p>
+<div class="check"><input type="checkbox" data-id="r13-1"><span><code>utils/examples/example.code</code> compila e roda; a saída é idêntica à do protótipo <b>no mesmo arquivo</b>: <code>~/sac-proto utils/examples/example.code -o ref &amp;&amp; ./ref &gt; ref.out</code>, depois <code>diff ref.out meu.out</code>. (A <code>feature_codegen</code> tem um <code>example.expected</code>, mas ele é da versão do <code>example.code</code> que já usa LF1.) Diferenças só na formatação de double são do <code>%.17g</code>: porte o <code>formatShortest</code> do capítulo 7.</span></div>
+<div class="check"><input type="checkbox" data-id="r13-2"><span>Pelo menos 60 casos em <code>utils/tests/run/</code>: um por construção, mais os valores desconhecidos em compile time (<code>read_int()</code>, parâmetros) para cada guarda.</span></div>
+<div class="check"><input type="checkbox" data-id="r13-3"><span>Teste diferencial: para 10 casos, o programa equivalente em C com <code>clang -fwrapv</code> dá a mesma saída (capítulo 8, <code>gen_diff.py</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="r13-4"><span>Compilador com <code>-fsanitize=address,undefined</code> roda toda a suíte sem relatório (os vazamentos de string do programa gerado são esperados: C1).</span></div>
+<div class="check"><input type="checkbox" data-id="r13-5"><span>IR verificado em todos os casos: nenhum "internal compiler error". Rode também <code>opt-19 -passes=verify</code> nos <code>.ll</code> gerados.</span></div>
+<div class="check"><input type="checkbox" data-id="r13-6"><span>Bônus de 15 minutos: rode cada <code>.ll</code> com <code>clang -O2</code> em vez de <code>-O0</code> e compare as saídas. É o oráculo O0 vs O3 do protótipo, de graça, antes de ter <code>LLVMRunPasses</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="r13-7"><span><code>make -B CFLAGS='-g -Wall -Wextra -Werror'</code> passa; <code>make format-check</code> passa.</span></div>
+<p><b>Pronto quando:</b> as 7 caixas estão marcadas. <span class="pill ok">PARIDADE DE LINGUAGEM ATÉ O LF2</span> Daqui em diante é o capítulo 11.</p>
+</div></div>
+
+<h2 id="r-quando-travar" data-short="Quando travar">Quando travar</h2>
+<table>
+<tr><th>Sintoma</th><th>Primeira coisa a fazer</th></tr>
+<tr><td>"internal compiler error: invalid LLVM module"</td><td>Imprima o módulo (<code>LLVMPrintModuleToString</code>) <b>antes</b> do verify e leia a mensagem: a tabela do capítulo 6, "fechando o módulo", mapeia cada mensagem para a causa.</td></tr>
+<tr><td>crash (SIGSEGV) dentro de uma função <code>LLVM*</code></td><td>Quase sempre é um <code>LLVMValueRef</code> NULL (um lowering que falhou e você não conferiu) ou um tipo de função errado no <code>BuildCall2</code>. Rode com <code>gdb --args ./bin/SACompiler x.code</code> e <code>bt</code>.</td></tr>
+<tr><td>link: "undefined reference to sa_xxx"</td><td>Faltou a função no runtime, ou o nome no IR está diferente. <code>nm bin/libsa_rt.a | grep sa_xxx</code>.</td></tr>
+<tr><td>saída errada só com valores lidos</td><td>Constant folding escondeu o problema nos testes com constantes. Compare o IR do protótipo: <code>~/sac-proto --emit=llvm -o - x.code</code>.</td></tr>
+<tr><td>o número impresso tem lixo nos bits altos</td><td>Faltou o <code>sext</code> para i64, ou o <code>declare</code> diz <code>i32</code>.</td></tr>
+<tr><td>loop infinito com <code>continue</code></td><td><code>continue</code> do <code>for</code> tem que ir para <code>for.step</code>.</td></tr>
+<tr><td>"PHI node entries do not match predecessors"</td><td>Use o bloco onde cada lado <b>terminou</b>, ou troque pela versão com alloca.</td></tr>
+</table>
+</section>

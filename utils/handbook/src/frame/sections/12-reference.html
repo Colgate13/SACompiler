@@ -1,0 +1,59 @@
+<section class="ch">
+<h1 id="referencia"><span class="num">12</span>Referência rápida e glossário</h1>
+
+<h2 id="r-depurar" data-short="Depurar o seu codegen">Como depurar o seu codegen (receitas)</h2>
+<table>
+<tr><th>Sintoma</th><th>Causa provável</th><th>O que fazer</th></tr>
+<tr><td><code>Basic Block in function 'x' does not have terminator!</code></td><td>Um bloco ficou aberto: faltou o <code>br</code> para o merge, ou o fim de uma função sem <code>return</code>.</td><td>Depois de gerar cada ramo, se <code>LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(b)) == NULL</code>, emita <code>br merge</code>. No fim da função, emita <code>ret</code> padrão ou <code>unreachable</code>.</td></tr>
+<tr><td><code>Terminator found in the middle of a basic block!</code></td><td>Você emitiu instruções depois de <code>ret</code>/<code>br</code> (código depois de <code>return</code>, <code>break</code> ou <code>continue</code>).</td><td>Após um terminador, posicione o builder num bloco novo "dead", ou pare de gerar os statements seguintes do bloco.</td></tr>
+<tr><td><code>Instruction does not dominate all uses!</code></td><td>Usou um <code>%valor</code> criado num ramo dentro de outro bloco.</td><td>Guarde o valor numa variável (<code>alloca</code>) ou use <code>phi</code>.</td></tr>
+<tr><td><code>PHI node entries do not match predecessors!</code></td><td>O phi não lista o bloco real de onde se chega: o ramo criou blocos internos (um <code>&amp;&amp;</code> aninhado, por exemplo).</td><td>Use <code>LLVMGetInsertBlock(b)</code> <b>depois</b> de gerar o operando como bloco incoming, não o bloco onde você começou.</td></tr>
+<tr><td><code>Call parameter type does not match function signature!</code></td><td>Passou <code>i32</code> onde a função espera <code>i64</code>/<code>double</code>.</td><td>Converta antes (<code>sext</code>, <code>sitofp</code>). A AST tipada diz o tipo de destino.</td></tr>
+<tr><td>Segfault dentro do LLVM</td><td>Tipo errado em <code>Load2</code>/<code>Call2</code>, valor NULL, objetos de contextos diferentes.</td><td>Rode com <code>gdb --args</code>, imprima com <code>LLVMDumpValue(v)</code> / <code>LLVMDumpModule(m)</code> antes da linha que quebra. Compile o compilador com <code>-fsanitize=address</code>.</td></tr>
+<tr><td>Link: <code>undefined reference to sa_print_int</code></td><td>Não passou o runtime para o linker, ou o nome/assinatura não bate.</td><td><code>nm libsa_rt.a | grep sa_print</code>. Confira a ordem: objeto primeiro, biblioteca depois.</td></tr>
+<tr><td>Link: <code>relocation R_X86_64_32 … PIE</code></td><td>TargetMachine sem PIC.</td><td><code>LLVMRelocPIC</code>.</td></tr>
+<tr><td>Resultado diferente em -O0 e -O2</td><td>UB no IR gerado (<code>nsw</code>, divisão sem guarda, load de memória não inicializada).</td><td>Não use <code>nsw</code>/<code>nuw</code>/<code>exact</code>. Inicialize todo alloca. Teste nos dois níveis.</td></tr>
+</table>
+<pre data-title="Funções de depuração da API (cole no seu código)"><code class="lang-c">LLVMDumpModule(mod);                 /* imprime o módulo inteiro em stderr */
+LLVMDumpValue(v);                    /* imprime um valor/instrução */
+LLVMDumpType(t);
+LLVMVerifyFunction(fn, LLVMPrintMessageAction);  /* verifica só uma função e imprime o motivo */
+LLVMPrintModuleToFile(mod, "/tmp/debug.ll", &amp;err); /* depois: opt-19 -passes=verify /tmp/debug.ll */</code></pre>
+
+<h2 id="r-glossario" data-short="Glossário">Glossário</h2>
+<table>
+<tr><th>Termo</th><th>Significado</th></tr>
+<tr><td>AST tipada</td><td>A árvore sintática com o tipo de cada expressão anotado pelo semântico (<code>inferred_type</code>), o tipo de destino de atribuições e retornos (<code>target_type</code>) e a declaração resolvida de cada chamada (<code>declaration</code>).</td></tr>
+<tr><td>Lowering</td><td>"Baixar" uma construção de alto nível para outras mais simples: <code>for</code> vira 4 blocos e <code>br</code>, <code>&amp;&amp;</code> vira blocos + <code>phi</code>, <code>"a"+1</code> vira chamadas ao runtime.</td></tr>
+<tr><td>IR</td><td>Representação intermediária. No LLVM: tipada, em SSA, com instruções parecidas com as de um processador RISC infinito.</td></tr>
+<tr><td>SSA</td><td>Static Single Assignment: cada valor é definido uma vez. Variáveis mutáveis viram memória (<code>alloca</code>) ou <code>phi</code>.</td></tr>
+<tr><td>Bloco básico</td><td>Sequência linear de instruções terminada por exatamente um terminador.</td></tr>
+<tr><td>Terminador</td><td><code>br</code>, <code>ret</code>, <code>unreachable</code>, <code>switch</code>: encerram um bloco.</td></tr>
+<tr><td>CFG</td><td>Grafo de fluxo de controle: blocos como nós, desvios como arestas.</td></tr>
+<tr><td>Dominância</td><td>A domina B se todo caminho do entry até B passa por A. Um valor só pode ser usado em blocos dominados pela sua definição.</td></tr>
+<tr><td>phi</td><td>Instrução no topo de um bloco que escolhe um valor conforme o predecessor de onde o controle veio.</td></tr>
+<tr><td>mem2reg</td><td>Passe que promove <code>alloca</code> (do bloco entry) a registradores SSA, inserindo <code>phi</code>.</td></tr>
+<tr><td>Constant folding</td><td>Calcular expressões constantes em tempo de compilação (<code>6*7</code> → <code>42</code>).</td></tr>
+<tr><td>Poison / UB</td><td>Valor "envenenado" (por exemplo, overflow com <code>nsw</code>) ou comportamento indefinido: o otimizador assume que não acontece e pode remover código.</td></tr>
+<tr><td>Runtime</td><td>Biblioteca linkada a todo programa gerado: entrada e saída, strings, panic, <code>main</code>.</td></tr>
+<tr><td>ABI</td><td>Contrato binário entre o código gerado e o runtime: nomes dos símbolos, tipos dos argumentos, convenção de chamada.</td></tr>
+<tr><td>Panic</td><td>Erro fatal em tempo de execução (divisão por zero, estouro de pilha): mensagem com arquivo:linha e exit 101.</td></tr>
+<tr><td>Triple</td><td>Identificador do alvo: <code>arquitetura-fabricante-SO-ambiente</code>, por exemplo <code>x86_64-pc-linux-gnu</code>.</td></tr>
+<tr><td>DataLayout</td><td>Tamanhos e alinhamentos dos tipos no alvo. Venha do TargetMachine e coloque no módulo.</td></tr>
+<tr><td>Object file / ELF</td><td>Saída do backend: código de máquina + símbolos + relocações, ainda não executável.</td></tr>
+<tr><td>Linker driver</td><td>Programa (clang/gcc) que chama o linker real (ld/lld) com os caminhos certos da libc e do crt.</td></tr>
+<tr><td>Guard page</td><td>Página de memória sem permissão logo abaixo da pilha: acessá-la gera SIGSEGV, que o runtime transforma em panic de estouro de pilha.</td></tr>
+<tr><td>DWARF</td><td>Formato de informação de debug (linhas, variáveis) que o gdb/lldb leem; gerado com <code>-g</code> via DIBuilder.</td></tr>
+<tr><td>Pass pipeline</td><td>Sequência de transformações (<code>default&lt;O2&gt;</code>) aplicada ao módulo pelo new pass manager.</td></tr>
+</table>
+
+<h2 id="r-leituras" data-short="Para ler depois">Para ler depois (quando tiver internet)</h2>
+<ul>
+<li>LLVM Language Reference (<code>llvm.org/docs/LangRef.html</code>): a especificação de cada instrução.</li>
+<li>Tutorial Kaleidoscope (<code>llvm.org/docs/tutorial/</code>): o mesmo caminho deste manual, em C++. O capítulo 7 é sobre mem2reg.</li>
+<li><i>Crafting Interpreters</i> (Robert Nystrom): parsing e semântica, muito didático.</li>
+<li><i>Engineering a Compiler</i> (Cooper &amp; Torczon): SSA, otimização e alocação de registradores.</li>
+<li>Código do Clang: <code>clang/lib/CodeGen/CGStmt.cpp</code> (if, while, for, break) e <code>CGExprScalar.cpp</code> (expressões). Ler esse código é como ver a solução de referência.</li>
+</ul>
+<p class="small">Dica: antes de viajar, salve essas páginas com "Salvar como… página completa" do navegador.</p>
+</section>

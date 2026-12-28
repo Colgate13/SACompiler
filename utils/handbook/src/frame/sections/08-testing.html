@@ -1,0 +1,386 @@
+<section class="ch">
+<h1 id="testes"><span class="num">8</span>Testes e quality gate</h1>
+<p class="lead">Um compilador é testado em quatro "profundidades": front-end, execução, runtime e linha de comando. A suíte de <b>execução</b> é a mais importante para o codegen: compila, <b>roda</b> o programa e compara stdout, stderr e exit code. Você vai escrever o runner mínimo dela no <b>primeiro dia</b>, antes da primeira linha de codegen.</p>
+
+<figure class="svgwrap">
+<svg viewBox="0 0 980 300" width="100%">
+ <g font-size="13">
+  <rect x="20" y="15" width="560" height="70" rx="10" fill="#1d2430" stroke="#4fcf8a"/><text x="36" y="40" fill="#e4e8ef" font-weight="700">léxico → parser → semântico  (--stop-after=sema)</text><text x="36" y="62" fill="#a9b3c2" font-size="12">run.sh: valid/ (exit 0, AST 100% tipada) · invalid/ (// expect: msg, exit 1) · types/ (// expect-types:)</text>
+  <rect x="20" y="105" width="560" height="70" rx="10" fill="#241d36" stroke="#b48cff" stroke-width="2"/><text x="36" y="130" fill="#e4e8ef" font-weight="700">codegen → otimizar → emitir → linkar → RODAR</text><text x="36" y="152" fill="#a9b3c2" font-size="12">run_exec.sh: run/*.code · stdout/stderr/exit · em -O0 E -O3, e as duas saídas têm que ser iguais</text>
+  <rect x="20" y="195" width="560" height="60" rx="10" fill="#1d2430" stroke="#ffb454"/><text x="36" y="220" fill="#e4e8ef" font-weight="700">runtime em C</text><text x="36" y="240" fill="#a9b3c2" font-size="12">test_sa_rt.c: testes unitários com fork + pipe, sempre com ASan + UBSan</text>
+  <rect x="610" y="15" width="350" height="240" rx="10" fill="none" stroke="#6aa8ff" stroke-dasharray="5 4"/>
+  <text x="626" y="40" fill="#6aa8ff" font-weight="700">cli.sh (ao redor de tudo)</text>
+  <text x="626" y="64" fill="#a9b3c2" font-size="12">opções inválidas, config, dumps,</text>
+  <text x="626" y="84" fill="#a9b3c2" font-size="12">--emit linkado à mão, entradas gigantes,</text>
+  <text x="626" y="104" fill="#a9b3c2" font-size="12">gdb, nomes de arquivo hostis… e testes</text>
+  <text x="626" y="124" fill="#a9b3c2" font-size="12">DO PRÓPRIO RUNNER (compiladores falsos)</text>
+  <text x="626" y="160" fill="#ffb454" font-weight="700">multiplicado por:</text>
+  <text x="626" y="184" fill="#a9b3c2" font-size="12">ASan/UBSan/LSan no compilador e no runtime</text>
+  <text x="626" y="204" fill="#a9b3c2" font-size="12">clang E gcc · -Werror · clang-format</text>
+  <text x="626" y="224" fill="#a9b3c2" font-size="12">check da gramática (docs em sincronia)</text>
+  <text x="20" y="285" fill="#6f7b8d" font-size="12">Números em 06ab6e5: 41 valid · 171 invalid · 17 types · 457 run · ~594 asserções em cli.sh · ~70 checks no runtime</text>
+ </g>
+</svg>
+</figure>
+
+<h2 id="t-principios" data-short="7 princípios">Os 7 princípios do gate (reaproveite)</h2>
+<ol>
+<li><b>Teste o comportamento observável</b>, não a implementação: o que o programa imprime e com que exit code sai. Checagens de IR (<code>check-ir</code>) existem, mas só para formas que importam (por exemplo, "o guarda de divisão existe").</li>
+<li><b>Um teste que não pode falhar é pior que nenhum.</b> O runner recusa diretivas desconhecidas ou com erro de digitação: um <code>// expect-ouput:</code> ignorado significaria "espero stdout vazio" e passaria em silêncio.</li>
+<li><b>Nunca trave:</b> timeout em toda compilação (60 s) e em toda execução (10 s), e stdin de <code>/dev/null</code>.</li>
+<li><b>Mesmo programa, várias configurações, mesma resposta:</b> -O0 e -O3 têm que dar a mesma saída. Isso pega UB que o seu codegen introduziu e que o otimizador explorou.</li>
+<li><b>O valor esperado vem de um oráculo independente:</b> conta à mão, programa C equivalente com <code>clang -fwrapv</code>, ou um modelo em Python da semântica.</li>
+<li><b>Erro de memória é falha de teste:</b> compilador sanitizado, runtime sanitizado e LSan com supressões <i>estreitas e documentadas</i>.</li>
+<li><b>Todo bug começa com um teste que falha</b>, commitado antes da correção.</li>
+</ol>
+
+<h2 id="t-diretivas" data-short="Diretivas run/">As diretivas dos casos de execução</h2>
+<table>
+<tr><th>Diretiva</th><th>Significado</th></tr>
+<tr><td><code>// expect-output: &lt;linha&gt;</code></td><td>Uma linha de stdout, em ordem. Sem nenhuma, o stdout tem que ser vazio. <code>// expect-output:</code> sozinho espera uma linha vazia.</td></tr>
+<tr><td><code>// expect-exit: N</code></td><td>Exit code (padrão 0, só uma por caso). Panic dá 101, <code>exit(n)</code> dá <code>n &amp; 255</code>, SIGSEGV dá 139, timeout dá 124.</td></tr>
+<tr><td><code>// expect-stderr: &lt;texto&gt;</code></td><td>O stderr contém o texto (substring).</td></tr>
+<tr><td><code>// compile-flags: &lt;flags&gt;</code></td><td>Flags extras, divididas como no shell (<code>shlex</code>). Não podem conter <code>-o</code>/<code>--emit</code>.</td></tr>
+<tr><td><code>// check-ir: &lt;texto&gt;</code></td><td>O IR (<code>--dump=llvm</code>) contém cada texto, nesta ordem.</td></tr>
+<tr><td><code>// expect-compile-error: &lt;texto&gt;</code></td><td>A compilação tem que falhar com exit 1 e mostrar o texto. Nada é executado.</td></tr>
+<tr><td><code>// stdin-file:</code> · <code>// expect-output-file:</code> · <code>// source:</code></td><td>(LF2) stdin vindo de um arquivo · stdout byte a byte igual a um arquivo · compilar outro arquivo.</td></tr>
+</table>
+<div class="callout warn"><b>As diretivas NÃO são removidas antes de compilar</b>
+São comentários válidos, então contam nas linhas. Num caso com 3 linhas de diretiva, o primeiro statement está na linha 4, e a mensagem de panic tem que dizer <code>:5:</code> se a divisão estiver na 5ª linha. Acertar esse número faz parte do teste.</div>
+
+<div class="tabs">
+<div class="pane" data-tab="panic + IR">
+<pre data-raw><code class="lang-sa">// Integer division by zero calls sa_panic: stdout so far is flushed, the
+// message names file and line, the exit status is 101.
+// expect-output: 1
+// expect-exit: 101
+// expect-stderr: cg1_div_zero_panic.code:11: panic: division by zero
+// check-ir: call void @sa_panic(ptr @.str.divzero, ptr @.str.file, i64 11)
+// check-ir: unreachable
+// check-ir: declare void @sa_panic(ptr, ptr, i64) #
+// check-ir: cold noreturn nounwind
+print(1);
+print(5 / 0);
+print(2);</code></pre></div>
+<div class="pane" data-tab="wrap em i8">
+<pre data-raw><code class="lang-sa">// Integer overflow wraps in two's complement (int.bits = 8, opt.level = 3):
+// +, -, * and unary - carry no nsw / nuw.
+// compile-flags: -C int.bits=8 -C opt.level=3
+// expect-output: -128
+// expect-output: 0
+// expect-output: 127
+// expect-output: -128
+// expect-output: 44
+print(127 + 1);
+print(16 * 16);
+print(-128 - 1);
+print(-(-128));
+print(100 * 3);</code></pre></div>
+<div class="pane" data-tab="curto-circuito">
+<pre data-raw><code class="lang-sa">// && is a branch and a phi, not an eager 'and'; loops get cond/body/step/end
+// check-ir: for.cond:
+// check-ir: for.body:
+// check-ir: logic.rhs:
+// check-ir: logic.end:
+// check-ir: phi i1 [ false,
+// check-ir: for.step:
+// check-ir: for.end:
+// check-ir: define internal void @fn.f()
+// check-ir: ret void
+var int i;
+var int z;
+for (i = 0; i < 3; i = i + 1) { if (i && z) print(i); }
+fn void f() { }</code></pre></div>
+<div class="pane" data-tab="otimizador honesto">
+<pre data-raw><code class="lang-sa">// CG6: the division-by-zero check is a side effect the optimizer may neither
+// hoist out of an untaken branch nor drop when the quotient is unused
+// expect-output: safe
+// expect-output: 5
+// expect-exit: 101
+// expect-stderr: cg6_div_zero_not_speculated.code:9: panic: division by zero
+var int z;
+var int r;
+fn int q(int a, int b) { return a / b; }
+if (z) {
+  r = 10 / z;
+}
+print("safe");
+print(q(10, 2));
+r = q(1, z) - q(1, z);
+print("not reached");</code></pre></div>
+<div class="pane" data-tab="ordem de efeitos">
+<pre data-raw><code class="lang-sa">// expect-output: a
+// expect-output: b
+// expect-output: c
+// expect-output: 321
+// expect-output: 3
+// expect-output: 4
+// expect-output: x=8
+var int counter;
+fn int tick(string s, int v) { print(s); counter = counter + 1; return v; }
+fn int join(int x, int y, int z) { return x * 100 + y * 10 + z; }
+fn int bump() { counter = counter + 1; return counter; }
+print(join(tick("a", 3), tick("b", 2), tick("c", 1)));
+print(counter);
+print(bump());
+var string s;
+s = "x=" + (bump() + 3);
+print(s);</code></pre></div>
+<div class="pane" data-tab="LF2 stdin">
+<pre data-raw><code class="lang-sa">// read_int reads 10 and -2 from the stdin file   (run_data/lf2_two_ints.in = "10 -2")
+// stdin-file: ../run_data/lf2_two_ints.in
+// expect-output: 8
+print(read_int() + read_int());</code></pre></div>
+</div>
+
+<h2 id="t-mini" data-short="Runner mínimo (dia 1)">O runner mínimo: escreva no dia 1 (45 linhas, testado)</h2>
+<p>Este script foi rodado contra o compilador real: casos corretos passaram, um <code>expect-output</code> errado falhou com diff, e um erro de digitação (<code>// expect-ouput:</code>) falhou como "unknown directive" em vez de ser ignorado.</p>
+<pre data-raw data-title="utils/tests/mini_run.sh"><code class="lang-sh">#!/usr/bin/env bash
+# mini_run.sh - minimal execution test runner (step 1 of the codegen)
+#   bash mini_run.sh [case.code...]     (default: tests/run/*.code)
+# Directives (comment lines, anywhere in the case):
+#   // expect-output: <line>   one stdout line, in order (none = empty stdout)
+#   // expect-exit: <N>        exit status (default 0)
+#   // expect-stderr: <text>   the program's stderr contains <text>
+#   // compile-flags: <flags>  extra compiler flags (split on spaces)
+set -u
+CC_SA="${SACOMPILER:-./bin/SACompiler}"   # your compiler
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+pass=0; fail=0
+
+dir() { sed -e 's/\r$//' "$1" | sed -n -E "s|^[[:space:]]*// $2:( (.*))?$|\\2|p"; }
+bad() { fail=$((fail+1)); printf '  FAIL %s: %s\n' "$1" "$2"; [[ -s "${3:-}" ]] && sed 's/^/    | /' "$3" | head -20; }
+
+run_case() {
+  local f="$1" exe="$TMP/prog" flags code want
+  if grep -qE '^[[:space:]]*// (expect|compile|check|stdin|source)[a-z-]*:' "$f" &&
+     grep -oE '^[[:space:]]*// (expect|compile|check|stdin|source)[a-z-]*:' "$f" |
+     grep -vqE '// (expect-output|expect-exit|expect-stderr|compile-flags):'; then
+    bad "$f" "unknown directive (typo?)"; return; fi
+  read -r -a flags <<<"$(dir "$f" compile-flags | tr '\n' ' ')"
+  rm -f "$exe"
+  if ! timeout 60 "$CC_SA" "${flags[@]}" -o "$exe" "$f" >"$TMP/cc.txt" 2>&1; then
+    bad "$f" "compilation failed" "$TMP/cc.txt"; return; fi
+  timeout 10 "$exe" </dev/null >"$TMP/out.txt" 2>"$TMP/err.txt"; code=$?
+  [[ $code -eq 124 ]] && { bad "$f" "timed out"; return; }
+  want="$(dir "$f" expect-exit | head -n1)"; want="${want:-0}"
+  [[ "$code" == "$want" ]] || { bad "$f" "exit $code, expected $want" "$TMP/err.txt"; return; }
+  dir "$f" expect-output >"$TMP/want.txt"
+  if ! diff -u "$TMP/want.txt" "$TMP/out.txt" >"$TMP/diff.txt"; then
+    bad "$f" "stdout differs" "$TMP/diff.txt"; return; fi
+  while IFS= read -r t; do [[ -z "$t" ]] && continue
+    grep -qF -- "$t" "$TMP/err.txt" || { bad "$f" "stderr lacks: $t" "$TMP/err.txt"; return; }
+  done < <(dir "$f" expect-stderr)
+  pass=$((pass+1))
+}
+
+shopt -s nullglob
+cases=("$@"); [[ ${#cases[@]} -eq 0 ]] && cases=(tests/run/*.code)
+[[ ${#cases[@]} -eq 0 ]] && { echo "no test case found"; exit 1; }
+for f in "${cases[@]}"; do run_case "$f"; done
+echo "$pass passed, $fail failed"
+[[ $fail -eq 0 ]]</code></pre>
+<details><summary>Linha por linha: como funciona</summary>
+<ul>
+<li><code>dir ARQ NOME</code> imprime os valores da diretiva NOME, um por linha. Mantém <code>// expect-output:</code> vazio como linha vazia e remove o CR de arquivos CRLF.</li>
+<li>A checagem de diretiva desconhecida é <b>a linha mais valiosa</b>: qualquer <code>// expect…:</code> que não seja uma das quatro suportadas falha o caso.</li>
+<li><code>timeout 60</code> no compilador e <code>timeout 10</code> no programa. O stdin vem de <code>/dev/null</code>, para que um programa que leia stdin não bloqueie.</li>
+<li>Ordem das checagens: compilar → timeout → exit → stdout → stderr (reporta primeiro a diferença mais fundamental).</li>
+<li>A última linha, <code>[[ $fail -eq 0 ]]</code>, vira o exit code do script, e assim <code>make test</code> falha quando um caso falha.</li>
+</ul></details>
+<pre data-raw data-title="Os 4 primeiros casos (escreva ANTES do codegen: eles começam vermelhos)"><code class="lang-sa">// tests/run/empty_program.code
+// An empty program prints nothing and exits 0
+
+// tests/run/print_int.code
+// expect-output: 3
+// expect-output: -7
+// expect-output: 0
+print(1 + 2);
+print(-7);
+print(0);
+
+// tests/run/div_zero.code      (linhas 1-3 são diretivas; a divisão está na linha 5)
+// expect-output: 1
+// expect-exit: 101
+// expect-stderr: div_zero.code:5: panic: division by zero
+print(1);
+print(1 / 0);
+print(2);
+
+// tests/run/wrap_i8.code       (só depois de ter config)
+// compile-flags: -C int.bits=8
+// expect-output: -128
+// expect-output: 0
+print(127 + 1);
+print(16 * 16);</code></pre>
+<pre data-raw data-title="Makefile"><code class="lang-sh">test-run: all
+	bash utils/tests/mini_run.sh</code></pre>
+
+<h3>Runner de erros (invalid/), ~20 linhas</h3>
+<pre data-raw data-title="utils/tests/mini_invalid.sh"><code class="lang-sh">#!/usr/bin/env bash
+# mini_invalid.sh: each tests/invalid/*.code starts with '// expect: <text>'
+set -u
+CC_SA="${SACOMPILER:-./bin/SACompiler}"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+pass=0; fail=0
+for f in tests/invalid/*.code; do
+  want="$(head -n1 "$f" | sed -n 's|^// expect: *||p')"
+  [[ -z "$want" ]] && { echo "FAIL $f: missing '// expect:'"; fail=$((fail+1)); continue; }
+  tail -n +2 "$f" >"$TMP/case.code"          # drop the directive: line numbers start after it
+  timeout 60 "$CC_SA" --stop-after=sema "$TMP/case.code" >"$TMP/out" 2>&1; code=$?
+  if [[ $code -ne 1 ]]; then echo "FAIL $f: exit $code (expected 1)"; fail=$((fail+1))
+  elif ! grep -qF -- "$want" "$TMP/out"; then echo "FAIL $f: no '$want'"; sed 's/^/  | /' "$TMP/out" | head -5; fail=$((fail+1))
+  else pass=$((pass+1)); fi
+done
+echo "$pass passed, $fail failed"; [[ $fail -eq 0 ]]</code></pre>
+<div class="callout lesson"><b>O exit code tem que ser exatamente 1</b>
+Um crash (139) ou um abort (134) que por acaso imprima a mensagem esperada não pode passar.</div>
+
+<h2 id="t-diff" data-short="Teste diferencial">Teste diferencial: deixe a máquina inventar casos</h2>
+<p>O QA gerou centenas de casos com programas aleatórios, cuja saída esperada vem de um <b>modelo independente</b> da semântica. O gerador abaixo foi testado: 12 de 12 casos gerados passaram no compilador real.</p>
+<pre data-raw data-title="gen_diff.py SEED BITS > case.code"><code class="lang-sh">#!/usr/bin/env python3
+"""Random constant int expressions + expected output from a Python model of the
+documented semantics (wrapping, truncating /, % with the dividend's sign,
+INT_MIN / -1 == INT_MIN, comparisons and ! give 0/1). No division by zero."""
+import random, sys
+
+seed, bits = int(sys.argv[1]), int(sys.argv[2])
+rng = random.Random(seed)
+MIN, MAX = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+
+def wrap(v):                      # two's complement wrap to `bits`
+    v &= (1 << bits) - 1
+    return v - (1 << bits) if v > MAX else v
+
+def div(a, b):                    # C semantics: truncate toward zero
+    if a == MIN and b == -1: return MIN
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+def mod(a, b):
+    if b == -1: return 0
+    return a - div(a, b) * b
+
+def lit():
+    v = rng.choice([0, 1, 2, 7, 10, MAX, MAX - 1, MIN, rng.randint(MIN, MAX)])
+    return (f"({v})" if v < 0 else str(v)), v
+
+def expr(depth):
+    if depth == 0 or rng.random() < 0.3:
+        return lit()
+    k = rng.choice("+-*/%<>=!un")
+    if k == "u":
+        s, v = expr(depth - 1); return f"(-{s})", wrap(-v)
+    if k == "n":
+        s, v = expr(depth - 1); return f"(!{s})", int(v == 0)
+    ls, lv = expr(depth - 1); rs, rv = expr(depth - 1)
+    if k in "/%" and rv == 0:       # keep the program panic-free
+        rs, rv = f"({rs} + 1)", wrap(rv + 1)
+        if rv == 0: rs, rv = "1", 1
+    if k == "+": return f"({ls} + {rs})", wrap(lv + rv)
+    if k == "-": return f"({ls} - {rs})", wrap(lv - rv)
+    if k == "*": return f"({ls} * {rs})", wrap(lv * rv)
+    if k == "/": return f"({ls} / {rs})", div(lv, rv)
+    if k == "%": return f"({ls} % {rs})", mod(lv, rv)
+    if k == "<": return f"({ls} < {rs})", int(lv < rv)
+    if k == ">": return f"({ls} >= {rs})", int(lv >= rv)
+    if k == "=": return f"({ls} == {rs})", int(lv == rv)
+    return f"({ls} != {rs})", int(lv != rv)
+
+lines, outs = [], []
+for _ in range(25):
+    s, v = expr(4)
+    lines.append(f"print({s});"); outs.append(v)
+print(f"// differential: seed {seed}, int.bits = {bits} (Python model)")
+print(f"// compile-flags: -C int.bits={bits}")
+for v in outs: print(f"// expect-output: {v}")
+print("\n".join(lines))</code></pre>
+<div class="callout warn"><b>Duas pegadinhas do teste diferencial</b>
+<ol><li>O modelo tem que ser escrito <b>a partir da especificação, nunca a partir do seu compilador</b>. Em Python, <code>//</code> arredonda para baixo e C trunca, e por isso existe a função <code>div()</code>.</li>
+<li>Expressões constantes são dobradas pelo builder do LLVM, então testam o folder e não o seu lowering. Depois que tiver variáveis, gere <code>var int v; v = &lt;lit&gt;;</code> e use <code>v</code>, para que os caminhos de tempo de execução (os guardas) rodem de verdade.</li></ol></div>
+<table>
+<tr><th>Código SA</th><th>Oráculo em C (para escrever à mão)</th></tr>
+<tr><td><code>int</code> com <code>int.bits=N</code></td><td><code>intN_t</code> e <code>clang -fwrapv</code></td></tr>
+<tr><td><code>a / b</code></td><td><code>(b == -1) ? -a (com wrap) : a / b</code></td></tr>
+<tr><td><code>a % b</code></td><td><code>(b == -1) ? 0 : a % b</code></td></tr>
+<tr><td><code>print(int)</code></td><td><code>printf("%lld\n", (long long)v)</code></td></tr>
+<tr><td><code>print(double)</code></td><td>o formato "shortest digits" do runtime (<code>0.1</code>, <code>2.0</code>, <code>-0.0</code>), não <code>%g</code></td></tr>
+</table>
+
+<h2 id="t-san" data-short="Sanitizers">Sanitizers: ASan, UBSan, LSan</h2>
+<table>
+<tr><th>Sanitizer</th><th>Flag</th><th>Pega</th><th>Exemplo real num compilador</th></tr>
+<tr><td>AddressSanitizer</td><td><code>-fsanitize=address</code></td><td>leitura/escrita fora dos limites, use-after-free, double free</td><td>o lexer lendo um byte depois do buffer no EOF</td></tr>
+<tr><td>LeakSanitizer</td><td>parte do ASan</td><td>memória não liberada no fim</td><td>registro de debug do LLVM nunca liberado (<code>baf7604</code>/<code>d983ccf</code>)</td></tr>
+<tr><td>UBSan</td><td><code>-fsanitize=undefined</code></td><td>overflow de signed, shift grande, desalinhamento</td><td>coluna em <code>unsigned short</code> dando a volta em 65535; negar <code>INT64_MIN</code> no runtime</td></tr>
+</table>
+<pre data-raw data-title="ASan na forma simples (Makefile)"><code class="lang-sh">asan:
+	mkdir -p bin/asan
+	$(CC) -g -fsanitize=address,undefined -fno-omit-frame-pointer $(CPPFLAGS) -o bin/asan/SACompiler $(SOURCES) $(LDLIBS)
+test-asan: asan
+	ASAN_OPTIONS=detect_leaks=1:malloc_context_size=255 \
+	LSAN_OPTIONS=suppressions=$(CURDIR)/utils/tests/lsan.supp \
+	SACOMPILER=bin/asan/SACompiler bash utils/tests/mini_run.sh</code></pre>
+<div class="callout concept"><b>Supressão é dívida documentada</b>
+O front-end nunca libera a AST (dívida C5), e o runtime nunca libera strings criadas em tempo de execução (C1). As supressões do protótipo são <b>pelo ponto de entrada</b> (<code>leak:ParserProgram</code>, <code>leak:sa_str_concat</code>…), nunca por diretório. Assim, um vazamento novo no backend continua sendo reportado. <code>malloc_context_size=255</code> existe porque o parser recursivo tem pilhas mais fundas que o padrão de 30 frames, e uma pilha truncada não chegaria até <code>ParserProgram</code>.</div>
+
+<h2 id="t-check" data-short="make check e CI">O gate completo do protótipo (make check + CI)</h2>
+<table>
+<tr><th>#</th><th>Passo</th><th>Por quê</th></tr>
+<tr><td>1</td><td><code>make clean</code></td><td>nada de objeto velho</td></tr>
+<tr><td>2</td><td>build com <code>-Wall -Wextra -Werror</code></td><td>warning é bug esperando para acontecer</td></tr>
+<tr><td>3</td><td><code>make test</code>: front-end, CLI, runtime e execução (O0+O3)</td><td>funcional</td></tr>
+<tr><td>4</td><td><code>make test-asan</code>: as 3 suítes com o compilador sanitizado e a execução com o runtime sanitizado</td><td>memória e UB no compilador e no runtime</td></tr>
+<tr><td>5</td><td><code>format-check</code> (clang-format, estilo LLVM)</td><td>revisão sem ruído de estilo</td></tr>
+<tr><td>6</td><td><code>docs-check</code> (gramática sem regra indefinida)</td><td>docs em sincronia</td></tr>
+<tr><td>CI</td><td>+ <code>test-run-levels</code> (O0..O3) + build com <b>gcc</b></td><td>C não define a ordem de avaliação dos argumentos de uma chamada: <code>f(next(p), next(p))</code> funciona no clang e quebra no gcc (bug real <code>8e096e3</code> no parser)</td></tr>
+</table>
+
+<h2 id="t-crescer" data-short="Fazer crescer o gate">Como fazer o seu gate crescer junto com o codegen</h2>
+<div class="check"><input type="checkbox" data-id="gate-1"><span><b>Dia 1:</b> <code>mini_run.sh</code> + os 4 casos vermelhos + <code>-Wall -Wextra</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="gate-2"><span><b>Depois das primeiras features:</b> runner de <code>invalid/</code> e <code>-Werror</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="gate-3"><span><b>Depois de variáveis:</b> rodar cada caso em dois níveis de otimização e comparar (quando existir <code>-O</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="gate-4"><span><b>Depois de funções:</b> build ASan do compilador e <code>ASAN=1</code>, com supressão por ponto de entrada.</span></div>
+<div class="check"><input type="checkbox" data-id="gate-5"><span><b>Depois de strings:</b> testes unitários do runtime e runtime sanitizado linkado aos programas.</span></div>
+<div class="check"><input type="checkbox" data-id="gate-6"><span><b>Mais tarde:</b> suíte de CLI, validar dumps com <code>llvm-as</code>, build com gcc, format-check e CI.</span></div>
+
+<h2 id="t-processo" data-short="Processo sozinho (TDD)">O processo, sozinho: os 3 papéis em momentos diferentes</h2>
+<div class="grid3">
+<div class="card"><h4>1 · Especificar (15 min)</h4><ul><li>5 a 10 bullets de semântica: o que imprime, o que é erro, qual exit code</li><li>escolher os casos de borda do checklist abaixo</li><li><b>escrever os testes primeiro</b> e ver todos VERMELHOS</li><li>commit <code>test: X cases (failing)</code></li></ul></div>
+<div class="card"><h4>2 · Implementar</h4><ul><li>camada por camada, um commit por camada</li><li>front-end suite depois de lexer/parser/sema</li><li>run suite depois do codegen</li><li>verde no <code>make test</code>, depois com ASan</li></ul></div>
+<div class="card"><h4>3 · Atacar (30–60 min, outro dia)</h4><ul><li>limite e limite+1, entrada vazia</li><li>combinar com cada feature anterior: dentro de função, de loop, de concatenação, com <code>int.bits=8</code></li><li>5 a 10 casos diferenciais</li><li>cada falha vira um caso commitado, depois a correção</li></ul></div>
+</div>
+
+<h2 id="t-checklist" data-short="Checklist de bordas">Checklist de casos de borda (o que o protótipo cobre)</h2>
+<details open><summary>Inteiros e aritmética</summary><ul>
+<li>cada <code>int.bits</code> (8/16/32/64): máximo, mínimo, máx+1 dá a volta, mín−1 dá a volta, produtos que estouram, <code>-(-128)</code> em 8 bits</li>
+<li><code>INT_MIN / -1</code> e <code>INT_MIN % -1</code> em toda largura, em O0 e O3, com <code>checks.div_zero</code> ligado e desligado</li>
+<li>a divisão trunca em direção a zero e <code>%</code> tem o sinal do dividendo (<code>-7 % 3 == -1</code>)</li>
+<li>divisão por zero: panic, exit 101, <code>arquivo:linha: panic: division by zero</code>, stdout descarregado antes; em toda posição de operando, aninhada, numa condição, num ramo tomado e não tomado, dentro de função, depois de inlining</li>
+<li>as mesmas operações com <b>constantes</b> (dobradas pelo builder) <b>e</b> com <b>variáveis</b> (guardas em tempo de execução)</li>
+<li>associatividade à esquerda (<code>10 - 3 - 2</code>), precedência, unários encadeados (<code>- - !x</code>); comparações dão 0/1</li></ul></details>
+<details><summary>Doubles</summary><ul>
+<li>formato do print: <code>0.0</code>, <code>-0.0</code>, <code>2.0</code>, <code>0.1</code>, <code>0.30000000000000004</code> (menor número de dígitos que faz o valor voltar igual)</li>
+<li>NaN (<code>x == x</code> dá falso), comparação de int com double, inclusive 2^53+1</li>
+<li>divisão de double por zero é IEEE (inf), não panic; nada de fast-math em O3</li></ul></details>
+<details><summary>Variáveis, escopos, funções</summary><ul>
+<li>globais começam em zero; locais são zeradas na declaração (inclusive a cada iteração de um loop); strings começam vazias</li>
+<li>blocos irmãos reutilizam nomes; parâmetro pode ter o nome de uma global</li>
+<li>recursão (fib, fatorial, 10 000 e 1 milhão de níveis); estouro de pilha é panic determinístico, não SIGSEGV</li>
+<li>ordem de avaliação dos argumentos da esquerda para a direita; promoção int→double em atribuição, argumento e retorno</li>
+<li>função que "cai" do fim (<code>unreachable</code>); código morto depois de <code>return</code>/<code>break</code></li></ul></details>
+<details><summary>Controle de fluxo</summary><ul>
+<li>if com e sem else, inline e em bloco, cadeias else-if, else pendurado, ramos vazios</li>
+<li>cadeia de 20 000 else-if compilada em tempo linear; 99 998 ifs aninhados</li>
+<li>loops: break/continue, for sem partes, continue executa o step, loops aninhados, 100 000 iterações, return de dentro de um loop infinito</li>
+<li>curto-circuito: o lado direito não é avaliado (não dá panic) e é avaliado quando necessário (dá panic); <code>&amp;&amp;</code> tem precedência sobre <code>||</code></li></ul></details>
+<details><summary>Strings e entrada e saída (LF2)</summary><ul>
+<li>concatenação com ints de cada largura, com doubles, extremos de int64</li>
+<li><code>write</code> sem newline conferido byte a byte; <code>eprint</code> descarrega o stdout antes</li>
+<li><code>read_int</code>: pula espaços, sinais, sinal sozinho, EOF devolve 0, satura nos limites de int64, trunca para int.bits</li>
+<li><code>exit</code>: negativo vira 255, de dentro de um ramo, dentro do argumento de um print</li></ul></details>
+<details><summary>Léxico, limites, CLI</summary><ul>
+<li>byte NUL, CRLF e CR sozinho, BOM, arquivo vazio, última linha sem newline, linhas com mais de 65 535 bytes, tab conta como uma coluna</li>
+<li>limite de aninhamento exato: 99 998 aceito, 99 999 rejeitado com mensagem; pilha pequena (<code>ulimit -s 512</code>) não crasha</li>
+<li>valor inválido em cada opção, valor faltando, opção repetida; erros de arquivo de config com <code>arquivo:linha</code></li>
+<li>saída que aponta para um arquivo de entrada é recusada <b>antes</b> de escrever; sem injeção de shell via <code>--linker</code>/<code>-o</code></li></ul></details>
+</section>

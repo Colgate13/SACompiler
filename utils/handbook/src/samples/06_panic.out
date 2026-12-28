@@ -1,0 +1,2 @@
+06_panic.code:3: panic: division by zero
+[exit 101]

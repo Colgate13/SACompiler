@@ -1,0 +1,276 @@
+<section class="ch">
+<h1 id="llvm"><span class="num">4</span>LLVM em uma tarde</h1>
+<p class="lead">O LLVM é uma biblioteca: você monta um programa em memória (o <b>módulo</b>) chamando funções da API, e ele faz o resto (verificar, otimizar, gerar código de máquina). O protótipo usa a <b>API C</b> (<code>llvm-c/*.h</code>), que é estável, simples de linkar a um projeto em C e cobre tudo de que um compilador como o seu precisa.</p>
+
+<h2 id="l-modelo" data-short="Modelo de objetos">O modelo de objetos (decore isto)</h2>
+<figure class="svgwrap">
+<svg viewBox="0 0 980 260" width="100%">
+ <g font-size="13">
+  <rect x="10" y="10" width="960" height="240" rx="12" fill="none" stroke="#6aa8ff"/><text x="24" y="32" fill="#6aa8ff" font-weight="700">LLVMContextRef: dono de tipos e constantes (um por compilação)</text>
+  <rect x="30" y="45" width="920" height="190" rx="10" fill="none" stroke="#b48cff"/><text x="44" y="66" fill="#b48cff" font-weight="700">LLVMModuleRef: uma unidade de compilação (triple, datalayout, globais, funções)</text>
+  <rect x="50" y="80" width="200" height="140" rx="8" fill="#1d2430" stroke="#ffb454"/><text x="62" y="100" fill="#ffb454" font-weight="700">Globais</text><text x="62" y="122" fill="#a9b3c2" font-size="12">@g.sum = global i32 0</text><text x="62" y="142" fill="#a9b3c2" font-size="12">@.str = constant [4 x i8]</text><text x="62" y="170" fill="#6f7b8d" font-size="11">LLVMAddGlobal</text><text x="62" y="186" fill="#6f7b8d" font-size="11">LLVMSetInitializer</text>
+  <rect x="270" y="80" width="660" height="140" rx="8" fill="#1d2430" stroke="#4fcf8a"/><text x="282" y="100" fill="#4fcf8a" font-weight="700">LLVMValueRef função (LLVMAddFunction): @fn.fib(i32 %n)</text>
+  <rect x="290" y="112" width="190" height="96" rx="6" fill="#161b24" stroke="#2a3342"/><text x="300" y="130" fill="#e4e8ef" font-weight="700">BasicBlock "entry"</text><text x="300" y="150" fill="#a9b3c2" font-size="11">%n.addr = alloca i32</text><text x="300" y="166" fill="#a9b3c2" font-size="11">store …; %c = icmp …</text><text x="300" y="194" fill="#ff9cac" font-size="11">br i1 %c, … (terminador)</text>
+  <rect x="500" y="112" width="190" height="96" rx="6" fill="#161b24" stroke="#2a3342"/><text x="510" y="130" fill="#e4e8ef" font-weight="700">BasicBlock "if.then"</text><text x="510" y="150" fill="#a9b3c2" font-size="11">%v = load …</text><text x="510" y="194" fill="#ff9cac" font-size="11">ret i32 %v</text>
+  <rect x="710" y="112" width="200" height="96" rx="6" fill="#161b24" stroke="#2a3342"/><text x="720" y="130" fill="#e4e8ef" font-weight="700">BasicBlock "if.end"</text><text x="720" y="150" fill="#a9b3c2" font-size="11">%call = call @fn.fib…</text><text x="720" y="194" fill="#ff9cac" font-size="11">ret i32 %add</text>
+ </g>
+</svg>
+<figcaption>Hierarquia: Context ⊃ Module ⊃ (Globais, Funções) ⊃ BasicBlocks ⊃ Instruções. O <b>Builder</b> (<code>LLVMBuilderRef</code>) é um "cursor" posicionado no fim de um bloco: cada <code>LLVMBuild*</code> insere uma instrução ali.</figcaption>
+</figure>
+<table>
+<tr><th>Tipo C</th><th>O que é</th><th>Cria / usa</th></tr>
+<tr><td><code>LLVMContextRef</code></td><td>Tabela global de tipos e constantes. Nunca misture objetos de contextos diferentes.</td><td><code>LLVMContextCreate</code> / <code>LLVMContextDispose</code></td></tr>
+<tr><td><code>LLVMModuleRef</code></td><td>O "arquivo" que você está gerando.</td><td><code>LLVMModuleCreateWithNameInContext</code>, <code>LLVMPrintModuleToString</code>, <code>LLVMDisposeModule</code></td></tr>
+<tr><td><code>LLVMTypeRef</code></td><td>Tipos: <code>i1 i8 i16 i32 i64</code>, <code>double</code>, <code>float</code>, <code>ptr</code> (opaco), <code>void</code>, tipos de função, arrays.</td><td><code>LLVMInt32TypeInContext</code>, <code>LLVMIntTypeInContext(ctx, bits)</code>, <code>LLVMDoubleTypeInContext</code>, <code>LLVMPointerTypeInContext(ctx,0)</code>, <code>LLVMFunctionType</code></td></tr>
+<tr><td><code>LLVMValueRef</code></td><td><b>Tudo que tem valor</b>: constantes, instruções, argumentos, globais, funções.</td><td><code>LLVMConstInt</code>, <code>LLVMConstReal</code>, <code>LLVMGetParam</code>, o retorno de cada <code>LLVMBuild*</code></td></tr>
+<tr><td><code>LLVMBasicBlockRef</code></td><td>Um bloco básico de uma função.</td><td><code>LLVMAppendBasicBlockInContext</code>, <code>LLVMGetInsertBlock</code>, <code>LLVMGetBasicBlockTerminator</code></td></tr>
+<tr><td><code>LLVMBuilderRef</code></td><td>O cursor de inserção.</td><td><code>LLVMCreateBuilderInContext</code>, <code>LLVMPositionBuilderAtEnd</code>, <code>LLVMPositionBuilderBefore</code></td></tr>
+<tr><td><code>LLVMTargetMachineRef</code></td><td>A máquina alvo (x86-64 Linux…), que gera .o/.s.</td><td><code>LLVMCreateTargetMachine</code>, <code>LLVMTargetMachineEmitToFile</code></td></tr>
+</table>
+
+<h2 id="l-hello" data-short="Hello LLVM (testado)">Hello, LLVM: um compilador de 80 linhas (testado)</h2>
+<p>Antes de tocar no SACompiler, compile e rode este programa. Ele contém <b>todo o ciclo de vida</b> que o seu backend vai ter: criar, construir, verificar, imprimir, emitir objeto e liberar. Eu rodei exatamente este arquivo com LLVM 19, e ele imprime o IR e depois <code>42</code>.</p>
+<pre data-title="hello_llvm.c"><code class="lang-c">/* hello_llvm.c: o menor "compilador" possível com a API C do LLVM.
+ * Build: clang hello_llvm.c $(llvm-config-19 --cflags --ldflags --libs core analysis target native) -o hello_llvm
+ * Uso:   ./hello_llvm &amp;&amp; clang hello.o -o hello &amp;&amp; ./hello   → 42            */
+#include &lt;llvm-c/Analysis.h&gt;
+#include &lt;llvm-c/Core.h&gt;
+#include &lt;llvm-c/Target.h&gt;
+#include &lt;llvm-c/TargetMachine.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+  LLVMContextRef ctx = LLVMContextCreate();
+  LLVMModuleRef mod = LLVMModuleCreateWithNameInContext("hello", ctx);
+  LLVMBuilderRef b = LLVMCreateBuilderInContext(ctx);
+
+  LLVMTypeRef i32 = LLVMInt32TypeInContext(ctx);
+  LLVMTypeRef ptr = LLVMPointerTypeInContext(ctx, 0);
+
+  /* declare i32 @printf(ptr, ...) */
+  LLVMTypeRef printf_ty = LLVMFunctionType(i32, (LLVMTypeRef[]){ptr}, 1, /*vararg*/ 1);
+  LLVMValueRef printf_fn = LLVMAddFunction(mod, "printf", printf_ty);
+
+  /* define i32 @main() { entry: ... } */
+  LLVMTypeRef main_ty = LLVMFunctionType(i32, NULL, 0, 0);
+  LLVMValueRef main_fn = LLVMAddFunction(mod, "main", main_ty);
+  LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(ctx, main_fn, "entry");
+  LLVMPositionBuilderAtEnd(b, entry);
+
+  LLVMValueRef six = LLVMConstInt(i32, 6, /*signed*/ 1);
+  LLVMValueRef seven = LLVMConstInt(i32, 7, 1);
+  LLVMValueRef prod = LLVMBuildMul(b, six, seven, "prod"); /* constante: o builder já dobra para 42 */
+  LLVMValueRef fmt = LLVMBuildGlobalStringPtr(b, "%d\n", "fmt");
+  LLVMBuildCall2(b, printf_ty, printf_fn, (LLVMValueRef[]){fmt, prod}, 2, "");
+  LLVMBuildRet(b, LLVMConstInt(i32, 0, 0));
+
+  /* 1. verificar */
+  char *err = NULL;
+  if (LLVMVerifyModule(mod, LLVMReturnStatusAction, &amp;err)) {
+    fprintf(stderr, "verify: %s\n", err);
+    return 1;
+  }
+  LLVMDisposeMessage(err);
+
+  /* 2. mostrar o IR */
+  char *ir = LLVMPrintModuleToString(mod);
+  fputs(ir, stdout);
+  LLVMDisposeMessage(ir);
+
+  /* 3. emitir objeto para a máquina atual */
+  LLVMInitializeNativeTarget();
+  LLVMInitializeNativeAsmPrinter();
+  char *triple = LLVMGetDefaultTargetTriple();
+  LLVMTargetRef target;
+  if (LLVMGetTargetFromTriple(triple, &amp;target, &amp;err)) {
+    fprintf(stderr, "target: %s\n", err);
+    return 1;
+  }
+  LLVMTargetMachineRef tm = LLVMCreateTargetMachine(
+      target, triple, "generic", "", LLVMCodeGenLevelDefault, LLVMRelocPIC, LLVMCodeModelDefault);
+  LLVMTargetDataRef dl = LLVMCreateTargetDataLayout(tm);
+  LLVMSetTarget(mod, triple);
+  LLVMSetModuleDataLayout(mod, dl);
+  if (LLVMTargetMachineEmitToFile(tm, mod, "hello.o", LLVMObjectFile, &amp;err)) {
+    fprintf(stderr, "emit: %s\n", err);
+    return 1;
+  }
+
+  /* 4. liberar na ordem inversa */
+  LLVMDisposeTargetData(dl);
+  LLVMDisposeTargetMachine(tm);
+  LLVMDisposeMessage(triple);
+  LLVMDisposeBuilder(b);
+  LLVMDisposeModule(mod);
+  LLVMContextDispose(ctx);
+  return 0;
+}</code></pre>
+<pre data-title="saída real"><code class="lang-ir">; ModuleID = 'hello'
+source_filename = "hello"
+
+@fmt = private unnamed_addr constant [4 x i8] c"%d\0A\00", align 1
+
+declare i32 @printf(ptr, ...)
+
+define i32 @main() {
+entry:
+  %0 = call i32 (ptr, ...) @printf(ptr @fmt, i32 42)
+  ret i32 0
+}
+42</code></pre>
+<div class="callout concept"><b>Repare em <code>i32 42</code></b>
+Você pediu <code>mul 6, 7</code>, mas o builder já "dobrou" as constantes. O <code>LLVMBuild*</code> faz constant folding na hora quando os dois operandos são constantes. Por isso, em testes de IR, use variáveis se quiser ver a instrução.</div>
+<div class="callout warn"><b>LLVMRelocPIC importa</b>
+O Debian/Ubuntu linka executáveis como PIE por padrão. Se você criar o TargetMachine com <code>LLVMRelocDefault</code>/<code>Static</code>, o link pode falhar com <i>relocation R_X86_64_32 against … can not be used when making a PIE object</i>. Use <code>LLVMRelocPIC</code> ou linke com <code>-no-pie</code>.</div>
+
+<h2 id="l-ir" data-short="Sintaxe do IR">Sintaxe do LLVM IR: cola de referência</h2>
+<div class="grid2">
+<pre data-title="estrutura"><code class="lang-ir">; comentário
+@global = internal global i32 0          ; global mutável, inicializada
+@.str = private unnamed_addr constant [3 x i8] c"hi\00"
+declare void @sa_print_int(i64)          ; função externa (só a assinatura)
+define internal i32 @fn.add(i32 %a, i32 %b) {
+entry:                                   ; rótulo de bloco
+  %s = add i32 %a, %b                    ; %nome = registrador local (SSA)
+  ret i32 %s                             ; terminador
+}</code></pre>
+<pre data-title="instruções que você vai usar"><code class="lang-ir">%p = alloca i32                 ; reserva um slot na pilha (no entry!)
+store i32 %v, ptr %p            ; escreve
+%v = load i32, ptr %p           ; lê
+%r = add/sub/mul i32 %a, %b     ; inteiros (wrap sem nsw)
+%q = sdiv/srem i32 %a, %b       ; divisão com sinal (trunca)
+%f = fadd/fsub/fmul/fdiv double %x, %y
+%c = icmp eq|ne|slt|sle|sgt|sge i32 %a, %b   ; → i1
+%c = fcmp oeq|one|olt|ole|ogt|oge double ...  ; → i1 (o = ordered: NaN dá false)
+%z = zext i1 %c to i32          ; booleano → int 0/1
+%w = sext i32 %x to i64         ; amplia com sinal
+%d = sitofp i32 %x to double    ; int → double (promoção)
+%s = select i1 %c, i32 %a, i32 %b
+%r = call i32 @f(i32 %x)
+%m = phi i32 [ %a, %bb1 ], [ %b, %bb2 ]
+br label %next                  ; desvio incondicional
+br i1 %c, label %then, label %else
+ret i32 %v  |  ret void  |  unreachable</code></pre>
+</div>
+
+<h2 id="l-api" data-short="API C essencial">API C: as ~40 funções que você vai usar</h2>
+<div class="tabs">
+<div class="pane" data-tab="Módulo e tipos"><pre><code class="lang-c">LLVMContextRef  LLVMContextCreate(void);
+LLVMModuleRef   LLVMModuleCreateWithNameInContext(const char *name, LLVMContextRef);
+LLVMTypeRef     LLVMIntTypeInContext(LLVMContextRef, unsigned bits);   /* int.bits */
+LLVMTypeRef     LLVMInt1TypeInContext / LLVMInt8 / LLVMInt32 / LLVMInt64 ...;
+LLVMTypeRef     LLVMDoubleTypeInContext(LLVMContextRef);  LLVMFloatTypeInContext(...);
+LLVMTypeRef     LLVMPointerTypeInContext(LLVMContextRef, unsigned addrspace /*0*/);
+LLVMTypeRef     LLVMVoidTypeInContext(LLVMContextRef);
+LLVMTypeRef     LLVMFunctionType(LLVMTypeRef ret, LLVMTypeRef *params, unsigned n, LLVMBool vararg);
+char           *LLVMPrintModuleToString(LLVMModuleRef);   /* liberar com LLVMDisposeMessage */
+LLVMBool        LLVMPrintModuleToFile(LLVMModuleRef, const char *file, char **err);
+LLVMBool        LLVMVerifyModule(LLVMModuleRef, LLVMReturnStatusAction, char **msg); /* 1 = inválido */
+LLVMBool        LLVMVerifyFunction(LLVMValueRef fn, LLVMPrintMessageAction);</code></pre></div>
+<div class="pane" data-tab="Globais e funções"><pre><code class="lang-c">LLVMValueRef LLVMAddGlobal(LLVMModuleRef, LLVMTypeRef, const char *name);
+void         LLVMSetInitializer(LLVMValueRef global, LLVMValueRef const_val);
+void         LLVMSetLinkage(LLVMValueRef, LLVMInternalLinkage | LLVMPrivateLinkage | LLVMExternalLinkage);
+void         LLVMSetGlobalConstant(LLVMValueRef, LLVMBool);
+LLVMValueRef LLVMConstNull(LLVMTypeRef);                       /* zero de qualquer tipo */
+LLVMValueRef LLVMConstInt(LLVMTypeRef, unsigned long long v, LLVMBool sign_extend);
+LLVMValueRef LLVMConstReal(LLVMTypeRef, double);
+LLVMValueRef LLVMConstStringInContext(LLVMContextRef, const char *s, unsigned len, LLVMBool dont_null_terminate);
+LLVMValueRef LLVMBuildGlobalStringPtr(LLVMBuilderRef, const char *s, const char *name); /* atalho */
+LLVMValueRef LLVMAddFunction(LLVMModuleRef, const char *name, LLVMTypeRef fn_type);
+LLVMValueRef LLVMGetNamedFunction(LLVMModuleRef, const char *name);  /* reaproveitar declaração */
+LLVMValueRef LLVMGetParam(LLVMValueRef fn, unsigned index);
+void         LLVMSetValueName2(LLVMValueRef, const char *name, size_t len);
+LLVMTypeRef  LLVMGlobalGetValueType(LLVMValueRef fn_or_global);      /* tipo da função p/ Call2 */</code></pre></div>
+<div class="pane" data-tab="Blocos e builder"><pre><code class="lang-c">LLVMBuilderRef    LLVMCreateBuilderInContext(LLVMContextRef);
+LLVMBasicBlockRef LLVMAppendBasicBlockInContext(LLVMContextRef, LLVMValueRef fn, const char *name);
+void              LLVMPositionBuilderAtEnd(LLVMBuilderRef, LLVMBasicBlockRef);
+void              LLVMPositionBuilderBefore(LLVMBuilderRef, LLVMValueRef instr);
+LLVMBasicBlockRef LLVMGetInsertBlock(LLVMBuilderRef);
+LLVMValueRef      LLVMGetBasicBlockTerminator(LLVMBasicBlockRef);    /* NULL = ainda aberto */
+LLVMBasicBlockRef LLVMGetEntryBasicBlock(LLVMValueRef fn);
+LLVMValueRef      LLVMGetFirstInstruction(LLVMBasicBlockRef);
+LLVMValueRef      LLVMGetBasicBlockParent(LLVMBasicBlockRef);         /* a função */</code></pre></div>
+<div class="pane" data-tab="Instruções"><pre><code class="lang-c">LLVMBuildAlloca(b, type, "x.addr");        LLVMBuildLoad2(b, type, ptr, "x");
+LLVMBuildStore(b, value, ptr);
+LLVMBuildAdd / Sub / Mul (b, l, r, "add");  LLVMBuildSDiv / SRem (b, l, r, "div");
+LLVMBuildNeg(b, v, "neg");                  LLVMBuildFNeg(b, v, "fneg");
+LLVMBuildFAdd / FSub / FMul / FDiv (b, l, r, "f");
+LLVMBuildICmp(b, LLVMIntEQ|LLVMIntNE|LLVMIntSLT|LLVMIntSLE|LLVMIntSGT|LLVMIntSGE, l, r, "cmp");
+LLVMBuildFCmp(b, LLVMRealOEQ|LLVMRealONE|LLVMRealOLT|..., l, r, "fcmp");
+LLVMBuildZExt(b, v, destTy, "zext");  LLVMBuildSExt(...);  LLVMBuildTrunc(...);
+LLVMBuildSIToFP(b, v, doubleTy, "conv");   LLVMBuildFPExt / LLVMBuildFPTrunc
+LLVMBuildSelect(b, cond, a, c, "sel");
+LLVMBuildCall2(b, fnType, fn, args, nargs, "call");   /* nome "" se retorna void! */
+LLVMBuildPhi(b, type, "phi");  LLVMAddIncoming(phi, vals, blocks, n);
+LLVMBuildBr(b, dest);  LLVMBuildCondBr(b, i1cond, thenBB, elseBB);
+LLVMBuildRet(b, v);    LLVMBuildRetVoid(b);   LLVMBuildUnreachable(b);</code></pre></div>
+<div class="pane" data-tab="Alvo e emissão"><pre><code class="lang-c">LLVMInitializeNativeTarget();  LLVMInitializeNativeAsmPrinter();  /* uma vez */
+char *t = LLVMGetDefaultTargetTriple();                           /* "x86_64-pc-linux-gnu" */
+LLVMGetTargetFromTriple(t, &amp;target, &amp;err);
+LLVMTargetMachineRef tm = LLVMCreateTargetMachine(target, t, "generic", "",
+    LLVMCodeGenLevelNone|Less|Default|Aggressive, LLVMRelocPIC, LLVMCodeModelDefault);
+LLVMSetTarget(mod, t);  LLVMSetModuleDataLayout(mod, LLVMCreateTargetDataLayout(tm));
+LLVMTargetMachineEmitToFile(tm, mod, "out.o", LLVMObjectFile /*ou LLVMAssemblyFile*/, &amp;err);
+/* otimização (capítulo 11): */
+LLVMPassBuilderOptionsRef o = LLVMCreatePassBuilderOptions();
+LLVMRunPasses(mod, "default&lt;O2&gt;", tm, o);  LLVMDisposePassBuilderOptions(o);</code></pre></div>
+<div class="pane" data-tab="Liberar memória"><pre><code class="lang-c">/* Ordem segura (inversa da criação). Tudo que o módulo contém morre com ele. */
+LLVMDisposeBuilder(b);
+LLVMDisposeTargetData(dl);  LLVMDisposeTargetMachine(tm);
+LLVMDisposeModule(mod);     LLVMContextDispose(ctx);
+/* Strings devolvidas pela API (PrintModuleToString, mensagens de erro, triple): */
+LLVMDisposeMessage(str);</code></pre></div>
+</div>
+<div class="callout lesson"><b>Call2 de função void: o nome tem que ser ""</b>
+<code>LLVMBuildCall2(b, ty, fn, args, n, "call")</code> com uma função que retorna <code>void</code> falha: o LLVM não deixa nomear um valor void. Passe <code>""</code>. O protótipo escolhe o nome conforme o tipo de retorno.</div>
+
+<h2 id="l-ferramentas" data-short="Ferramentas CLI">Ferramentas de linha de comando (o seu laboratório offline)</h2>
+<p>Você pode escrever IR à mão, num arquivo <code>.ll</code>, e testar sem compilador nenhum. Eu rodei o exemplo abaixo.</p>
+<pre data-title="t.ll: loop de 0 a 2 escrito à mão"><code class="lang-ir">declare i32 @printf(ptr, ...)
+@fmt = private constant [4 x i8] c"%d\0A\00"
+define i32 @main() {
+entry:
+  %x = alloca i32
+  store i32 0, ptr %x
+  br label %cond
+cond:
+  %v = load i32, ptr %x
+  %c = icmp slt i32 %v, 3
+  br i1 %c, label %body, label %end
+body:
+  call i32 (ptr, ...) @printf(ptr @fmt, i32 %v)
+  %n = add i32 %v, 1
+  store i32 %n, ptr %x
+  br label %cond
+end:
+  ret i32 0
+}</code></pre>
+<pre data-title="o que fazer com ele"><code class="lang-sh">clang t.ll -o t &amp;&amp; ./t                 # compila IR direto: 0 1 2
+lli-19 t.ll                             # interpreta/JIT sem gerar binário
+opt-19 -passes=mem2reg -S t.ll          # veja o alloca virar phi (saída abaixo)
+opt-19 -passes='default&lt;O2&gt;' -S t.ll    # pipeline completo de O2
+llc-19 -O0 t.ll -o t.s                  # IR → assembly
+llvm-as-19 t.ll -o t.bc ; llvm-dis-19 t.bc   # texto ⇄ bitcode
+opt-19 -passes=verify t.ll -disable-output   # só verificar
+clang -S -emit-llvm -O0 x.c -o x.ll     # "como o clang gera isso em C?"  ← o melhor professor</code></pre>
+<pre data-title="saída real de opt-19 -passes=mem2reg"><code class="lang-ir">define i32 @main() {
+entry:
+  br label %cond
+
+cond:                                             ; preds = %body, %entry
+  %x.0 = phi i32 [ 0, %entry ], [ %n, %body ]
+  %c = icmp slt i32 %x.0, 3
+  br i1 %c, label %body, label %end
+
+body:                                             ; preds = %cond
+  %0 = call i32 (ptr, ...) @printf(ptr @fmt, i32 %x.0)
+  %n = add i32 %x.0, 1
+  br label %cond
+
+end:                                              ; preds = %cond
+  ret i32 0
+}</code></pre>
+<div class="callout tip"><b>A técnica mais útil de todas</b>
+Quando não souber como gerar alguma coisa, escreva o equivalente em C, rode <code>clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone x.c</code> e leia o IR. Depois procure no <code>Core.h</code> a função <code>LLVMBuild*</code> de cada instrução que apareceu.</div>
+</section>

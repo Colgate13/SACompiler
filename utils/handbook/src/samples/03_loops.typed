@@ -1,0 +1,974 @@
+{
+	"StatementTail":	{
+		"Statement":	{
+			"VariableDeclaration":	{
+				"Type":	0,
+				"Identifier":	{
+					"Name":	"i",
+					"Location":	{
+						"FileName":	"03_loops.code",
+						"line":	1,
+						"column":	9
+					}
+				},
+				"Location":	{
+					"FileName":	"03_loops.code",
+					"line":	1,
+					"column":	9
+				}
+			},
+			"Location":	{
+				"FileName":	"03_loops.code",
+				"line":	1,
+				"column":	1
+			}
+		},
+		"StatementTail":	{
+			"Statement":	{
+				"VariableDeclaration":	{
+					"Type":	0,
+					"Identifier":	{
+						"Name":	"sum",
+						"Location":	{
+							"FileName":	"03_loops.code",
+							"line":	2,
+							"column":	9
+						}
+					},
+					"Location":	{
+						"FileName":	"03_loops.code",
+						"line":	2,
+						"column":	9
+					}
+				},
+				"Location":	{
+					"FileName":	"03_loops.code",
+					"line":	2,
+					"column":	1
+				}
+			},
+			"StatementTail":	{
+				"Statement":	{
+					"Assignment":	{
+						"Identifier":	{
+							"Name":	"sum",
+							"Location":	{
+								"FileName":	"03_loops.code",
+								"line":	3,
+								"column":	1
+							}
+						},
+						"Expression":	{
+							"ArithmeticExpression":	{
+								"Term":	{
+									"Factor":	{
+										"Number":	0,
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	3,
+											"column":	8
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	3,
+										"column":	7
+									}
+								},
+								"InferredType":	"int",
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	3,
+									"column":	7
+								}
+							},
+							"InferredType":	"int",
+							"Location":	{
+								"FileName":	"03_loops.code",
+								"line":	3,
+								"column":	7
+							}
+						},
+						"TargetType":	"int",
+						"Location":	{
+							"FileName":	"03_loops.code",
+							"line":	3,
+							"column":	8
+						}
+					},
+					"Location":	{
+						"FileName":	"03_loops.code",
+						"line":	3,
+						"column":	1
+					}
+				},
+				"StatementTail":	{
+					"Statement":	{
+						"ForStatement":	{
+							"Init":	{
+								"Identifier":	{
+									"Name":	"i",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	6
+									}
+								},
+								"Expression":	{
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"Number":	0,
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	4,
+													"column":	11
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	4,
+												"column":	10
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	4,
+											"column":	10
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	10
+									}
+								},
+								"TargetType":	"int",
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	4,
+									"column":	11
+								}
+							},
+							"Condition":	{
+								"ArithmeticExpression":	{
+									"Term":	{
+										"Factor":	{
+											"Identifier":	{
+												"Name":	"i",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	4,
+													"column":	13
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	4,
+												"column":	15
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	4,
+											"column":	13
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	13
+									}
+								},
+								"OperatorRelational":	{
+									"Operator":	2,
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"Number":	10,
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	4,
+													"column":	19
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	4,
+												"column":	17
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	4,
+											"column":	17
+										}
+									},
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	17
+									}
+								},
+								"InferredType":	"int",
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	4,
+									"column":	13
+								}
+							},
+							"Step":	{
+								"Identifier":	{
+									"Name":	"i",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	21
+									}
+								},
+								"Expression":	{
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"Identifier":	{
+													"Name":	"i",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	4,
+														"column":	25
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	4,
+													"column":	27
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	4,
+												"column":	25
+											}
+										},
+										"ArithmeticExpressionTail":	{
+											"AddOperator":	0,
+											"Term":	{
+												"Factor":	{
+													"Number":	1,
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	4,
+														"column":	30
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	4,
+													"column":	29
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	4,
+												"column":	29
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	4,
+											"column":	25
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	4,
+										"column":	25
+									}
+								},
+								"TargetType":	"int",
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	4,
+									"column":	30
+								}
+							},
+							"Body":	{
+								"Block":	{
+									"StatementTail":	{
+										"Statement":	{
+											"IfStatement":	{
+												"Expression":	{
+													"LogicalExpression":	{
+														"Operator":	"&&",
+														"Left":	{
+															"ArithmeticExpression":	{
+																"Term":	{
+																	"Factor":	{
+																		"Identifier":	{
+																			"Name":	"i",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	5,
+																				"column":	7
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	5,
+																			"column":	9
+																		}
+																	},
+																	"TermTail":	{
+																		"MultOperator":	2,
+																		"Factor":	{
+																			"Number":	2,
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	5,
+																				"column":	13
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	5,
+																			"column":	11
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	5,
+																		"column":	7
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	5,
+																	"column":	7
+																}
+															},
+															"OperatorRelational":	{
+																"Operator":	0,
+																"ArithmeticExpression":	{
+																	"Term":	{
+																		"Factor":	{
+																			"Number":	0,
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	5,
+																				"column":	18
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	5,
+																			"column":	16
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	5,
+																		"column":	16
+																	}
+																},
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	5,
+																	"column":	16
+																}
+															},
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"03_loops.code",
+																"line":	5,
+																"column":	7
+															}
+														},
+														"Right":	{
+															"ArithmeticExpression":	{
+																"Term":	{
+																	"Factor":	{
+																		"Identifier":	{
+																			"Name":	"i",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	5,
+																				"column":	21
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	5,
+																			"column":	23
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	5,
+																		"column":	21
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	5,
+																	"column":	21
+																}
+															},
+															"OperatorRelational":	{
+																"Operator":	1,
+																"ArithmeticExpression":	{
+																	"Term":	{
+																		"Factor":	{
+																			"Number":	4,
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	5,
+																				"column":	27
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	5,
+																			"column":	26
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	5,
+																		"column":	26
+																	}
+																},
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	5,
+																	"column":	26
+																}
+															},
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"03_loops.code",
+																"line":	5,
+																"column":	21
+															}
+														},
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	5,
+															"column":	18
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	5,
+														"column":	7
+													}
+												},
+												"ThenStatement":	{
+													"Block":	{
+														"StatementTail":	{
+															"Statement":	{
+																"ContinueStatement":	{
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	6,
+																		"column":	5
+																	}
+																},
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	6,
+																	"column":	5
+																}
+															},
+															"Location":	{
+																"FileName":	"03_loops.code",
+																"line":	5,
+																"column":	29
+															}
+														},
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	7,
+															"column":	3
+														}
+													},
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	5,
+														"column":	29
+													}
+												},
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	8,
+													"column":	3
+												}
+											},
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	5,
+												"column":	3
+											}
+										},
+										"StatementTail":	{
+											"Statement":	{
+												"Assignment":	{
+													"Identifier":	{
+														"Name":	"sum",
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	8,
+															"column":	3
+														}
+													},
+													"Expression":	{
+														"ArithmeticExpression":	{
+															"Term":	{
+																"Factor":	{
+																	"Identifier":	{
+																		"Name":	"sum",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	8,
+																			"column":	9
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	8,
+																		"column":	13
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	8,
+																	"column":	9
+																}
+															},
+															"ArithmeticExpressionTail":	{
+																"AddOperator":	0,
+																"Term":	{
+																	"Factor":	{
+																		"Identifier":	{
+																			"Name":	"i",
+																			"Location":	{
+																				"FileName":	"03_loops.code",
+																				"line":	8,
+																				"column":	15
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	8,
+																			"column":	16
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	8,
+																		"column":	15
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	8,
+																	"column":	15
+																}
+															},
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"03_loops.code",
+																"line":	8,
+																"column":	9
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	8,
+															"column":	9
+														}
+													},
+													"TargetType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	8,
+														"column":	16
+													}
+												},
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	8,
+													"column":	3
+												}
+											},
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	8,
+												"column":	3
+											}
+										},
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	4,
+											"column":	32
+										}
+									},
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	9,
+										"column":	1
+									}
+								},
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	4,
+									"column":	32
+								}
+							},
+							"Location":	{
+								"FileName":	"03_loops.code",
+								"line":	4,
+								"column":	1
+							}
+						},
+						"Location":	{
+							"FileName":	"03_loops.code",
+							"line":	4,
+							"column":	1
+						}
+					},
+					"StatementTail":	{
+						"Statement":	{
+							"WhileStatement":	{
+								"Expression":	{
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"Identifier":	{
+													"Name":	"sum",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	10,
+														"column":	8
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	10,
+													"column":	12
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	10,
+												"column":	8
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	10,
+											"column":	8
+										}
+									},
+									"OperatorRelational":	{
+										"Operator":	4,
+										"ArithmeticExpression":	{
+											"Term":	{
+												"Factor":	{
+													"Number":	20,
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	10,
+														"column":	16
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	10,
+													"column":	14
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	10,
+												"column":	14
+											}
+										},
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	10,
+											"column":	14
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	10,
+										"column":	8
+									}
+								},
+								"Body":	{
+									"Block":	{
+										"StatementTail":	{
+											"Statement":	{
+												"Assignment":	{
+													"Identifier":	{
+														"Name":	"sum",
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	11,
+															"column":	3
+														}
+													},
+													"Expression":	{
+														"ArithmeticExpression":	{
+															"Term":	{
+																"Factor":	{
+																	"Identifier":	{
+																		"Name":	"sum",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	11,
+																			"column":	9
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	11,
+																		"column":	13
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	11,
+																	"column":	9
+																}
+															},
+															"ArithmeticExpressionTail":	{
+																"AddOperator":	1,
+																"Term":	{
+																	"Factor":	{
+																		"Number":	7,
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"03_loops.code",
+																			"line":	11,
+																			"column":	16
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"03_loops.code",
+																		"line":	11,
+																		"column":	15
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"03_loops.code",
+																	"line":	11,
+																	"column":	15
+																}
+															},
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"03_loops.code",
+																"line":	11,
+																"column":	9
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	11,
+															"column":	9
+														}
+													},
+													"TargetType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	11,
+														"column":	16
+													}
+												},
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	11,
+													"column":	3
+												}
+											},
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	10,
+												"column":	18
+											}
+										},
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	12,
+											"column":	1
+										}
+									},
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	10,
+										"column":	18
+									}
+								},
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	10,
+									"column":	1
+								}
+							},
+							"Location":	{
+								"FileName":	"03_loops.code",
+								"line":	10,
+								"column":	1
+							}
+						},
+						"StatementTail":	{
+							"Statement":	{
+								"PrintStatement":	{
+									"Keyword":	"print",
+									"Expression":	{
+										"ArithmeticExpression":	{
+											"Term":	{
+												"Factor":	{
+													"Identifier":	{
+														"Name":	"sum",
+														"Location":	{
+															"FileName":	"03_loops.code",
+															"line":	13,
+															"column":	7
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"03_loops.code",
+														"line":	13,
+														"column":	10
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"03_loops.code",
+													"line":	13,
+													"column":	7
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"03_loops.code",
+												"line":	13,
+												"column":	7
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"03_loops.code",
+											"line":	13,
+											"column":	7
+										}
+									},
+									"Location":	{
+										"FileName":	"03_loops.code",
+										"line":	13,
+										"column":	6
+									}
+								},
+								"Location":	{
+									"FileName":	"03_loops.code",
+									"line":	13,
+									"column":	1
+								}
+							},
+							"Location":	{
+								"FileName":	"03_loops.code",
+								"line":	12,
+								"column":	1
+							}
+						},
+						"Location":	{
+							"FileName":	"03_loops.code",
+							"line":	9,
+							"column":	1
+						}
+					},
+					"Location":	{
+						"FileName":	"03_loops.code",
+						"line":	3,
+						"column":	8
+					}
+				},
+				"Location":	{
+					"FileName":	"03_loops.code",
+					"line":	2,
+					"column":	12
+				}
+			},
+			"Location":	{
+				"FileName":	"03_loops.code",
+				"line":	1,
+				"column":	10
+			}
+		},
+		"Location":	{
+			"FileName":	"03_loops.code",
+			"line":	1,
+			"column":	1
+		}
+	},
+	"Location":	{
+		"FileName":	"03_loops.code",
+		"line":	1,
+		"column":	1
+	}
+}

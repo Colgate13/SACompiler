@@ -1,0 +1,113 @@
+<section class="ch">
+<h1 id="licoes"><span class="num">10</span>Lições do QA: os bugs que o loop encontrou</h1>
+<p class="lead">Entre o CG0 e o LF2, o loop de implementação, validação e QA encontrou e corrigiu dezenas de bugs reais. Cada card abaixo é um erro que <b>você provavelmente vai cometer também</b>, com o sintoma, a causa e a regra que evita o erro. Use a busca (<span class="kbd">/</span>) com palavras como "phi", "dbg", "sext" ou "stdout".</p>
+
+<h2 id="li-ir" data-short="IR e blocos">IR, blocos e terminadores</h2>
+<div class="grid2">
+<div class="callout lesson"><b>1 · Código depois de um terminador</b>
+<i>Sintoma:</i> "Terminator found in the middle of a basic block!" depois de <code>return</code>/<code>break</code>/<code>exit</code>.<br>
+<i>Regra:</i> no começo de cada statement, se o bloco atual já tem terminador, crie um bloco novo (<code>after.return</code>) e continue nele. É código morto válido.</div>
+<div class="callout lesson"><b>2 · <code>sa_main</code> terminando em <code>exit(n)</code></b> (072071f)
+<i>Sintoma:</i> <code>ret i32 0</code> depois de <code>unreachable</code>.<br>
+<i>Regra:</i> <code>ensureOpenBlock</code> também antes do <code>ret</code> final do <code>sa_main</code>.</div>
+<div class="callout lesson"><b>3 · Corpo de função sem terminador</b>
+<i>Sintoma:</i> "does not have terminator" quando os dois ramos de um if retornam e o <code>if.end</code> fica órfão.<br>
+<i>Regra:</i> no fim do corpo, se o bloco não terminou: <code>ret void</code> para void, <code>unreachable</code> para o resto (o semântico garante que todo caminho retorna).</div>
+<div class="callout lesson"><b>4 · Dois terminadores num ramo</b>
+<i>Sintoma:</i> verificador reclama depois de <code>if (c) return 1;</code>.<br>
+<i>Regra:</i> <code>lowerBranch</code> só emite <code>br merge</code> se o bloco ainda não terminou.</div>
+<div class="callout lesson"><b>5 · Phi com o bloco errado</b>
+<i>Sintoma:</i> "PHI node entries do not match predecessors!" em <code>(a / b &gt; 0) &amp;&amp; c</code>.<br>
+<i>Regra:</i> o bloco de entrada do phi é <code>LLVMGetInsertBlock</code> <b>depois</b> de gerar cada lado: um lado pode criar blocos (guarda de divisão, <code>&amp;&amp;</code> aninhado).</div>
+<div class="callout lesson"><b>6 · Allocas fora do entry</b>
+<i>Sintoma:</i> a pilha cresce a cada volta do loop; o <code>mem2reg</code> não promove.<br>
+<i>Regra:</i> todo alloca no bloco de entrada, na ordem de declaração, com um segundo builder. Ao posicionar antes de uma instrução, zere o <code>!dbg</code> copiado.</div>
+</div>
+
+<h2 id="li-sem" data-short="Semântica numérica">Semântica numérica e UB</h2>
+<div class="grid2">
+<div class="callout lesson"><b>7 · Divisão por zero e INT_MIN / -1 são UB no LLVM</b> (62d9977, ddce82e)
+<i>Sintoma:</i> SIGFPE no x86 (exit 136), ou o otimizador "provando" algo impossível.<br>
+<i>Regra:</i> codifique a semântica da linguagem explicitamente: checagem de zero → <code>sa_panic</code>; guarda do -1 com <code>select</code>, sempre. Leia a LangRef de cada instrução (<code>sdiv</code>, <code>shl</code>, <code>fptosi</code>…): todas têm condições de UB.</div>
+<div class="callout lesson"><b>8 · Overflow tem que dar wrap</b>
+<i>Regra:</i> nunca <code>LLVMBuildNSWAdd</code>/<code>NSWMul</code>/<code>NSWNeg</code>: com <code>nsw</code>, o overflow vira poison e o -O3 pode diferir do -O0. O QA testou <code>-(-128)</code> com <code>int.bits=8</code>, <code>INT_MAX+1</code> e produtos, em O0 e O3, contra um modelo de referência.</div>
+<div class="callout lesson"><b>9 · O IRBuilder dobra constantes</b>
+<i>Sintoma:</i> as guardas de execução nunca foram exercitadas no CG1, porque todos os testes usavam constantes.<br>
+<i>Regra:</i> teste com valores que o compilador não conhece: <code>read_int()</code>, parâmetros, globais atribuídos. Use <code>LLVMIsAConstantInt</code> para detectar divisor constante. <code>br i1 true</code> e <code>sdiv x, 0</code> num bloco morto são legais.</div>
+<div class="callout lesson"><b>10 · Divisão por zero não pode ser antecipada</b> (<code>cg6_div_zero_not_speculated</code>)
+<i>Regra:</i> uma divisão num ramo que não roda, ou no lado não avaliado de um <code>&amp;&amp;</code>, não pode dar panic. Funciona porque a checagem é uma chamada a uma função <code>noreturn</code> dentro do bloco certo, e o LLVM nunca adianta (hoist) essa chamada.</div>
+<div class="callout lesson"><b>11 · Literal double arredondado duas vezes</b> (<code>double.bits=32</code>)
+<i>Regra:</i> use o <code>float_value</code> do parser (<code>strtof</code> do texto), e não <code>(float)double_value</code>: texto → double → float pode dar um float diferente.</div>
+<div class="callout lesson"><b>12 · Comparação de double com NaN</b>
+<i>Regra:</i> predicados ordenados (<code>o..</code>) para <code>== &lt; &lt;= &gt; &gt;=</code> e <code>une</code> para <code>!=</code>, como em C. Unário <code>-</code> é <code>fneg</code>, para <code>-0.0</code> manter o sinal. Sem fast-math.</div>
+<div class="callout lesson"><b>13 · Truncamento nas fronteiras do runtime</b>
+<i>Regra:</i> <code>read_int</code> devolve i64 e você faz <code>trunc</code> para <code>iN</code>; todo int que vai ao runtime sofre <code>sext</code> para i64; condição é <code>icmp ne x, 0</code> em <code>iN</code> (um valor que deu wrap para 0 é falso).</div>
+<div class="callout lesson"><b>14 · Linha do panic</b>
+<i>Regra:</i> é a linha do <b>divisor</b>, inclusive em expressões de várias linhas, depois de comentários de bloco e em arquivos CRLF/CR. A AST conta do 0; tudo que o usuário vê conta do 1 (<code>line + 1</code> em erros, debug info e panic).</div>
+</div>
+
+<h2 id="li-estado" data-short="Estado e nomes">Estado, escopo e nomes</h2>
+<div class="grid2">
+<div class="callout lesson"><b>15 · Estado da função como campos soltos</b> (488b280)
+<i>Sintoma:</i> allocas de uma função aninhada indo para o <code>sa_main</code>; parâmetro virando global.<br>
+<i>Regra:</i> "em que função eu estou" é uma pilha. Salve e restaure uma struct inteira (função, entry, último alloca, profundidade, escopo global, altura do escopo).</div>
+<div class="callout lesson"><b>16 · Captura herdada escondendo uma direta</b> (8331790)
+<i>Regra:</i> depois de cruzar fronteiras de função, identifique variáveis pela <b>identidade</b> (o slot de armazenamento), não pelo nome. Só as capturas diretas ganham binding por nome.</div>
+<div class="callout lesson"><b>17 · Colisão de símbolos</b>
+<i>Sintoma:</i> uma variável chamada <code>main</code> ou <code>sa_print_int</code> quebra o link.<br>
+<i>Regra:</i> prefixos com <code>.</code>, que não pode aparecer num identificador: <code>@g.x</code> e <code>@fn.f</code>.</div>
+<div class="callout lesson"><b>18 · Chamada void com nome</b>
+<i>Sintoma:</i> assert ou verificador reclamando de <code>%call = call void ...</code>.<br>
+<i>Regra:</i> passe <code>""</code> como nome quando o retorno é void.</div>
+<div class="callout lesson"><b>19 · Literais de string duplicados</b> (56c5c24)
+<i>Regra:</i> um global <code>private unnamed_addr</code> por texto distinto (pool), e <code>""</code> é <code>@.str.empty</code>. Não dependa do otimizador para mesclar.</div>
+<div class="callout lesson"><b>20 · String se compara por conteúdo</b>
+<i>Regra:</i> <code>sa_str_compare</code>, nunca igualdade de ponteiro: o resultado mudaria com o pool ou com o <code>-O</code>.</div>
+</div>
+
+<h2 id="li-dbg" data-short="Debug info">Debug info (para depois)</h2>
+<div class="grid2">
+<div class="callout lesson"><b>21 · Vazamento de debug record ao abortar</b> (d983ccf)
+<i>Sintoma:</i> LSan acusa vazamento quando um erro para o lowering no meio de um bloco.<br>
+<i>Regra:</i> ancore metadados a instruções, e não ao fim do bloco: insira o <code>#dbg_declare</code> <b>antes</b> do store de zero.</div>
+<div class="callout lesson"><b>22 · Toda chamada precisa de <code>!dbg</code></b>
+<i>Sintoma:</i> "inlinable function call in a function with debug info must have a !dbg location" no -O1+.<br>
+<i>Regra:</i> defina a localização no começo de cada statement, antes de construir qualquer instrução.</div>
+<div class="callout lesson"><b>23 · Sem a flag "Debug Info Version", o LLVM descarta tudo</b>
+<i>Regra:</i> <code>LLVMAddModuleFlag(..., "Debug Info Version", LLVMDebugMetadataVersion())</code>. E no LLVM 19 o módulo precisa estar no formato novo de debug records (<code>LLVMSetIsNewDbgInfoFormat</code>).</div>
+</div>
+
+<h2 id="li-drv" data-short="Driver e runtime">Driver, runtime e I/O</h2>
+<div class="grid2">
+<div class="callout lesson"><b>24 · O LLVM aborta em erro de I/O</b> (da40c5c)
+<i>Sintoma:</i> <code>-o /dev/full</code> mata o compilador com "LLVM ERROR: IO failure".<br>
+<i>Regra:</i> emita para um buffer de memória e grave você mesmo, conferindo <code>fwrite</code>/<code>fflush</code>/<code>ferror</code>/<code>fclose</code>; apague o arquivo parcial.</div>
+<div class="callout lesson"><b>25 · stdout e stderr fora de ordem</b> (32d049f)
+<i>Regra:</i> <code>fflush(stdout)</code> antes de escrever no stderr: em <code>eprint</code>, <code>sa_panic</code>, no handler de overflow e no <code>exit</code>.</div>
+<div class="callout lesson"><b>26 · Formatar double com <code>%f</code></b> (dc340fe)
+<i>Regra:</i> os dígitos mais curtos que voltam ao mesmo valor (<code>%.{1..17}e</code> + <code>strtod</code>), em notação fixa montada à mão. <code>float</code> tem o seu próprio caminho (9 dígitos), para <code>0.1f</code> imprimir <code>0.1</code>.</div>
+<div class="callout lesson"><b>27 · <code>:-1: panic</code></b> (4b063bc)
+<i>Regra:</i> omita o que você não sabe (sem arquivo: sem local; sem linha: só o arquivo). Teste panics num processo filho.</div>
+<div class="callout lesson"><b>28 · <code>--version --bogus</code> saía com 0</b> (db7b226)
+<i>Regra:</i> valide todos os argumentos antes de qualquer efeito colateral, inclusive imprimir a ajuda.</div>
+<div class="callout lesson"><b>29 · <code>-o bin/libsa_rt.a</code> destruía o runtime</b> (f4ab6fa, ae97d1a)
+<i>Regra:</i> o GNU ld apaga a saída antes de reclamar. Recuse uma saída que seja uma entrada, comparando <code>st_dev</code>+<code>st_ino</code>.</div>
+<div class="callout lesson"><b>30 · Recursão profunda dependia do <code>-O</code></b> (9cb23fc)
+<i>Regra:</i> o comportamento observável não pode depender do nível de otimização. O runtime roda o <code>sa_main</code> numa pilha de 1 GiB com guarda, e o estouro vira <code>panic: stack overflow</code>, exit 101.</div>
+<div class="callout lesson"><b>31 · Compilador recursivo também estoura</b>
+<i>Regra:</i> parser, semântico e lowering recursam um nível por aninhamento do fonte. O protótipo roda numa thread de 256 MiB, gera cadeias de else-if com laço (não recursão) e mantém frames pequenos nas funções de expressão.</div>
+<div class="callout lesson"><b>32 · <code>atoi</code> truncava literais em silêncio</b> (365887a)
+<i>Regra:</i> o semântico checa a faixa de cada literal contra o <code>int.bits</code> configurado (SEM#018). Exceção: <code>2^(bits-1)</code> logo depois de um <code>-</code> unário.</div>
+</div>
+
+<h2 id="li-processo" data-short="Lições de processo">Lições de processo</h2>
+<table>
+<tr><th>Lição</th><th>Como aplicar sozinho</th></tr>
+<tr><td>Todo bug começa com um teste que falha</td><td>Commit do teste vermelho antes da correção. O loop do protótipo fazia exatamente isso: o QA commitava os testes que falhavam e o implementador corrigia.</td></tr>
+<tr><td>Oráculo independente</td><td>Conta à mão, C com <code>clang -fwrapv</code>, ou um modelo em Python. Nunca a saída do próprio compilador.</td></tr>
+<tr><td>O mesmo programa em vários modos dá a mesma resposta</td><td>O0 vs O3 (ou <code>clang -O0</code> vs <code>-O2</code> no seu <code>.ll</code>): pega UB introduzido pelo codegen.</td></tr>
+<tr><td>Bordas primeiro</td><td>Para cada construção: zero, negativo, INT_MIN, aninhamento, vazio, último statement, valor desconhecido em compile time.</td></tr>
+<tr><td>Sanitizers sempre ligados nos testes</td><td>ASan+UBSan no compilador e no runtime; LSan com supressões estreitas e documentadas.</td></tr>
+<tr><td>Escopo de ticket pequeno</td><td>Quando o loop ficou lento, a solução foi limitar rodadas e só deixar bloqueios reais forçarem outra volta. Para você: um marco por vez, pronto = testes verdes.</td></tr>
+</table>
+</section>

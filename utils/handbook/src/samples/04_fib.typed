@@ -1,0 +1,604 @@
+{
+	"StatementTail":	{
+		"Statement":	{
+			"FunctionDeclarationStatement":	{
+				"Type":	0,
+				"Identifier":	{
+					"Name":	"fib",
+					"Location":	{
+						"FileName":	"04_fib.code",
+						"line":	1,
+						"column":	8
+					}
+				},
+				"ParameterTail":	{
+					"Parameter":	{
+						"Type":	0,
+						"Identifier":	{
+							"Name":	"n",
+							"Location":	{
+								"FileName":	"04_fib.code",
+								"line":	1,
+								"column":	16
+							}
+						},
+						"Location":	{
+							"FileName":	"04_fib.code",
+							"line":	1,
+							"column":	16
+						}
+					},
+					"Location":	{
+						"FileName":	"04_fib.code",
+						"line":	1,
+						"column":	17
+					}
+				},
+				"Block":	{
+					"StatementTail":	{
+						"Statement":	{
+							"IfStatement":	{
+								"Expression":	{
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"Identifier":	{
+													"Name":	"n",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	2,
+														"column":	7
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	2,
+													"column":	9
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	2,
+												"column":	7
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"04_fib.code",
+											"line":	2,
+											"column":	7
+										}
+									},
+									"OperatorRelational":	{
+										"Operator":	2,
+										"ArithmeticExpression":	{
+											"Term":	{
+												"Factor":	{
+													"Number":	2,
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	2,
+														"column":	12
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	2,
+													"column":	11
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	2,
+												"column":	11
+											}
+										},
+										"Location":	{
+											"FileName":	"04_fib.code",
+											"line":	2,
+											"column":	11
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"04_fib.code",
+										"line":	2,
+										"column":	7
+									}
+								},
+								"ThenStatement":	{
+									"Block":	{
+										"StatementTail":	{
+											"Statement":	{
+												"ReturnStatement":	{
+													"Expression":	{
+														"ArithmeticExpression":	{
+															"Term":	{
+																"Factor":	{
+																	"Identifier":	{
+																		"Name":	"n",
+																		"Location":	{
+																			"FileName":	"04_fib.code",
+																			"line":	3,
+																			"column":	12
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"04_fib.code",
+																		"line":	3,
+																		"column":	13
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"04_fib.code",
+																	"line":	3,
+																	"column":	12
+																}
+															},
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"04_fib.code",
+																"line":	3,
+																"column":	12
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"04_fib.code",
+															"line":	3,
+															"column":	12
+														}
+													},
+													"TargetType":	"int",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	3,
+														"column":	13
+													}
+												},
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	3,
+													"column":	5
+												}
+											},
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	2,
+												"column":	14
+											}
+										},
+										"Location":	{
+											"FileName":	"04_fib.code",
+											"line":	4,
+											"column":	3
+										}
+									},
+									"Location":	{
+										"FileName":	"04_fib.code",
+										"line":	2,
+										"column":	14
+									}
+								},
+								"Location":	{
+									"FileName":	"04_fib.code",
+									"line":	5,
+									"column":	3
+								}
+							},
+							"Location":	{
+								"FileName":	"04_fib.code",
+								"line":	2,
+								"column":	3
+							}
+						},
+						"StatementTail":	{
+							"Statement":	{
+								"ReturnStatement":	{
+									"Expression":	{
+										"ArithmeticExpression":	{
+											"Term":	{
+												"Factor":	{
+													"FunctionCall":	{
+														"Identifier":	{
+															"Name":	"fib",
+															"Location":	{
+																"FileName":	"04_fib.code",
+																"line":	5,
+																"column":	10
+															}
+														},
+														"ArgumentTail":	{
+															"Expression":	{
+																"ArithmeticExpression":	{
+																	"Term":	{
+																		"Factor":	{
+																			"Identifier":	{
+																				"Name":	"n",
+																				"Location":	{
+																					"FileName":	"04_fib.code",
+																					"line":	5,
+																					"column":	14
+																				}
+																			},
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"04_fib.code",
+																				"line":	5,
+																				"column":	16
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"04_fib.code",
+																			"line":	5,
+																			"column":	14
+																		}
+																	},
+																	"ArithmeticExpressionTail":	{
+																		"AddOperator":	1,
+																		"Term":	{
+																			"Factor":	{
+																				"Number":	1,
+																				"InferredType":	"int",
+																				"Location":	{
+																					"FileName":	"04_fib.code",
+																					"line":	5,
+																					"column":	19
+																				}
+																			},
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"04_fib.code",
+																				"line":	5,
+																				"column":	18
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"04_fib.code",
+																			"line":	5,
+																			"column":	18
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"04_fib.code",
+																		"line":	5,
+																		"column":	14
+																	}
+																},
+																"InferredType":	"int",
+																"Location":	{
+																	"FileName":	"04_fib.code",
+																	"line":	5,
+																	"column":	14
+																}
+															},
+															"Location":	{
+																"FileName":	"04_fib.code",
+																"line":	5,
+																"column":	14
+															}
+														},
+														"ReturnType":	"int",
+														"Location":	{
+															"FileName":	"04_fib.code",
+															"line":	5,
+															"column":	13
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	5,
+														"column":	13
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	5,
+													"column":	10
+												}
+											},
+											"ArithmeticExpressionTail":	{
+												"AddOperator":	0,
+												"Term":	{
+													"Factor":	{
+														"FunctionCall":	{
+															"Identifier":	{
+																"Name":	"fib",
+																"Location":	{
+																	"FileName":	"04_fib.code",
+																	"line":	5,
+																	"column":	23
+																}
+															},
+															"ArgumentTail":	{
+																"Expression":	{
+																	"ArithmeticExpression":	{
+																		"Term":	{
+																			"Factor":	{
+																				"Identifier":	{
+																					"Name":	"n",
+																					"Location":	{
+																						"FileName":	"04_fib.code",
+																						"line":	5,
+																						"column":	27
+																					}
+																				},
+																				"InferredType":	"int",
+																				"Location":	{
+																					"FileName":	"04_fib.code",
+																					"line":	5,
+																					"column":	29
+																				}
+																			},
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"04_fib.code",
+																				"line":	5,
+																				"column":	27
+																			}
+																		},
+																		"ArithmeticExpressionTail":	{
+																			"AddOperator":	1,
+																			"Term":	{
+																				"Factor":	{
+																					"Number":	2,
+																					"InferredType":	"int",
+																					"Location":	{
+																						"FileName":	"04_fib.code",
+																						"line":	5,
+																						"column":	32
+																					}
+																				},
+																				"InferredType":	"int",
+																				"Location":	{
+																					"FileName":	"04_fib.code",
+																					"line":	5,
+																					"column":	31
+																				}
+																			},
+																			"InferredType":	"int",
+																			"Location":	{
+																				"FileName":	"04_fib.code",
+																				"line":	5,
+																				"column":	31
+																			}
+																		},
+																		"InferredType":	"int",
+																		"Location":	{
+																			"FileName":	"04_fib.code",
+																			"line":	5,
+																			"column":	27
+																		}
+																	},
+																	"InferredType":	"int",
+																	"Location":	{
+																		"FileName":	"04_fib.code",
+																		"line":	5,
+																		"column":	27
+																	}
+																},
+																"Location":	{
+																	"FileName":	"04_fib.code",
+																	"line":	5,
+																	"column":	27
+																}
+															},
+															"ReturnType":	"int",
+															"Location":	{
+																"FileName":	"04_fib.code",
+																"line":	5,
+																"column":	26
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"04_fib.code",
+															"line":	5,
+															"column":	26
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	5,
+														"column":	23
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	5,
+													"column":	23
+												}
+											},
+											"InferredType":	"int",
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	5,
+												"column":	10
+											}
+										},
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"04_fib.code",
+											"line":	5,
+											"column":	10
+										}
+									},
+									"TargetType":	"int",
+									"Location":	{
+										"FileName":	"04_fib.code",
+										"line":	5,
+										"column":	33
+									}
+								},
+								"Location":	{
+									"FileName":	"04_fib.code",
+									"line":	5,
+									"column":	3
+								}
+							},
+							"Location":	{
+								"FileName":	"04_fib.code",
+								"line":	5,
+								"column":	3
+							}
+						},
+						"Location":	{
+							"FileName":	"04_fib.code",
+							"line":	1,
+							"column":	19
+						}
+					},
+					"Location":	{
+						"FileName":	"04_fib.code",
+						"line":	6,
+						"column":	1
+					}
+				},
+				"Location":	{
+					"FileName":	"04_fib.code",
+					"line":	6,
+					"column":	1
+				}
+			},
+			"Location":	{
+				"FileName":	"04_fib.code",
+				"line":	1,
+				"column":	1
+			}
+		},
+		"StatementTail":	{
+			"Statement":	{
+				"PrintStatement":	{
+					"Keyword":	"print",
+					"Expression":	{
+						"ArithmeticExpression":	{
+							"Term":	{
+								"Factor":	{
+									"FunctionCall":	{
+										"Identifier":	{
+											"Name":	"fib",
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	7,
+												"column":	7
+											}
+										},
+										"ArgumentTail":	{
+											"Expression":	{
+												"ArithmeticExpression":	{
+													"Term":	{
+														"Factor":	{
+															"Number":	10,
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"04_fib.code",
+																"line":	7,
+																"column":	13
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"04_fib.code",
+															"line":	7,
+															"column":	11
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"04_fib.code",
+														"line":	7,
+														"column":	11
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"04_fib.code",
+													"line":	7,
+													"column":	11
+												}
+											},
+											"Location":	{
+												"FileName":	"04_fib.code",
+												"line":	7,
+												"column":	11
+											}
+										},
+										"ReturnType":	"int",
+										"Location":	{
+											"FileName":	"04_fib.code",
+											"line":	7,
+											"column":	10
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"04_fib.code",
+										"line":	7,
+										"column":	10
+									}
+								},
+								"InferredType":	"int",
+								"Location":	{
+									"FileName":	"04_fib.code",
+									"line":	7,
+									"column":	7
+								}
+							},
+							"InferredType":	"int",
+							"Location":	{
+								"FileName":	"04_fib.code",
+								"line":	7,
+								"column":	7
+							}
+						},
+						"InferredType":	"int",
+						"Location":	{
+							"FileName":	"04_fib.code",
+							"line":	7,
+							"column":	7
+						}
+					},
+					"Location":	{
+						"FileName":	"04_fib.code",
+						"line":	7,
+						"column":	6
+					}
+				},
+				"Location":	{
+					"FileName":	"04_fib.code",
+					"line":	7,
+					"column":	1
+				}
+			},
+			"Location":	{
+				"FileName":	"04_fib.code",
+				"line":	6,
+				"column":	1
+			}
+		},
+		"Location":	{
+			"FileName":	"04_fib.code",
+			"line":	1,
+			"column":	1
+		}
+	},
+	"Location":	{
+		"FileName":	"04_fib.code",
+		"line":	1,
+		"column":	1
+	}
+}

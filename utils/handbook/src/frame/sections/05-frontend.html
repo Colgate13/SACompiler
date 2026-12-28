@@ -1,0 +1,359 @@
+<section class="ch">
+<h1 id="frontend"><span class="num">5</span>Front-end e a linguagem (até LF2)</h1>
+<p class="lead">Você escreveu o front-end original. Este capítulo mostra o que ele virou na branch: as correções do QA, os campos tipados que o codegen consome e as features LF1 (loops, lógicos, void) e LF2 (entrada e saída). No fim há um caminho mínimo, passo a passo, para refazer o LF1 e o LF2 à mão.</p>
+
+<h2 id="f-gramatica" data-short="Gramática">A gramática completa</h2>
+<pre data-raw data-title="utils/docgen/grammar.ebnf (06ab6e5), sem comentários"><code class="lang-ebnf">program = { statement } EOF ;
+statement = variable_declaration | assignment | call_statement | print_statement
+          | if_statement | while_statement | for_statement | break_statement
+          | continue_statement | block | function_declaration | return_statement ;
+block = "{" { statement } "}" ;
+variable_declaration = "var" type IDENTIFIER ";" ;
+assignment = IDENTIFIER "=" expression ";" ;
+call_statement = function_call ";" ;
+print_statement = ( "print" | "write" | "eprint" ) "(" expression ")" ";" ;
+if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
+while_statement = "while" "(" expression ")" statement ;
+for_statement = "for" "(" [ simple_assignment ] ";" [ expression ] ";" [ simple_assignment ] ")" statement ;
+simple_assignment = IDENTIFIER "=" expression ;
+break_statement = "break" ";" ;
+continue_statement = "continue" ";" ;
+function_declaration = "fn" return_type IDENTIFIER "(" [ parameter_list ] ")" block ;
+parameter_list = parameter { "," parameter } ;
+parameter = type IDENTIFIER ;
+return_statement = "return" [ expression ] ";" ;
+expression = or_expr ;
+or_expr = and_expr { "||" and_expr } ;
+and_expr = comparison { "&&" comparison } ;
+comparison = arithmetic_expression [ relational_operator arithmetic_expression ] ;
+arithmetic_expression = term { add_operator term } ;
+term = factor { mult_operator factor } ;
+factor = NUMBER | function_call | IDENTIFIER | STRING | "(" expression ")" | unary_operator factor ;
+function_call = IDENTIFIER "(" [ argument_list ] ")" ;
+argument_list = expression { "," expression } ;
+relational_operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+add_operator = "+" | "-" ;
+mult_operator = "*" | "/" | "%" ;
+unary_operator = "+" | "-" | "!" ;
+type = "int" | "double" | "string" ;
+return_type = type | "void" ;</code></pre>
+<table>
+<tr><th>Antes (29d9360)</th><th>Depois (06ab6e5)</th></tr>
+<tr><td><code>statement</code> sem loops</td><td>+ <code>while</code>, <code>for</code>, <code>break</code>, <code>continue</code></td></tr>
+<tr><td><code>"print" "(" expression ")" ";"</code></td><td><code>( "print" | "write" | "eprint" )</code></td></tr>
+<tr><td><code>"fn" type …</code> e <code>"return" expression ";"</code></td><td><code>"fn" return_type …</code> (com <code>void</code>) e <code>"return" [ expression ] ";"</code></td></tr>
+<tr><td><code>expression = arith [ relop arith ]</code></td><td><code>expression = or_expr</code>; o corpo antigo virou <code>comparison</code></td></tr>
+<tr><td>n/a</td><td><code>simple_assignment</code>: atribuição sem <code>;</code>, para o init e o step do <code>for</code></td></tr>
+</table>
+<p class="small"><code>read_int()</code>, <code>read_all()</code> e <code>exit(n)</code> <b>não</b> mudam a gramática: são <code>function_call</code> comuns, resolvidas pelo semântico como builtins.</p>
+
+<h2 id="f-precedencia" data-short="Precedência">A escada de precedência</h2>
+<figure class="svgwrap">
+<svg viewBox="0 0 980 300" width="100%">
+ <g font-size="13">
+  <text x="20" y="22" fill="#a9b3c2">liga MAIS FRACO</text>
+  <rect x="20" y="32" width="600" height="34" rx="6" fill="#1d2430" stroke="#ff6b6b"/><text x="34" y="54" fill="#e4e8ef" font-family="DejaVu Sans Mono">or_expr     = and_expr { "||" and_expr }</text><text x="640" y="54" fill="#a9b3c2">esquerda · ParserLogical(level 1)</text>
+  <rect x="50" y="72" width="570" height="34" rx="6" fill="#1d2430" stroke="#ffb454"/><text x="64" y="94" fill="#e4e8ef" font-family="DejaVu Sans Mono">and_expr    = comparison { "&amp;&amp;" comparison }</text><text x="640" y="94" fill="#a9b3c2">esquerda · ParserLogical(level 0)</text>
+  <rect x="80" y="112" width="540" height="34" rx="6" fill="#1d2430" stroke="#b48cff"/><text x="94" y="134" fill="#e4e8ef" font-family="DejaVu Sans Mono">comparison  = arith [ relop arith ]</text><text x="640" y="134" fill="#a9b3c2">NÃO associativo (no máx. 1)</text>
+  <rect x="110" y="152" width="510" height="34" rx="6" fill="#1d2430" stroke="#6aa8ff"/><text x="124" y="174" fill="#e4e8ef" font-family="DejaVu Sans Mono">arithmetic  = term { ("+"|"-") term }</text><text x="640" y="174" fill="#a9b3c2">esquerda (lista ligada Tail)</text>
+  <rect x="140" y="192" width="480" height="34" rx="6" fill="#1d2430" stroke="#5cc8e0"/><text x="154" y="214" fill="#e4e8ef" font-family="DejaVu Sans Mono">term        = factor { ("*"|"/"|"%") factor }</text><text x="640" y="214" fill="#a9b3c2">esquerda (lista ligada Tail)</text>
+  <rect x="170" y="232" width="450" height="34" rx="6" fill="#1d2430" stroke="#4fcf8a"/><text x="184" y="254" fill="#e4e8ef" font-family="DejaVu Sans Mono">factor      = ("+"|"-"|"!") factor | atom</text><text x="640" y="254" fill="#a9b3c2">unário, número, string, var, call, ( )</text>
+  <text x="20" y="290" fill="#a9b3c2">liga MAIS FORTE</text>
+ </g>
+</svg>
+<figcaption><code>a &lt; b &amp;&amp; c &lt; d || e</code> = <code>((a &lt; b) &amp;&amp; (c &lt; d)) || e</code> · <code>-a * b</code> = <code>(-a) * b</code> · <code>!a == b</code> = <code>(!a) == b</code> · <code>1 &lt; 2 &lt; 3</code> é erro de sintaxe.</figcaption>
+</figure>
+
+<h2 id="f-tipos" data-short="Regras de tipo">Regras de tipo (o semântico decide, o codegen só lê)</h2>
+<div class="grid2">
+<table><tr><th><code>+ -</code></th><th>int</th><th>double</th><th>string</th></tr>
+<tr><th>int</th><td>int</td><td>double</td><td>string (só <code>+</code>)</td></tr>
+<tr><th>double</th><td>double</td><td>double</td><td>string (só <code>+</code>)</td></tr>
+<tr><th>string</th><td>string (só <code>+</code>)</td><td>string (só <code>+</code>)</td><td>string (só <code>+</code>)</td></tr></table>
+<table><tr><th><code>* / %</code></th><th>int</th><th>double</th><th>string</th></tr>
+<tr><th>int</th><td>int</td><td>double (<code>%</code> ❌)</td><td>❌</td></tr>
+<tr><th>double</th><td>double (<code>%</code> ❌)</td><td>double (<code>%</code> ❌)</td><td>❌</td></tr>
+<tr><th>string</th><td>❌</td><td>❌</td><td>❌</td></tr></table>
+</div>
+<ul>
+<li><b>Tipo parcial da esquerda para a direita:</b> <code>"a" + 1 + 2.5</code> já é string no primeiro <code>+</code>; <code>1 + 2.5 + "a"</code> soma primeiro (3.5) e concatena depois. Por isso <b>cada nó Tail guarda o tipo parcial</b>, e o codegen precisa dele para escolher entre <code>add</code>, <code>fadd</code> e concatenação a cada passo.</li>
+<li>Relacionais misturam int e double; string só com string; o resultado é sempre <code>int</code>. Lógicos: os dois operandos <code>int</code>, resultado <code>int</code>.</li>
+<li>Não existe bool: condições exigem <code>int</code> (SEM#003). Um literal com <code>.</code> é double. Literais não têm sinal: <code>-1</code> é o unário <code>-</code> aplicado a <code>1</code>.</li>
+<li><b>Atribuição, return, argumento:</b> mesmo tipo, ou int → double (promoção). double → int é erro.</li>
+</ul>
+<pre data-raw><code class="lang-c">int isAssignable(Type target, Type source) {
+  if (target == source) return 1;
+  return target == TYPE_DOUBLE && source == TYPE_INT;
+}</code></pre>
+
+<h2 id="f-escopo" data-short="Escopos">Regras de escopo</h2>
+<ul>
+<li>Pilha encadeada de <code>SymbolTable</code>. <code>pushScope</code> no corpo de while/for, nos ramos then/else (exceto <code>else if</code>), em bloco <code>{}</code> e no corpo de função.</li>
+<li><b>Sem shadowing:</b> <code>lookupSymbol</code> percorre todos os escopos, então redeclarar num escopo interno um nome de fora é erro (SEM#001). Variáveis e funções dividem o mesmo espaço de nomes.</li>
+<li><b>Exceção:</b> um parâmetro pode ter o nome de uma global (os parâmetros entram sem checar os escopos de fora).</li>
+<li><b>Irmãos podem repetir o nome</b>, até com tipos diferentes: <code>if (c) { var int t; } else { var string t; }</code>. Por isso, no codegen, <b>o armazenamento é por declaração, não por nome</b>.</li>
+<li>Funções aninhadas enxergam as variáveis dos escopos de fora. O codegen do protótipo resolve isso com <i>lambda lifting</i> + capturas. É a parte mais difícil: <b>na sua primeira versão, aceite só funções no topo</b> (ou funções aninhadas que não usam locais de fora).</li>
+<li>Variáveis começam com o zero do tipo (int 0, double 0.0, string vazia). Uma declaração dentro de um loop é zerada <b>a cada iteração</b>.</li>
+</ul>
+
+<h2 id="f-sem" data-short="Erros SEM#">Todos os erros semânticos</h2>
+<details><summary>Tabela SEM#001 a SEM#023 (mensagens exatas)</summary>
+<table>
+<tr><th>ID</th><th>Onde</th><th>Mensagem</th></tr>
+<tr><td>001</td><td><code>var T x;</code></td><td><code>Variable 'x' already declared in this scope</code></td></tr>
+<tr><td>002</td><td><code>x = e;</code></td><td><code>Variable 'x' not declared</code> · <code>Cannot assign to function 'f'</code> · <code>Type mismatch in assignment to 'x'. Expected 'int', got 'string'</code></td></tr>
+<tr><td>003</td><td>if/while/for</td><td><code>Invalid type for if statement condition: expected 'int', got 'string'</code></td></tr>
+<tr><td>004</td><td>relacional</td><td><code>incompatible types in relational operation ('string' vs 'int')</code></td></tr>
+<tr><td>005</td><td>aritmética</td><td><code>invalid operation on strings: only '+' (concatenation) is allowed</code> · <code>modulo operator '%' cannot be used with double</code></td></tr>
+<tr><td>006</td><td>identificador</td><td><code>variable 'b' not declared</code></td></tr>
+<tr><td>007</td><td>print/write/eprint</td><td>infere o tipo do operando</td></tr>
+<tr><td>008/009</td><td><code>fn</code></td><td><code>Function 'f' already declared in this scope</code> · <code>Duplicate parameter name 'a' in function 'f'</code></td></tr>
+<tr><td>011</td><td>return</td><td><code>Return statement outside of function</code> · <code>Return type mismatch in function 'f'…</code></td></tr>
+<tr><td>012–015</td><td>chamada</td><td><code>Function 'g' not declared</code> · <code>'x' is not a function</code> · <code>Function 'f' expects 2 argument(s), got 1</code> · <code>Argument 1 of 'f' ('a') expects 'int', got 'double'</code> · <code>'f' is a function; call it with 'f(...)'</code></td></tr>
+<tr><td>016</td><td>corpo não-void</td><td><code>Function 'f' must return a 'int' on every path (missing return)</code></td></tr>
+<tr><td>017</td><td>unário</td><td><code>unary '!' requires an 'int' operand, got 'double'</code></td></tr>
+<tr><td>018</td><td>literal</td><td><code>integer literal does not fit in a 32-bit int (int.bits = 32, maximum 2147483647)…</code></td></tr>
+<tr><td>019 (LF1)</td><td>break/continue</td><td><code>'break' outside of a loop</code></td></tr>
+<tr><td>020 (LF1)</td><td><code>&amp;&amp; ||</code></td><td><code>operator '&amp;&amp;' requires 'int' operands, got 'string'</code></td></tr>
+<tr><td>021 (LF1)</td><td>return × void</td><td><code>Function 'f' returns 'void': 'return' cannot have a value</code> · <code>Return statement without expression in function 'f' (it must return a 'int')</code></td></tr>
+<tr><td>022 (LF1)</td><td>void como valor</td><td><code>Function 'f' returns 'void' and cannot be used as a value</code></td></tr>
+<tr><td>023 (LF2)</td><td>nome de builtin</td><td><code>'read_int' is a builtin function and cannot be redeclared as a variable</code></td></tr>
+</table></details>
+
+<h2 id="f-lexer" data-short="Lexer">Lexer: o autômato e as posições</h2>
+<pre data-raw data-title="estados de nextStageState (06ab6e5)"><code>                         ┌──── letra/_ ────▶ [1] ident ──(não ident)──▶ [2] EMIT IDENTIFIER ↩
+                         ├──── dígito ─────▶ [3] número ─(fim)─────────▶ [4] EMIT NUMBER ↩
+                         │                      '.' + dígito (1 vez) → fica em [3]
+                         ├─ = < > ! + - * / % ▶ [5] op ─'=' após = ! < >─▶ [7] EMIT OPERATOR (2 chars)
+                         │                      └─(outro)──────────────▶ [6] EMIT OPERATOR ↩
+                         ├─ & | ───────────▶ [18] ─mesmo char──────────▶ [7] EMIT && ||
+                         │                      └─(outro)─ ERRO "Invalid character '&' (did you mean '&&'?)"
+  [0] INICIAL ───────────┼─ ; , ( ) { } ──▶ EMIT (na iteração seguinte)
+  (tokenStart =          ├─ " ─▶ [11] string ─"─▶ [12] EMIT STRING   (\n ou \0 → "Unterminated string")
+   positionCount)        ├─ espaço \t \r ─▶ [0]
+                         ├─ \n ou \0 ─▶ [9] END_LINE     ├─ "//" ─▶ END_LINE    ├─ "/*" ─▶ pula até "*/"
+                         └─ outro ─▶ ERRO "Invalid character 'c'"   (controle/não-ASCII como '\xHH')
+  ↩ = volta uma posição (o caractere que terminou o token é relido no próximo)</code></pre>
+<ul>
+<li>Palavras-chave saem como <code>IDENTIFIER</code>: <b>quem decide é o parser</b> (<code>keywords[]</code>, na ordem do <code>enum EKeywords</code>). Por isso toda declaração precisa rejeitar palavra-chave como nome (bug P15 abaixo).</li>
+<li>O laço vai até <code>positionCount &lt;= lineLength + 1</code>, uma posição além do <code>\0</code>, para que um token que termina no fim da linha chegue ao estado de emissão.</li>
+<li><code>nextToken</code> é um <b>laço</b> (não recursão) que pula <code>END_LINE</code>. O parser nunca vê <code>END_LINE</code>.</li>
+</ul>
+<table>
+<tr><th>Lugar</th><th>Linha</th><th>Coluna</th></tr>
+<tr><td><code>Token</code> / <code>Location</code> em memória</td><td>0-based</td><td>1-based (início do token)</td></tr>
+<tr><td><code>throwLexicalError</code></td><td>0-based</td><td>0-based (soma 1 ao imprimir)</td></tr>
+<tr><td><code>semanticError</code>, <code>--dump=tokens</code>, JSON</td><td>imprime <code>line + 1</code></td><td><code>column</code></td></tr>
+</table>
+<div class="callout lesson"><b>Uma convenção de posição por camada</b>
+Linha 0-based e coluna 1-based convivendo causaram vários bugs (P17, P18). Na sua versão, escolha uma convenção (sugestão: as duas 1-based desde o lexer) e converta num único lugar. O panic do codegen usa a linha do nó (<code>line + 1</code>) como argumento de <code>sa_panic</code>.</div>
+
+<h2 id="f-parser" data-short="Parser">Parser: lookahead e a convenção crítica</h2>
+<p><b><code>ParserExpression</code> avança um token antes de começar</b>: é chamada com o token corrente sendo o que vem ANTES da expressão (<code>(</code>, <code>=</code>, <code>return</code>, <code>,</code>). Na saída, o token corrente é o primeiro depois da expressão. Por isso, onde a expressão é opcional, o parser precisa <i>espiar</i>:</p>
+<pre data-raw data-title="return; (ParserReturnStatement)"><code class="lang-c">lookaheadNextToken(parser);
+if (checkToken(parser, "TOKEN_TYPE_SEMICOLON") == 0) {   // "return;"
+  lookaheadClear(parser);
+  return createReturn(location, NULL);
+}
+Expression *expr = ParserExpression(parser);   // controlNextToken devolve o token espiado</code></pre>
+<p>O mesmo truque aparece em <code>f()</code>, na condição vazia do <code>for</code> e no <code>else</code> do <code>if</code>.</p>
+
+<h3>Como <code>&amp;&amp;</code> e <code>||</code> entraram (LF1)</h3>
+<pre data-raw><code class="lang-c">static Expression *ParserLogical(Parser *parser, int level) {
+  const char *op = level == 1 ? "||" : "&&";
+  Expression *left = level == 1 ? ParserLogical(parser, 0) : ParserComparison(parser);
+  int levels = 0;
+  while (tokenIsOperator(parser, op)) {        // token corrente é o operador
+    enterNesting(parser); levels++;
+    Location *operatorLocation = cl(parser);
+    Expression *right = level == 1 ? ParserLogical(parser, 0) : ParserComparison(parser);
+    left = createExpression_Logical(copyLocation(left->location), operatorLocation,
+                                    level == 1 ? LOGICAL_OR : LOGICAL_AND, left, right);
+  }
+  parser->depth -= levels;
+  return left;
+}
+Expression *ParserExpression(Parser *parser) { return ParserLogical(parser, 1); }</code></pre>
+<p>Em vez de um novo tipo de nó, <code>Expression</code> ganhou um campo <code>logical</code>. Se ele não é NULL, <code>arithmetic_expression</code> e <code>operator_relational</code> são NULL. Assim, todo lugar que recebe <code>Expression*</code> aceita lógicos sem mudança.</p>
+<pre data-raw><code class="lang-c">typedef struct Expression {
+  ArithmeticExpression *arithmetic_expression;
+  OperatorRelational *operator_relational;
+  LogicalExpression *logical;   // NOVO (LF1)
+  Type inferred_type;
+  Location *location;
+} Expression;
+
+typedef struct LogicalExpression {
+  LogicalOperator logical_operator;   // LOGICAL_AND = 0, LOGICAL_OR
+  Expression *left, *right;
+  Location *location;                 // do operador
+} LogicalExpression;
+
+typedef struct WhileStatement { Expression *expression; Statement *body; Location *location; } WhileStatement;
+typedef struct ForStatement {
+  Assignment *init;        // NULL se ausente
+  Expression *condition;   // NULL = sempre verdadeiro
+  Assignment *step;        // NULL se ausente
+  Statement *body; Location *location;
+} ForStatement;
+typedef struct PrintStatement { PrintKind kind; Expression *expression; Location *location; } PrintStatement;
+typedef struct Return { Expression *expression; /* NULL em "return;" */ Type target_type; Location *location; } Return;
+typedef struct FunctionCall {
+  Identifier *identifier;
+  ArgumentTail *argument_tail;                 // NULL sem argumentos
+  FunctionDeclarationStatement *declaration;   // preenchido pelo semântico
+  BuiltinFunction builtin;                     // BUILTIN_NONE / READ_INT / READ_ALL / EXIT
+  Location *location;
+} FunctionCall;</code></pre>
+<pre data-raw data-title="for: cada parte é opcional"><code>"for" → avança → exige "("
+avança → se não é ";": init = ParserSimpleAssignment(...); expectSemicolon("for initializer")
+ESPIA → se é ";": lookaheadClear (sem condição)
+        senão: condition = ParserExpression; expectSemicolon("for condition")
+avança → se não é ")": step = ParserSimpleAssignment(...); exige ")"
+avança → body = ParserStatement(p, 1)   (NULL → "expected a statement after for (...)")</code></pre>
+<div class="callout warn"><b>calloc zera tudo, e <code>TYPE_INT == 0</code></b>
+Os construtores usam <code>calloc</code>, então um nó novo "nasce" com tipo int. Os construtores do protótipo setam <code>inferred_type = TYPE_UNKNOWN</code> explicitamente, e o runner de <code>valid/</code> falha se algum tipo ficar <code>unknown</code>. Esse invariante barato garante que o semântico visitou todo nó antes de o codegen confiar nele.</div>
+
+<h2 id="f-semantico" data-short="Semântico">Semântico: o que ele grava para o codegen</h2>
+<table>
+<tr><th>Necessidade do codegen</th><th>De onde vem</th></tr>
+<tr><td>Qual instrução em <code>a + b</code> (add / fadd / concat)</td><td><code>inferred_type</code> do Tail (parcial) e dos dois lados</td></tr>
+<tr><td>Converter int → double antes da operação</td><td>comparar o <code>inferred_type</code> do operando com o do resultado parcial</td></tr>
+<tr><td>Converter número → string em <code>"x" + n</code></td><td>Tail com tipo string e operando int/double</td></tr>
+<tr><td>Comparação int, double ou string</td><td><code>inferred_type</code> dos dois lados do relacional</td></tr>
+<tr><td>Promoção em atribuição/return</td><td><code>target_type</code> vs <code>expression-&gt;inferred_type</code></td></tr>
+<tr><td>Promoção em argumento</td><td>tipo do parâmetro em <code>declaration</code> vs tipo do argumento</td></tr>
+<tr><td>Qual função do runtime para print/write/eprint</td><td><code>PrintStatement.kind</code> + <code>inferred_type</code></td></tr>
+<tr><td>Chamada de builtin</td><td><code>FunctionCall.builtin</code> (e <code>declaration == NULL</code>)</td></tr>
+<tr><td>Função void que cai do fim</td><td><code>FunctionDeclarationStatement.type == TYPE_VOID</code></td></tr>
+</table>
+<pre data-raw data-title="SEM#016: retorna em todos os caminhos (conservador)"><code class="lang-c">int statementAlwaysReturns(Statement *s) {
+  switch (s->type) {
+  case RETURN_STATEMENT: return 1;
+  case BLOCK:            return blockAlwaysReturns(s->block);  // algum statement do bloco sempre retorna
+  case IF_STATEMENT:     return s->if_statement->else_statement != NULL
+                             && statementAlwaysReturns(then) && statementAlwaysReturns(else);
+  default:               return 0;   // while/for NUNCA contam
+  }
+}</code></pre>
+<p>Consequência para o codegen: numa função não-void, todo caminho termina em <code>ret</code>. Você só precisa tratar o fim de funções void (<code>ret void</code>) e blocos inalcançáveis. Como "algum statement do bloco retorna" basta, <b>código depois de um <code>return</code> é aceito</b>, e o codegen não pode emitir instruções depois de um terminador.</p>
+<pre data-raw data-title="builtins do LF2: uma tabela, não símbolos"><code class="lang-c">static const BuiltinInfo builtins[] = {
+  {"read_int", BUILTIN_READ_INT, TYPE_INT,    0, TYPE_UNKNOWN},
+  {"read_all", BUILTIN_READ_ALL, TYPE_STRING, 0, TYPE_UNKNOWN},
+  {"exit",     BUILTIN_EXIT,     TYPE_VOID,   1, TYPE_INT},
+};
+// inferFunctionCallType consulta findBuiltin(name) ANTES de lookupSymbol, confere aridade (SEM#013)
+// e tipo (SEM#014), grava functionCall->builtin e devolve o tipo. checkNotBuiltin (SEM#023) roda em
+// toda declaração de variável, função e parâmetro.</code></pre>
+
+<h2 id="f-licoes" data-short="Bugs do front-end">Bugs do front-end achados pelo QA (e as lições)</h2>
+<table>
+<tr><th>#</th><th>Problema</th><th>Causa → correção</th></tr>
+<tr><td>L1</td><td>linha com mais de 1023 bytes partida em duas</td><td><code>fgets(…, 1024)</code> → <code>readLine</code> com buffer que dobra</td></tr>
+<tr><td>L2</td><td>coluna acima de 65 535 travava o lexer</td><td><code>unsigned short</code> dava a volta → <code>size_t</code>; guardar <code>lineLength</code> em vez de <code>strlen</code> a cada token (era O(n²))</td></tr>
+<tr><td>L3</td><td>byte NUL escondia o resto da linha; <code>/dev/zero</code> comia memória</td><td>ler com <code>getc</code>, devolver o comprimento e parar no NUL com o erro <code>NUL byte in source</code></td></tr>
+<tr><td>L4/L5</td><td>arquivo com CR sozinho virava uma linha só; BOM dava <code>'\xEF'</code></td><td><code>readLine</code> termina em <code>\r</code>; pular o BOM</td></tr>
+<tr><td>L7</td><td>SIGSEGV no erro de comentário não fechado (build gcc)</td><td><code>removeNewline</code> escrevia num literal <code>""</code>. Nunca passe literal para quem modifica a string</td></tr>
+<tr><td>L8/P4</td><td>100 mil linhas em branco ou statements estouravam a pilha</td><td>recursão sobre listas → laço</td></tr>
+<tr><td>P1/P2</td><td><code>var</code>/<code>fn</code>/<code>if (1)</code> no fim do arquivo dava SIGSEGV ou era aceito</td><td><code>strcmp</code> com <code>value == NULL</code> no token END → <code>tokenValueIs</code> que aceita NULL e <code>missingStatement</code></td></tr>
+<tr><td>P5</td><td>no gcc, todo statement reportado no fim</td><td><code>createX(cl(p), ParserX(p))</code>: a ordem de avaliação dos argumentos em C não é especificada → guardar a Location numa variável antes</td></tr>
+<tr><td>P7/P8</td><td><code>99999999999</code> truncado; <code>-2147483648</code> rejeitado</td><td><code>atoi</code> → <code>strtoull</code> + SEM#018; aceitar 2^(n-1) quando o pai é <code>-</code> unário</td></tr>
+<tr><td>P10</td><td><code>if (a) if (b) x;</code> quebrava</td><td>o if externo espiava de novo o <code>else</code> → <code>if (!parser-&gt;hasSavedToken)</code></td></tr>
+<tr><td>P11</td><td>aninhamento profundo dava SIGSEGV</td><td><code>enterNesting</code> + thread de 256 MiB + limite de 100 000</td></tr>
+<tr><td>P12</td><td>80 000 <code>else if</code> levavam 4 s</td><td>cada else abria um escopo e o lookup ficava O(n²) → <code>else</code> que é <code>if</code> não abre escopo</td></tr>
+<tr><td>P15</td><td><code>var int if;</code> e <code>fn int print(...)</code> aceitos</td><td>palavras-chave chegam como IDENTIFIER → checar <code>keywords[]</code> em toda declaração</td></tr>
+</table>
+<div class="callout tip"><b>As 6 lições gerais</b>
+<ol><li>Teste o EOF em todo ponto da gramática (<code>var</code>, <code>fn</code>, <code>if (1)</code>, <code>else</code>, <code>fn int f(int</code>): é onde aparecem os NULLs.</li>
+<li>Nunca dependa da ordem de avaliação de argumentos em C.</li>
+<li>Toda recursão precisa de limite ou virar laço.</li>
+<li>Uma convenção de posição por camada.</li>
+<li>O que o lexer entrega como identificador e o parser trata como palavra-chave precisa de checagem nas declarações.</li>
+<li>Escreva o teste antes de corrigir.</li></ol></div>
+
+<h2 id="f-caminho" data-short="LF1/LF2 à mão">Caminho mínimo: LF1 e LF2 à mão, passo a passo</h2>
+<p>Ordem: <b>lexer → gramática → parser → AST → JSON → semântico → testes</b>, uma feature por vez. Depois de cada passo, rode <code>make -s &amp;&amp; bash utils/tests/run.sh</code>.</p>
+<div class="check"><input type="checkbox" data-id="fe-1"><span><b>Passo 1 · Lexer <code>&amp;&amp;</code> <code>||</code>:</b> <code>isLogicalOperatorStart</code>; estado 18: mesmo caractere emite 2 chars, outro dá erro com a dica. Teste: <code>x = 1 &amp; 2;</code> → <code>Invalid character '&amp;'</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-2"><span><b>Passo 2 · Palavras-chave e tipos:</b> <code>WHILE, FOR, BREAK, CONTINUE, VOID, WRITE, EPRINT</code> no enum <b>na mesma ordem</b> do array; <code>TYPE_VOID</code> antes de <code>TYPE_UNKNOWN</code>; novos <code>EStatementsType</code>; <code>expectDeclarationName</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-3"><span><b>Passo 3 · Gramática no papel:</b> edite o <code>grammar.ebnf</code> antes do código. É o contrato.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-4"><span><b>Passo 4 · Lógicos:</b> struct, campo <code>logical</code>, <code>ParserComparison</code> + <code>ParserLogical</code>, JSON, SEM#020.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-5"><span><b>Passo 5 · while:</b> struct, despacho <b>antes</b> do caso IDENTIFIER, JSON, <code>loopDepth</code>, <code>checkCondition</code> (extraída do if), <code>analyzeLoopBody</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-6"><span><b>Passo 6 · break/continue:</b> sem struct, só <code>Statement.type</code>; <code>loopDepth</code> salvo, zerado e restaurado ao entrar numa função (SEM#019).</span></div>
+<div class="check"><input type="checkbox" data-id="fe-7"><span><b>Passo 7 · for:</b> <code>ParserSimpleAssignment</code> + <code>ParserForStatement</code>; init e step no escopo de fora; condição opcional.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-8"><span><b>Passo 8 · void e <code>return;</code>:</b> <code>parseType(p, allowVoid)</code>; espiar o <code>;</code>; SEM#021, SEM#022 (num único ponto: o fator) e SEM#016 só para não-void.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-9"><span><b>Passo 9 · write/eprint:</b> <code>PrintKind</code> em <code>PrintStatement</code>, mesmo parser do print.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-10"><span><b>Passo 10 · builtins:</b> enum <code>BuiltinFunction</code>, tabela, <code>findBuiltin</code> antes de <code>lookupSymbol</code>, <code>checkNotBuiltin</code>, JSON <code>Builtin: true</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="fe-11"><span><b>Passo 11 · Validação:</b> suíte verde; nenhum <code>unknown</code> no <code>--dump=typed-ast</code>; checklist do EOF (<code>while</code>, <code>while (</code>, <code>for (i = 0;</code>, <code>fn void</code>, <code>return</code> no fim do arquivo) → erro de sintaxe, nunca SIGSEGV.</span></div>
+<details><summary>Os testes de cada passo (copie para utils/tests/)</summary>
+<pre data-raw><code class="lang-sa">// invalid/lf1_lone_ampersand.code
+// expect: Invalid character '&'
+var int x; x = 1 & 2;
+
+// types/lf1_logical_types.code
+// expect-types: int int int int
+print(1 && 2);
+print(1.5 < 2 || 0);
+print(!(1 && 0));
+print((1 || 0) + 1);
+
+// expect: operator '&&' requires 'int' operands, got 'string'
+print("a" && 1);
+
+// expect: Expected )
+print(1 < 2 < 3 && 1);
+
+// expect: Invalid type for while statement condition: expected 'int', got 'string'
+while ("a") { }
+
+// expect: 'break' outside of a loop
+while (1) { fn int f() { break; return 1; } }
+
+// expect: Expected ; after break
+while (1) { break }
+
+// expect: expected an assignment in the for initializer
+for (var int i = 0; i < 3; i = i + 1) { }
+
+// expect: Expected ) after the for step
+var int i; for (i = 0; i < 3; i = i + 1 { }
+
+// expect: Type 'void' is only allowed as a function return type
+var void x;
+
+// expect: Function 'f' returns 'void': 'return' cannot have a value
+fn void f() { return 1; }
+
+// expect: Function 'f' returns 'void' and cannot be used as a value
+fn void f() { } var int x; x = f();
+
+// expect: Function 'f' must return a 'int' on every path (missing return)
+fn int f() { while (1) { return 1; } }
+
+// expect: Expected ( after eprint
+eprint 1;
+
+// types/lf2_io_types.code
+// expect-types: int string double
+print(read_int());
+write(read_all());
+eprint(1.5);
+
+// expect: Function 'read_int' expects 0 argument(s), got 1
+print(read_int(1));
+
+// expect: Argument 1 of 'exit' expects 'int', got 'string'
+exit("1");
+
+// expect: 'read_all' is a builtin function and cannot be redeclared as a variable
+var string read_all;
+
+// expect: 'read_int' is a function; call it with 'read_int(...)'
+print(read_int);</code></pre></details>
+<table>
+<tr><th>Item</th><th>Protótipo</th><th>Mínimo aceitável na sua versão</th></tr>
+<tr><td>Limite de aninhamento</td><td>100 000 + thread de 256 MiB</td><td>contador com limite pequeno (2000)</td></tr>
+<tr><td>Leitura de linhas</td><td>byte a byte, com NUL/CR/BOM</td><td><code>getline</code> + checar NUL; CR e BOM depois</td></tr>
+<tr><td>SEM#018</td><td>configurável por <code>int.bits</code></td><td>fixo em 32/64</td></tr>
+<tr><td>Builtins</td><td>tabela</td><td><code>if (strcmp(name, "read_int") == 0)</code></td></tr>
+</table>
+</section>

@@ -1,0 +1,57 @@
+<section class="ch" id="capa">
+<h1 id="inicio" data-short="Início">Manual offline: do front-end ao executável nativo</h1>
+<p class="lead">Este arquivo junta tudo o que foi construído na branch <code>feature_codegen</code> do SACompiler, até o ticket <b>LF2</b>, e transforma isso num curso prático. O objetivo é você, sem internet, só com o notebook, conseguir reimplementar à mão um <b>codegen funcional</b> (sem otimização no começo), entender cada conceito por trás e saber exatamente como evoluir até o que o protótipo faz.</p>
+
+<div class="grid3">
+  <div class="card"><h4>O protótipo</h4><div class="stat">114</div>commits de CG0 até LF2 · 6,6 mil linhas em <code>src/</code> e <code>runtime/</code> · 23,7 mil linhas de testes</div>
+  <div class="card"><h4>A meta deste manual</h4><div class="stat">M0 → M13</div>marcos práticos, cada um com código-esqueleto, teste e critério de pronto</div>
+  <div class="card"><h4>Offline de verdade</h4><div class="stat">1 arquivo</div>sem CDN, sem fonte externa. Os dados de exemplo são saídas reais do compilador</div>
+</div>
+
+<h2 id="como-usar">Como usar este manual</h2>
+<ul>
+  <li><b>Leia em ordem</b> os capítulos 1 a 4 (mapa, explorador, conceitos, LLVM). Eles são a base para tudo.</li>
+  <li>Depois, vá para o <a href="#roteiro">Roteiro prático</a>. Ele é o coração do manual: cada marco tem uma caixa de seleção que fica salva neste navegador (barra de progresso no topo).</li>
+  <li>Os capítulos de referência (front-end, codegen construção por construção, runtime/driver, testes, lições do QA) servem para consultar enquanto você implementa.</li>
+  <li><span class="kbd">/</span> foca a busca e <span class="kbd">Esc</span> limpa. O botão ◐ troca entre tema claro e escuro, e ↺ zera o progresso.</li>
+  <li>Blocos de código têm botão <i>copiar</i>. Os blocos <code>LLVM IR</code> são saídas reais do compilador do protótipo.</li>
+</ul>
+
+<div class="callout warn"><b>Antes de viajar (com internet): instale e confira tudo</b>
+Sem esses pacotes, nada deste manual roda offline. Rode o checklist abaixo e confirme cada linha ainda em casa.</div>
+<pre data-title="Checklist pré-viagem (Debian/Ubuntu)"><code class="lang-sh"># compilador, LLVM 19 com headers e ferramentas
+sudo apt install clang-19 llvm-19 llvm-19-dev llvm-19-tools lld-19 gdb make python3 valgrind
+# documentação offline (man pages e HTML do LLVM, se o pacote existir na sua distro)
+sudo apt install llvm-19-doc clang-19-doc 2>/dev/null || true
+
+# conferir
+llvm-config-19 --version          # 19.x
+llvm-config-19 --cflags --libs core analysis target native | head -c 200; echo
+ls /usr/include/llvm-c-19/llvm-c/Core.h
+clang-19 --version; llc-19 --version | head -3; opt-19 --version | head -2
+echo 'int main(){return 0;}' | clang -x c - -o /tmp/t && /tmp/t && echo "clang ok"
+
+# clonar o repositório e deixar as DUAS branches locais
+git fetch --all
+git switch feature_codegen   # o protótipo, para consultar o código real
+git switch main              # onde você vai reimplementar
+# (opcional) gerar os docs do repo: python3 utils/docgen/build.py</code></pre>
+<div class="callout tip"><b>Dica: os headers são a sua documentação offline</b>
+A API C do LLVM está toda comentada em <code>/usr/include/llvm-c-19/llvm-c/*.h</code>. <code>Core.h</code> (módulo, tipos, builder), <code>Analysis.h</code> (verify), <code>TargetMachine.h</code> (emitir .o/.s), <code>Target.h</code> (inicializar alvo), <code>DebugInfo.h</code> (-g) e <code>Transforms/PassBuilder.h</code> (otimização). Use <code>grep -n "LLVMBuildICmp" /usr/include/llvm-c-19/llvm-c/Core.h</code> e leia o comentário acima da função.</div>
+
+<h2 id="mapa-manual" data-short="Mapa do manual">Mapa do manual</h2>
+<div class="toc-big">
+<a href="#visao">1 · O que foi construído (visão geral)</a>
+<a href="#explorer-ch">2 · Explorador de fases (dados reais)</a>
+<a href="#conceitos">3 · Conceitos de backend</a>
+<a href="#llvm">4 · LLVM em uma tarde</a>
+<a href="#frontend">5 · Front-end e a linguagem (LF1/LF2)</a>
+<a href="#codegen">6 · Codegen: cada construção</a>
+<a href="#runtime">7 · Runtime, driver, link e config</a>
+<a href="#testes">8 · Testes e quality gate</a>
+<a href="#roteiro">9 · Roteiro prático M0–M13</a>
+<a href="#licoes">10 · Lições do QA (bugs reais)</a>
+<a href="#evolucao">11 · Como evoluir até o protótipo</a>
+<a href="#referencia">12 · Referência rápida e glossário</a>
+</div>
+</section>

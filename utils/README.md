@@ -31,6 +31,7 @@ utils/
 │   └── runtime/            runtime unit tests (make test-runtime)
 ├── examples/               sample programs (example.code is used by CI and .vscode;
 │                           example.expected is its exact output, checked by cli.sh and CI)
+├── handbook/               offline study handbook of the codegen prototype (index.html + its sources)
 ├── proposals/              design notes for future features
 │   ├── grammar-next.txt
 │   └── memory-management.md

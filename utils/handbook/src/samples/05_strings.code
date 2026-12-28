@@ -1,0 +1,8 @@
+var double d;
+var string s;
+d = 3;
+d = d / 2;
+s = "half of 3 = " + d;
+print(s);
+write("n=");
+print(42);

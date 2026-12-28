@@ -1,0 +1,1290 @@
+<section class="ch">
+<h1 id="codegen"><span class="num">6</span>Codegen, construção por construção</h1>
+<p class="lead">Este é o capítulo de consulta enquanto você implementa. Cada construção da linguagem aparece aqui com o <b>algoritmo</b>, o <b>código C real</b> do protótipo (às vezes enxugado), o <b>LLVM IR real</b> que ele gera em -O0 e o <b>grafo de blocos</b>. Tudo é de <code>src/CodeGen/LLVM/LLVMLower.c</code> no commit <code>06ab6e5</code>, o fim do LF2.</p>
+
+<div class="grid3">
+<div class="card"><div class="stat">2282</div>linhas em <code>LLVMLower.c</code> (AST tipada → IR)</div>
+<div class="card"><div class="stat">364</div>linhas em <code>LLVMBackend.c</code> (módulo, target, verificação, emissão)</div>
+<div class="card"><div class="stat">~700</div>linhas é o tamanho realista da <b>sua</b> primeira versão, sem <code>-g</code>, sem config e sem funções aninhadas</div>
+</div>
+
+<h2 id="cg-decisoes" data-short="5 decisões">As 5 decisões de projeto que valem ouro</h2>
+<ol>
+<li><b>O back-end nunca infere tipos.</b> O semântico já gravou <code>inferred_type</code> em cada nó de expressão e <code>target_type</code> em atribuições e <code>return</code>. O codegen só lê.</li>
+<li><b>O código gerado nunca chama a libc</b>, só funções <code>sa_*</code> do runtime. O runtime define o <code>main</code> do C, que chama o <code>int32_t sa_main(void)</code> gerado.</li>
+<li><b>Toda variável mora na memória</b> (global ou <code>alloca</code>): lê com <code>load</code>, escreve com <code>store</code>. Sem SSA à mão e sem phi para variáveis: o passe <code>mem2reg</code> do LLVM constrói o SSA. O único phi feito à mão é o do <code>&amp;&amp;</code>/<code>||</code>, e até ele tem alternativa sem phi.</li>
+<li><b>Todo int é <code>iN</code></b>, com N = <code>int.bits</code>. A aritmética faz wrap (sem <code>nsw</code>/<code>nuw</code>). O ABI do runtime sempre recebe <code>int64_t</code>, então o int sofre <code>sext</code> antes da chamada.</li>
+<li><b>Verifique sempre</b> (<code>LLVMVerifyModule</code>) depois de gerar o IR e depois de otimizar. Um bug no codegen vira "internal compiler error: invalid LLVM module" em vez de um binário errado ou um crash dentro do LLVM.</li>
+</ol>
+
+<figure class="svgwrap">
+<svg viewBox="0 0 980 210" width="100%">
+<defs><marker id="m6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker></defs>
+<g font-size="13">
+<rect x="10" y="20" width="200" height="70" rx="10" fill="#1d2430" stroke="#4fcf8a"/><text x="24" y="46" fill="#e4e8ef" font-weight="700">AST tipada</text><text x="24" y="68" fill="#a9b3c2" font-size="11">inferred_type, target_type,</text><text x="24" y="82" fill="#a9b3c2" font-size="11">call-&gt;declaration, builtin</text>
+<rect x="260" y="10" width="300" height="90" rx="10" fill="#241d36" stroke="#b48cff" stroke-width="2"/><text x="274" y="36" fill="#e4e8ef" font-weight="700">b-&gt;create · b-&gt;lower</text><text x="274" y="58" fill="#a9b3c2" font-size="11">Context, Module, Builder, TargetMachine</text><text x="274" y="74" fill="#a9b3c2" font-size="11">percorre a AST, gera i32 @sa_main()</text><text x="274" y="90" fill="#a9b3c2" font-size="11">LLVMVerifyModule</text>
+<rect x="610" y="20" width="160" height="70" rx="10" fill="#1d2430" stroke="#ffb454"/><text x="624" y="46" fill="#e4e8ef" font-weight="700">b-&gt;optimize</text><text x="624" y="68" fill="#a9b3c2" font-size="11">default&lt;On&gt; se n&gt;0</text><text x="624" y="82" fill="#a9b3c2" font-size="11">verifica de novo</text>
+<rect x="810" y="20" width="160" height="70" rx="10" fill="#1d2430" stroke="#6aa8ff"/><text x="824" y="46" fill="#e4e8ef" font-weight="700">b-&gt;emit</text><text x="824" y="68" fill="#a9b3c2" font-size="11">.ll / .s / .o</text><text x="824" y="82" fill="#a9b3c2" font-size="11">(em memória)</text>
+<path d="M210,55 L258,55" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m6a)"/><path d="M560,55 L608,55" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m6a)"/><path d="M770,55 L808,55" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m6a)"/>
+<rect x="260" y="125" width="710" height="70" rx="10" fill="none" stroke="#6f7b8d" stroke-dasharray="5 4"/>
+<text x="276" y="150" fill="#e4e8ef" font-weight="700">driver (main.c)  →  linkExecutable: clang obj.o libsa_rt.a -o prog</text>
+<text x="276" y="174" fill="#a9b3c2" font-size="12">runtime main() → thread com pilha de 1 GiB → sa_main() → seu código → sa_print_int, sa_panic…</text>
+<path d="M890,90 L890,123" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m6a)"/>
+</g></svg>
+</figure>
+
+<h2 id="cg-backend" data-short="Interface Backend">A interface <code>Backend</code> (uma "vtable" em C)</h2>
+<p>O driver só enxerga esta struct de ponteiros de função; ele nunca inclui um header do LLVM. Um back-end futuro (por exemplo uma IR própria, ou assembly x86 direto) entraria como outra linha da tabela <code>backends[]</code>.</p>
+<pre data-raw><code class="lang-c">typedef struct CodeGenOptions {
+  const char *sourcePath;       // arquivo de entrada: nome do módulo e debug info
+  const CompilerConfig *config; // int.bits, double.bits, checks, opt.level
+  int debugInfo;                // -g
+  int verbose;                  // -v
+} CodeGenOptions;
+
+typedef enum { BACKEND_ARTIFACT_IR = 0, BACKEND_ARTIFACT_ASM, BACKEND_ARTIFACT_OBJECT } BackendArtifact;
+
+typedef struct Backend {
+  const char *name, *description;
+  void *(*create)(const CodeGenOptions *options);              // NULL em erro (já reportado)
+  int   (*lower)(void *state, Program *program);               // AST tipada → módulo, e verifica
+  int   (*optimize)(void *state);                               // pipeline do opt.level, e verifica
+  int   (*emit)(void *state, BackendArtifact a, const char *path); // "-" = stdout (IR/asm)
+  void  (*destroy)(void *state);
+} Backend;
+
+// CodeGen.c
+static const Backend *const backends[] = {&amp;llvmBackend};
+const Backend *backendDefault(void) { return backends[0]; }</code></pre>
+<div class="callout tip"><b>Na sua primeira versão</b>
+Não precisa da vtable. Um único <code>int codegen(Program *p, const char *source, const char *outLl)</code> resolve. Mas mantenha a <b>separação</b>: o driver não toca no LLVM, e o codegen não decide nomes de arquivo nem linka. Assim, virar vtable depois é mecânico.</div>
+
+<h2 id="cg-estado" data-short="Estado do lowering">O estado do lowering</h2>
+<div class="side-by-side grid2">
+<div>
+<h4>Protótipo (<code>LLVMBackendState</code>, resumido)</h4>
+<pre data-raw><code class="lang-c">typedef struct LLVMBackendState {
+  CodeGenOptions options;
+  char *triple;
+  LLVMContextRef context;
+  LLVMModuleRef module;
+  LLVMBuilderRef builder;          // o cursor principal
+  LLVMTargetMachineRef targetMachine;
+  LLVMTypeRef intType, doubleType, stringType, i32Type, i64Type;
+  FunctionContext current;         // função sendo gerada
+  LLVMBuilderRef allocaBuilder;    // 2º builder: allocas no entry
+  VariableScope variables;         // pilha de bindings + hash
+  LoopTarget *loops; int loopCount, loopCapacity;
+  FunctionInfo **functions; ...
+  LLVMValueRef runtime[RUNTIME_FUNCTION_COUNT];
+  LLVMTypeRef  runtimeType[RUNTIME_FUNCTION_COUNT];
+  StringLiteral *literals; ...     // pool de literais
+  LLVMValueRef sourceFileString, divZeroMessage, emptyString;
+  LLVMDIBuilderRef diBuilder; ...  // só com -g
+} LLVMBackendState;</code></pre>
+</div>
+<div>
+<h4>Sugestão para a SUA v1</h4>
+<pre data-raw><code class="lang-c">typedef struct Var {          // escopo: array, busca do fim
+  const char *name;
+  Type type;
+  LLVMTypeRef llty;
+  LLVMValueRef ptr;           // global ou alloca
+} Var;
+
+typedef struct Fn {           // funções do usuário
+  const char *name;
+  FunctionDeclarationStatement *decl;
+  LLVMTypeRef type;           // OBRIGATÓRIO p/ BuildCall2
+  LLVMValueRef value;
+} Fn;
+
+typedef struct CG {
+  LLVMContextRef ctx;
+  LLVMModuleRef mod;
+  LLVMBuilderRef b, ab;       // ab = builder de allocas
+  LLVMTypeRef i1, i32, i64, f64, ptr, voidt;
+  LLVMValueRef fn;            // função atual
+  LLVMBasicBlockRef entry;    // entry da função atual
+  LLVMValueRef lastAlloca;
+  int depth, isMain;          // depth 0 em sa_main = global
+  Var vars[4096]; int nvars;
+  Fn fns[512]; int nfns;
+  struct { LLVMBasicBlockRef brk, cont; } loops[256]; int nloops;
+  const char *source;         // para a mensagem de panic
+  LLVMValueRef strFile, strDiv;
+} CG;</code></pre>
+</div>
+</div>
+<div class="callout lesson"><b>Lição do QA (commit 488b280)</b>
+No começo, "função atual, bloco de entrada, último alloca e profundidade" eram campos soltos que só serviam para o <code>sa_main</code>. Uma função declarada no meio do programa colocava allocas na função errada ou transformava parâmetro em global. A correção foi uma struct <code>FunctionContext</code> salva e restaurada inteira ao entrar e sair de uma função. <b>Trate "em que função eu estou" como uma pilha</b>, mesmo na v1: salve <code>fn, entry, lastAlloca, depth, isMain, nvars</code> num local antes de gerar o corpo e restaure depois.</div>
+
+<h2 id="cg-tipos" data-short="Tipos e runtime">Tipos e declarações do runtime</h2>
+<table>
+<tr><th>Linguagem</th><th>LLVM (padrão)</th><th>Com <code>int.bits=8 double.bits=32</code></th><th>ABI do runtime</th></tr>
+<tr><td><code>int</code></td><td><code>i32</code></td><td><code>i8</code></td><td><code>int64_t</code> (<code>sext</code> antes de toda chamada)</td></tr>
+<tr><td><code>double</code></td><td><code>double</code></td><td><code>float</code></td><td><code>double</code>, ou <code>float</code> para <code>sa_*_float</code></td></tr>
+<tr><td><code>string</code></td><td><code>ptr</code></td><td><code>ptr</code></td><td><code>const char *</code> terminado em NUL</td></tr>
+<tr><td><code>void</code></td><td><code>void</code></td><td><code>void</code></td><td>só como tipo de retorno</td></tr>
+<tr><td>resultado de comparação</td><td><code>i1</code>, depois <code>zext</code> para <code>iN</code></td><td></td><td></td></tr>
+</table>
+<pre data-raw><code class="lang-c">static LLVMTypeRef llvmType(LLVMBackendState *s, Type t) {
+  switch (t) {
+  case TYPE_INT:    return s-&gt;intType;     // NUNCA escreva LLVMInt32Type() espalhado: passe sempre por aqui
+  case TYPE_DOUBLE: return s-&gt;doubleType;
+  case TYPE_VOID:   return LLVMVoidTypeInContext(s-&gt;context);
+  default:          return s-&gt;stringType;  // ptr opaco
+  }
+}</code></pre>
+<p>As funções do runtime são declaradas <b>sob demanda</b>, uma única vez: o módulo só contém o <code>declare</code> do que foi usado. Com ponteiros opacos (LLVM ≥ 15) o <code>LLVMBuildCall2</code> exige o <b>tipo da função</b>, por isso o protótipo guarda <code>runtimeType[]</code> ao lado de <code>runtime[]</code>.</p>
+<div class="tabs">
+<div class="pane" data-tab="protótipo (enum + cache)">
+<pre data-raw><code class="lang-c">static LLVMValueRef runtimeFunction(LLVMBackendState *s, RuntimeFunction which) {
+  if (s-&gt;runtime[which]) return s-&gt;runtime[which];          // já declarada
+  /* switch(which): nome + LLVMFunctionType(ret, params, n, 0) */
+  LLVMValueRef fn = LLVMAddFunction(s-&gt;module, name, type);  // sem corpo = declaração
+  addFunctionAttribute(s, fn, "nounwind");                   // C não lança exceção
+  if (noReturn) {                                            // sa_exit, sa_panic
+    addFunctionAttribute(s, fn, "noreturn");
+    if (which == RUNTIME_PANIC) addFunctionAttribute(s, fn, "cold");
+  }
+  s-&gt;runtime[which] = fn; s-&gt;runtimeType[which] = type;
+  return fn;
+}
+
+static void addFunctionAttribute(LLVMBackendState *s, LLVMValueRef fn, const char *name) {
+  unsigned kind = LLVMGetEnumAttributeKindForName(name, strlen(name));
+  LLVMAddAttributeAtIndex(fn, LLVMAttributeFunctionIndex, LLVMCreateEnumAttribute(s-&gt;context, kind, 0));
+}
+
+static LLVMValueRef callRuntime(LLVMBackendState *s, RuntimeFunction w, LLVMValueRef *args, unsigned n) {
+  LLVMValueRef fn = runtimeFunction(s, w);
+  return LLVMBuildCall2(s-&gt;builder, s-&gt;runtimeType[w], fn, args, n, "");
+}</code></pre>
+</div>
+<div class="pane" data-tab="v1 simples (por nome)">
+<pre data-raw><code class="lang-c">// Declara uma vez procurando pelo nome; devolve o tipo junto.
+static LLVMValueRef rt(CG *g, const char *name, LLVMTypeRef ret,
+                       LLVMTypeRef *params, unsigned n, LLVMTypeRef *outType) {
+  LLVMTypeRef t = LLVMFunctionType(ret, params, n, 0);
+  LLVMValueRef f = LLVMGetNamedFunction(g-&gt;mod, name);
+  if (!f) f = LLVMAddFunction(g-&gt;mod, name, t);
+  *outType = t;
+  return f;
+}
+
+static void printInt(CG *g, LLVMValueRef v32) {
+  LLVMTypeRef t, p[] = {g-&gt;i64};
+  LLVMValueRef f = rt(g, "sa_print_int", g-&gt;voidt, p, 1, &amp;t);
+  LLVMValueRef a[] = {LLVMBuildSExt(g-&gt;b, v32, g-&gt;i64, "")};
+  LLVMBuildCall2(g-&gt;b, t, f, a, 1, "");     // void: nome ""
+}</code></pre>
+</div>
+<div class="pane" data-tab="IR gerado">
+<pre data-raw><code class="lang-ir">define i32 @sa_main() {
+entry:
+  call void @sa_print_int(i64 42)
+  ret i32 0
+}
+
+; Function Attrs: nounwind
+declare void @sa_print_int(i64) #0
+
+attributes #0 = { nounwind }</code></pre>
+</div>
+</div>
+<table>
+<tr><th>Protótipo C (<code>sa_rt.h</code>)</th><th>Declaração LLVM</th></tr>
+<tr><td><code>void sa_print_int(int64_t)</code></td><td><code>declare void @sa_print_int(i64)</code></td></tr>
+<tr><td><code>void sa_print_double(double)</code> · <code>sa_print_float(float)</code></td><td><code>declare void @sa_print_double(double)</code></td></tr>
+<tr><td><code>void sa_print_string(const char*)</code></td><td><code>declare void @sa_print_string(ptr)</code></td></tr>
+<tr><td><code>sa_write_*</code>, <code>sa_eprint_*</code> (LF2)</td><td>mesmos formatos</td></tr>
+<tr><td><code>char *sa_int_to_str(int64_t)</code> · <code>sa_double_to_str(double)</code></td><td><code>declare ptr @sa_int_to_str(i64)</code></td></tr>
+<tr><td><code>char *sa_str_concat(const char*, const char*)</code></td><td><code>declare ptr @sa_str_concat(ptr, ptr)</code></td></tr>
+<tr><td><code>int64_t sa_str_compare(const char*, const char*)</code></td><td><code>declare i64 @sa_str_compare(ptr, ptr)</code></td></tr>
+<tr><td><code>int64_t sa_read_int(void)</code> · <code>char *sa_read_all(void)</code></td><td><code>declare i64 @sa_read_int()</code> · <code>declare ptr @sa_read_all()</code></td></tr>
+<tr><td><code>_Noreturn void sa_exit(int64_t)</code></td><td><code>declare void @sa_exit(i64)</code> + <code>noreturn</code></td></tr>
+<tr><td><code>_Noreturn void sa_panic(const char*, const char*, int64_t)</code></td><td><code>declare void @sa_panic(ptr, ptr, i64)</code> + <code>noreturn cold</code></td></tr>
+</table>
+<div class="callout warn"><b>Nada confere o ABI por você</b>
+Se a declaração no IR disser <code>i32</code> e o C esperar <code>int64_t</code>, nada reclama: os 32 bits de cima chegam com lixo. Mantenha <code>sa_rt.h</code> como a única fonte da verdade e teste cada função do runtime com um caso de execução.</div>
+
+<h2 id="cg-vars" data-short="Variáveis">Variáveis: globais e locais</h2>
+<p>A regra do protótipo: uma declaração no nível de topo do <code>sa_main</code> (<code>blockDepth == 0</code>) vira <b>global</b>. Qualquer outra (dentro de bloco, de branch de if, de loop ou de função) vira um <b><code>alloca</code> no bloco de entrada</b> da função atual, mais um <code>store</code> de zero no ponto da declaração.</p>
+<div class="grid2">
+<div>
+<pre data-raw><code class="lang-c">// global: zero estático, a declaração não gera código
+LLVMValueRef g = LLVMAddGlobal(s-&gt;module, type, "g.a");   // prefixo "g."
+LLVMSetLinkage(g, LLVMInternalLinkage);
+LLVMSetInitializer(g, zeroValue(s, t));  // LLVMConstNull, ou @.str.empty p/ string
+
+// local: slot no entry + store 0 AQUI (re-zera a cada execução)
+static LLVMValueRef entryAlloca(LLVMBackendState *s, LLVMTypeRef type, const char *name) {
+  if (!s-&gt;allocaBuilder) s-&gt;allocaBuilder = LLVMCreateBuilderInContext(s-&gt;context);
+  LLVMValueRef next = s-&gt;current.lastAlloca
+      ? LLVMGetNextInstruction(s-&gt;current.lastAlloca)
+      : LLVMGetFirstInstruction(s-&gt;current.entryBlock);
+  if (next) LLVMPositionBuilderBefore(s-&gt;allocaBuilder, next);
+  else      LLVMPositionBuilderAtEnd(s-&gt;allocaBuilder, s-&gt;current.entryBlock);
+  LLVMSetCurrentDebugLocation2(s-&gt;allocaBuilder, NULL); // PositionBefore copia o !dbg
+  LLVMValueRef slot = LLVMBuildAlloca(s-&gt;allocaBuilder, type, name);
+  s-&gt;current.lastAlloca = slot;                        // mantém a ordem de declaração
+  return slot;
+}
+// ler:     LLVMBuildLoad2(b, binding-&gt;llvmType, binding-&gt;storage, name)
+// escrever: LLVMBuildStore(b, value, binding-&gt;storage)</code></pre>
+</div>
+<div>
+<pre data-raw><code class="lang-sa">fn int g(int n) {
+  var int t;
+  { var int u; u = n * 2; t = u; }
+  return t;
+}
+print(g(4));</code></pre>
+<pre data-raw><code class="lang-ir">define internal i32 @fn.g(i32 %n) #0 {
+entry:
+  %n.addr = alloca i32, align 4   ; todos os allocas primeiro
+  %t = alloca i32, align 4
+  %u = alloca i32, align 4        ; local de bloco: também no entry
+  store i32 %n, ptr %n.addr, align 4
+  store i32 0, ptr %t, align 4    ; var int t;
+  store i32 0, ptr %u, align 4    ; var int u;
+  %n1 = load i32, ptr %n.addr, align 4
+  %mul = mul i32 %n1, 2
+  store i32 %mul, ptr %u, align 4
+  %u2 = load i32, ptr %u, align 4
+  store i32 %u2, ptr %t, align 4
+  %t3 = load i32, ptr %t, align 4
+  ret i32 %t3
+}</code></pre>
+</div>
+</div>
+<div class="callout concept"><b>Por que TODO alloca vai no bloco de entrada?</b>
+(1) O <code>mem2reg</code>/SROA só promove allocas <b>estáticos do bloco de entrada</b>. (2) Um <code>alloca</code> dentro do corpo de um loop cresce a pilha a cada volta, porque ele só é liberado no retorno da função. Por isso existe o segundo builder: ele insere no topo da função sem tirar o builder principal do lugar.</div>
+<div class="callout tip"><b>Ainda mais simples (vale para a v1)</b>
+Faça <b>toda</b> variável virar alloca, até as de topo do <code>sa_main</code>. Isso só deixa de funcionar quando uma função quer ler uma variável de topo, porque ela não enxerga os allocas de outra função. Então, ou use globais para o nível de topo (como o protótipo), ou proíba no semântico que funções usem variáveis de fora. O protótipo usa globais, e é o recomendado.</div>
+<p><b>Nomes:</b> globais são <code>@g.&lt;nome&gt;</code> e funções são <code>@fn.&lt;nome&gt;</code>. Como <code>.</code> não pode aparecer num identificador, uma variável chamada <code>main</code> ou <code>sa_print_int</code> nunca colide com um símbolo real (caso de QA <code>cg4qa_runtime_symbol_names</code>). O LLVM renomeia sozinho repetições como <code>%a</code>, <code>%a1</code>, <code>%a2</code>.</p>
+
+<h3>Escopo no codegen: pilha + "altura"</h3>
+<pre data-raw><code class="lang-text">push "x"(fora)    bindings: [0:x]              bucket(x) -&gt; 0
+push "y"          bindings: [0:x,1:y]
+entra no bloco:   altura = 2
+push "x"(dentro)  bindings: [0:x,1:y,2:x]      bucket(x) -&gt; 2 -&gt; 0   (busca acha o 2 primeiro)
+sai do bloco:     popBindings(altura=2)  -&gt;  bucket(x) = bindings[2].previous = 0</code></pre>
+<p>O protótipo usa pilha + tabela hash (FNV-1a) porque o QA compilou 20000 níveis de aninhamento e 2000 globais. <b>Na v1, um array buscado do fim para o começo resolve</b>: guarde <code>int h = g-&gt;nvars</code> ao entrar num bloco e faça <code>g-&gt;nvars = h</code> ao sair. Blocos irmãos podem redeclarar o mesmo nome (até com tipo diferente) e cada um ganha seu próprio slot.</p>
+
+<h2 id="cg-dispatch" data-short="Dispatch + dead code">Dispatch de statements e código morto</h2>
+<pre data-raw><code class="lang-c">static int lowerStatement(LLVMBackendState *s, Statement *st) {
+  ensureOpenBlock(s);                       // depois de return/break/exit: bloco novo
+  setDebugLocation(s, st-&gt;location);        // só com -g
+  switch (st-&gt;type) {
+  case PRINT_STATEMENT:                return lowerPrint(s, st);
+  case VARIABLE_DECLARATION_STATEMENT: return lowerVariableDeclaration(s, st);
+  case ASSIGNMENT_STATEMENT:           return lowerAssignment(s, st);
+  case BLOCK:                          return lowerBlock(s, st);
+  case IF_STATEMENT:                   return lowerIf(s, st);
+  case FUNCTION_DECLARATION_STATEMENT: return lowerFunctionDeclaration(s, st);
+  case RETURN_STATEMENT:               return lowerReturn(s, st);
+  case CALL_STATEMENT:                 return lowerCallStatement(s, st);
+  case WHILE_STATEMENT:                return lowerWhile(s, st);       // LF1
+  case FOR_STATEMENT:                  return lowerFor(s, st);         // LF1
+  case BREAK_STATEMENT: case CONTINUE_STATEMENT: return lowerJump(s, st); // LF1
+  default: codegenError(st-&gt;location, "internal compiler error: unknown statement"); return -1;
+  }
+}
+
+static int blockIsTerminated(LLVMBackendState *s) {
+  return LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(s-&gt;builder)) != NULL;
+}
+static void ensureOpenBlock(LLVMBackendState *s) {
+  if (blockIsTerminated(s)) continueIn(s, appendBlock(s, "after.return"));
+}</code></pre>
+<div class="grid2">
+<div><figure class="svgwrap cfg"><svg viewBox="0 0 620 238" width="100%" font-family="var(--mono)"><defs><marker id="mdeadn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mdeadt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mdeadf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mdeadp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mdeadd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mdeadw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><rect x="200.0" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="210.0" y="36" fill="#4fcf8a" font-size="12" font-weight="700">if.then</text><text x="210.0" y="54" fill="var(--fg2)" font-size="10.5">ret i32 -1      ← terminador</text><rect x="200.0" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6f7b8d" stroke-width="1.6"/><text x="210.0" y="146" fill="#6f7b8d" font-size="12" font-weight="700">after.return   ; No predecessors!</text><text x="210.0" y="164" fill="var(--fg2)" font-size="10.5">print(99)  ← código morto, mas IR válido</text><text x="210.0" y="179" fill="var(--fg2)" font-size="10.5">...</text></svg></figure></div>
+<div class="callout concept"><b>O truque que torna código morto legal</b>
+Um bloco básico termina com <b>exatamente um</b> terminador (<code>br</code>, <code>ret</code>, <code>unreachable</code>). Qualquer coisa depois de <code>return x; print(1);</code> vai para um bloco novo sem predecessores. Esse IR é válido: o LLVM imprime <code>; No predecessors!</code> e o otimizador apaga o bloco. Sem isso, você teria uma instrução depois de um terminador, e o verificador acusaria <i>"Terminator found in the middle of a basic block!"</i>.</div>
+</div>
+
+<h2 id="cg-expr" data-short="Expressões">Expressões: literais, fatores, termos e promoção</h2>
+<p>Lembre do formato da AST (capítulo 5): <code>Expression = ArithmeticExpression [OperatorRelational] | LogicalExpression</code>, <code>ArithmeticExpression = Term { (+|-) Term }</code>, <code>Term = Factor { (*|/|%) Factor }</code>. Os "tails" são listas ligadas, então o lowering é <b>um laço</b> por nível, e não recursão por operador. Toda função de lowering devolve um <code>LLVMValueRef</code> no tipo LLVM do <code>inferred_type</code> do nó, ou NULL depois de reportar um erro.</p>
+<pre data-raw><code class="lang-c">static LLVMValueRef lowerFactor(LLVMBackendState *s, Factor *f) {
+  if (f-&gt;number)        return f-&gt;number-&gt;type == TYPE_INT ? intLiteral(s, f-&gt;number) : doubleLiteral(s, f-&gt;number);
+  if (f-&gt;string)        return stringLiteral(s, f-&gt;string);
+  if (f-&gt;identifier)    return loadVariable(s, f-&gt;identifier);
+  if (f-&gt;function_call) return lowerCall(s, f-&gt;function_call);
+  if (f-&gt;expression)    return lowerExpression(s, f-&gt;expression);      // ( e )
+  if (f-&gt;unary_operator &amp;&amp; f-&gt;factor) {
+    LLVMValueRef v = lowerFactor(s, f-&gt;factor);
+    return v ? lowerUnary(s, f, v) : NULL;
+  }
+  codegenError(f-&gt;location, "internal compiler error: empty factor"); return NULL;
+}
+
+static LLVMValueRef lowerTerm(LLVMBackendState *s, Term *term) {
+  LLVMValueRef value = lowerFactor(s, term-&gt;factor);
+  Type type = term-&gt;factor-&gt;inferred_type;
+  for (TermTail *tail = term-&gt;term_tail; tail &amp;&amp; value; tail = tail-&gt;next) {
+    LLVMValueRef right = lowerFactor(s, tail-&gt;factor);
+    if (!right) return NULL;
+    value = lowerMultiplicative(s, tail, value, type, right);
+    type = tail-&gt;inferred_type;                // tipo do resultado PARCIAL até aqui
+  }
+  return value;
+}
+
+static LLVMValueRef lowerMultiplicative(LLVMBackendState *s, TermTail *tail, LLVMValueRef l,
+                                        Type lt, LLVMValueRef r) {
+  if (tail-&gt;inferred_type == TYPE_DOUBLE) {
+    l = convertValue(s, l, lt, TYPE_DOUBLE);
+    r = convertValue(s, r, tail-&gt;factor-&gt;inferred_type, TYPE_DOUBLE);
+    return tail-&gt;mult_operator == MULT ? LLVMBuildFMul(s-&gt;builder, l, r, "fmul")
+                                       : LLVMBuildFDiv(s-&gt;builder, l, r, "fdiv"); // x/0.0 = inf, sem panic
+  }
+  if (tail-&gt;mult_operator == MULT) return LLVMBuildMul(s-&gt;builder, l, r, "mul");  // NUNCA NSWMul
+  return lowerIntDivision(s, tail-&gt;mult_operator, l, r, tail-&gt;location);
+}
+
+// A ÚNICA conversão implícita da linguagem. from/to vêm SEMPRE da AST tipada.
+static LLVMValueRef convertValue(LLVMBackendState *s, LLVMValueRef v, Type from, Type to) {
+  if (from == TYPE_INT &amp;&amp; to == TYPE_DOUBLE) return LLVMBuildSIToFP(s-&gt;builder, v, s-&gt;doubleType, "promote");
+  return v;
+}</code></pre>
+<div class="callout lesson"><b>A promoção acontece POR PASSO</b>
+<code>1 / 2 + 0.5</code> divide inteiros primeiro (dá 0) e só depois promove, resultado <code>0.5</code>. Já <code>1 / 2.0</code> promove o 1 antes de dividir. É por isso que cada "tail" guarda o tipo do resultado parcial: o semântico decide, o codegen obedece. Os operandos são sempre avaliados da esquerda para a direita, o que importa para chamadas com efeito colateral (teste <code>cg6_side_effect_order</code>).</div>
+<div class="tabs">
+<div class="pane" data-tab="literais">
+<pre data-raw><code class="lang-c">static LLVMValueRef intLiteral(LLVMBackendState *s, const Number *n) {
+  unsigned bits = (unsigned)s-&gt;options.config-&gt;intBits;
+  unsigned long long v = n-&gt;int_value;        // magnitude sem sinal: "-1" é unário aplicado a 1
+  if (bits &lt; 64) v &amp;= (1ULL &lt;&lt; bits) - 1;      // 128 -&gt; 0x80 = i8 -128 (e -(-128) dá wrap p/ -128)
+  return LLVMConstInt(s-&gt;intType, v, 0);
+}
+static LLVMValueRef doubleLiteral(LLVMBackendState *s, const Number *n) {
+  double v = s-&gt;options.config-&gt;doubleBits == 32 ? (double)n-&gt;float_value  // strtof UMA vez
+                                                : n-&gt;double_value;
+  return LLVMConstReal(s-&gt;doubleType, v);
+}</code></pre>
+</div>
+<div class="pane" data-tab="unário">
+<pre data-raw><code class="lang-c">static LLVMValueRef lowerUnary(LLVMBackendState *s, Factor *f, LLVMValueRef v) {
+  Type t = f-&gt;factor-&gt;inferred_type;
+  switch (f-&gt;unary_operator[0]) {
+  case '-': return t == TYPE_DOUBLE ? LLVMBuildFNeg(s-&gt;builder, v, "fneg")   // -0.0 mantém o sinal
+                                    : LLVMBuildNeg(s-&gt;builder, v, "neg");    // sub 0, x (wrap)
+  case '!': return boolToInt(s, LLVMBuildICmp(s-&gt;builder, LLVMIntEQ, v,       // só int (SEM#017)
+                                              LLVMConstInt(s-&gt;intType, 0, 0), ""));
+  default:  return v;                                                          // '+'
+  }
+}
+// boolToInt = LLVMBuildZExt(b, bit, s-&gt;intType, "bool")</code></pre>
+<pre data-raw><code class="lang-ir">  %neg = sub i32 0, %a10                 ; print(-a)
+  %4 = icmp eq i32 %a11, 0               ; print(!a)
+  %bool = zext i1 %4 to i32
+  ; print(+a): nenhuma instrução
+  %fneg = fneg double %d7                ; print(-d)</code></pre>
+</div>
+<div class="pane" data-tab="IR int">
+<pre data-raw><code class="lang-ir">; a = 7; b = 2; print(a + b * 3 - 1);
+  %a = load i32, ptr @g.a, align 4
+  %b = load i32, ptr @g.b, align 4
+  %mul = mul i32 %b, 3
+  %add = add i32 %a, %mul
+  %sub = sub i32 %add, 1
+  %0 = sext i32 %sub to i64
+  call void @sa_print_int(i64 %0)               ; 12</code></pre>
+</div>
+<div class="pane" data-tab="IR double">
+<pre data-raw><code class="lang-ir">; i = 3; d = i; d = d / 2 + i; print(d); print(d &lt; i); print(-d);
+  store i32 3, ptr @g.i, align 4
+  %i = load i32, ptr @g.i, align 4
+  %promote = sitofp i32 %i to double            ; d = i  (Assignment.target_type = double)
+  store double %promote, ptr @g.d, align 8
+  %d = load double, ptr @g.d, align 8
+  %fdiv = fdiv double %d, 2.000000e+00          ; o literal 2 foi promovido em compile time
+  %i1 = load i32, ptr @g.i, align 4
+  %promote2 = sitofp i32 %i1 to double
+  %fadd = fadd double %fdiv, %promote2
+  store double %fadd, ptr @g.d, align 8
+  %d3 = load double, ptr @g.d, align 8
+  call void @sa_print_double(double %d3)        ; 4.5
+  %d4 = load double, ptr @g.d, align 8
+  %i5 = load i32, ptr @g.i, align 4
+  %promote6 = sitofp i32 %i5 to double
+  %cmp = fcmp olt double %d4, %promote6
+  %bool = zext i1 %cmp to i32
+  %0 = sext i32 %bool to i64
+  call void @sa_print_int(i64 %0)               ; 0
+  %d7 = load double, ptr @g.d, align 8
+  %fneg = fneg double %d7
+  call void @sa_print_double(double %fneg)      ; -4.5</code></pre>
+</div>
+</div>
+<div class="callout warn"><b>O IRBuilder dobra constantes</b>
+Com operandos constantes, <code>LLVMBuildAdd</code>, <code>LLVMBuildICmp</code>, <code>LLVMBuildSIToFP</code> e afins devolvem <b>constantes</b>, e não instruções: <code>print(1 + 2 * 3)</code> vira <code>call @sa_print_int(i64 7)</code> mesmo em -O0. Consequência para os testes: <b>teste com valores que o compilador não conhece</b> (<code>read_int()</code>, parâmetros, globais atribuídos), senão o caminho de execução das guardas nunca roda. No CG1 isso deixou guardas sem teste até o CG2.</div>
+
+<h2 id="cg-div" data-short="/ e % com panic">Divisão e resto inteiros: zero e INT_MIN / -1</h2>
+<p>Dois problemas: (1) <code>sdiv</code>/<code>srem</code> por 0 é <b>comportamento indefinido</b> no LLVM (no x86 vira SIGFPE, e o otimizador pode assumir que nunca acontece). A regra da linguagem é panic com <code>arquivo:linha: panic: division by zero</code> e exit 101. (2) <code>INT_MIN / -1</code> estoura, também é UB, e também dá SIGFPE. A regra da linguagem é wrap: <code>INT_MIN / -1 == INT_MIN</code> e <code>INT_MIN % -1 == 0</code>. Essa segunda guarda existe <b>mesmo com <code>checks.div_zero=false</code></b>.</p>
+<div class="grid2">
+<div>
+<ol>
+<li>Divisor constante diferente de 0 e de -1: <code>sdiv</code>/<code>srem</code> simples, e acabou.</li>
+<li>Se <code>checks.div_zero</code>: <code>icmp eq d, 0</code>, depois <code>br</code> para <code>div.zero</code> (chama <code>sa_panic</code> e faz <code>unreachable</code>) ou para <code>div.ok</code>. Continue em <code>div.ok</code>.</li>
+<li><code>m1 = icmp eq d, -1</code> e <code>safe = select m1, 1, d</code>: a divisão nunca vê o -1.</li>
+<li><code>%</code>: <code>srem n, safe</code>, porque <code>x % 1 == 0 == x % -1</code>.</li>
+<li><code>/</code>: <code>q = sdiv n, safe</code>, <code>neg = sub 0, n</code> (com wrap) e <code>result = select m1, neg, q</code>.</li>
+</ol>
+</div>
+<div><figure class="svgwrap cfg"><svg viewBox="0 0 760 238" width="100%" font-family="var(--mono)"><defs><marker id="mdivn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mdivt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mdivf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mdivp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mdivd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mdivw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M400.0,82 C400.0,105.0 150.0,105.0 150.0,126" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#mdivf)"/><text x="281.0" y="101.0" fill="#ff7b72" font-size="11" text-anchor="start">true</text><path d="M400.0,82 C400.0,105.0 620.0,105.0 620.0,126" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mdivt)"/><text x="516.0" y="101.0" fill="#4fcf8a" font-size="11" text-anchor="start">false</text><rect x="270.0" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="280.0" y="36" fill="#6aa8ff" font-size="12" font-weight="700">bloco atual</text><text x="280.0" y="54" fill="var(--fg2)" font-size="10.5">%div.iszero = icmp eq i32 %b, 0</text><text x="280.0" y="69" fill="var(--fg2)" font-size="10.5">br i1 %div.iszero, zero, ok</text><rect x="20.0" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#ff7b72" stroke-width="1.6"/><text x="30.0" y="146" fill="#ff7b72" font-size="12" font-weight="700">div.zero</text><text x="30.0" y="164" fill="var(--fg2)" font-size="10.5">call @sa_panic(msg, file, i64 LINHA)</text><text x="30.0" y="179" fill="var(--fg2)" font-size="10.5">unreachable</text><rect x="490" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="500" y="146" fill="#4fcf8a" font-size="12" font-weight="700">div.ok (continua AQUI)</text><text x="500" y="164" fill="var(--fg2)" font-size="10.5">%m1 = icmp eq %b, -1</text><text x="500" y="179" fill="var(--fg2)" font-size="10.5">%safe = select %m1, 1, %b ; sdiv/select</text></svg></figure></div>
+</div>
+<pre data-raw><code class="lang-c">static LLVMValueRef lowerIntDivision(LLVMBackendState *s, MultOperator op, LLVMValueRef l,
+                                     LLVMValueRef r, const Location *loc) {
+  LLVMBuilderRef b = s-&gt;builder;
+  if (LLVMIsAConstantInt(r)) {
+    long long d = LLVMConstIntGetSExtValue(r);
+    if (d != 0 &amp;&amp; d != -1) return op == DIV ? LLVMBuildSDiv(b, l, r, "div") : LLVMBuildSRem(b, l, r, "rem");
+  }
+  if (s-&gt;options.config-&gt;checkDivZero) emitDivZeroCheck(s, r, loc);
+  LLVMValueRef m1   = LLVMBuildICmp(b, LLVMIntEQ, r, LLVMConstAllOnes(s-&gt;intType), "div.m1");
+  LLVMValueRef safe = LLVMBuildSelect(b, m1, LLVMConstInt(s-&gt;intType, 1, 0), r, "div.safe");
+  if (op == MOD) return LLVMBuildSRem(b, l, safe, "rem");
+  LLVMValueRef q   = LLVMBuildSDiv(b, l, safe, "div");
+  LLVMValueRef neg = LLVMBuildNeg(b, l, "div.neg");
+  return LLVMBuildSelect(b, m1, neg, q, "div.res");
+}
+
+static void emitDivZeroCheck(LLVMBackendState *s, LLVMValueRef d, const Location *loc) {
+  LLVMValueRef isZero = LLVMBuildICmp(s-&gt;builder, LLVMIntEQ, d, LLVMConstInt(s-&gt;intType, 0, 0), "div.iszero");
+  LLVMBasicBlockRef panicB = LLVMAppendBasicBlockInContext(s-&gt;context, s-&gt;current.function, "div.zero");
+  LLVMBasicBlockRef okB    = LLVMAppendBasicBlockInContext(s-&gt;context, s-&gt;current.function, "div.ok");
+  LLVMBuildCondBr(s-&gt;builder, isZero, panicB, okB);
+  LLVMPositionBuilderAtEnd(s-&gt;builder, panicB);
+  if (!s-&gt;divZeroMessage)
+    s-&gt;divZeroMessage = LLVMBuildGlobalString(s-&gt;builder, "division by zero", ".str.divzero");
+  emitPanic(s, s-&gt;divZeroMessage, loc);
+  LLVMPositionBuilderAtEnd(s-&gt;builder, okB);   // o resto da expressão continua em div.ok
+}
+
+static void emitPanic(LLVMBackendState *s, LLVMValueRef msg, const Location *loc) {
+  if (!s-&gt;sourceFileString)
+    s-&gt;sourceFileString = LLVMBuildGlobalString(s-&gt;builder, s-&gt;options.sourcePath, ".str.file");
+  long long line = loc ? (long long)loc-&gt;line + 1 : 0;     // AST conta do 0; usuário vê do 1
+  LLVMValueRef args[] = {msg, s-&gt;sourceFileString, LLVMConstInt(s-&gt;i64Type, (uint64_t)line, 1)};
+  callRuntime(s, RUNTIME_PANIC, args, 3);
+  LLVMBuildUnreachable(s-&gt;builder);
+}</code></pre>
+<div class="tabs">
+<div class="pane" data-tab="a / b (variáveis)">
+<pre data-raw><code class="lang-ir">  %a1 = load i32, ptr @g.a, align 4
+  %b2 = load i32, ptr @g.b, align 4
+  %div.iszero = icmp eq i32 %b2, 0
+  br i1 %div.iszero, label %div.zero, label %div.ok
+
+div.zero:                                         ; preds = %entry
+  call void @sa_panic(ptr @.str.divzero, ptr @.str.file, i64 6)
+  unreachable
+
+div.ok:                                           ; preds = %entry
+  %div.m1 = icmp eq i32 %b2, -1
+  %div.safe = select i1 %div.m1, i32 1, i32 %b2
+  %div = sdiv i32 %a1, %div.safe
+  %div.neg = sub i32 0, %a1
+  %div.res = select i1 %div.m1, i32 %div.neg, i32 %div
+  %1 = sext i32 %div.res to i64
+  call void @sa_print_int(i64 %1)
+
+@.str.divzero = private unnamed_addr constant [17 x i8] c"division by zero\00", align 1
+@.str.file = private unnamed_addr constant [14 x i8] c"02_arith.code\00", align 1</code></pre>
+</div>
+<div class="pane" data-tab="a / 3 e a / 0 (constantes)">
+<pre data-raw><code class="lang-ir">  %a = load i32, ptr @g.a, align 4
+  %div = sdiv i32 %a, 3                    ; constante 3: sem guarda
+  ...
+  %a1 = load i32, ptr @g.a, align 4
+  br i1 true, label %div.zero, label %div.ok   ; icmp eq 0, 0 foi DOBRADO
+
+div.zero:
+  call void @sa_panic(ptr @.str.divzero, ptr @.str.file, i64 4)
+  unreachable
+
+div.ok:
+  %div2 = sdiv i32 %a1, 0                  ; morto (legal: nunca executa)
+  %div.neg = sub i32 0, %a1
+  %div.res = select i1 false, i32 %div.neg, i32 %div2
+; execução: imprime 3, depois stderr "15_divconst.code:4: panic: division by zero", exit 101</code></pre>
+</div>
+<div class="pane" data-tab="int.bits=8, sem checagem">
+<pre data-raw><code class="lang-ir">; -C int.bits=8 -C checks.div_zero=false ; a=-128; b=-1; print(a/b); print(a%b); print(-a);
+; saída: -128 0 -128     (tem a guarda do -1, não tem a do zero)
+  %div.m1 = icmp eq i8 %b, -1
+  %div.safe = select i1 %div.m1, i8 1, i8 %b
+  %div = sdiv i8 %a, %div.safe
+  %div.neg = sub i8 0, %a
+  %div.res = select i1 %div.m1, i8 %div.neg, i8 %div</code></pre>
+</div>
+</div>
+<div class="callout concept"><b>Por que <code>select</code> e não branches para o -1?</b>
+Não cria blocos extras, e os dois lados do <code>select</code> são seguros de calcular: <code>sdiv n, safe</code> não pode mais dar trap. Já a guarda do zero <b>precisa</b> ser um branch para uma chamada <code>noreturn</code>: assim o LLVM nunca adianta (hoist) o panic para fora de um <code>if</code> ou do lado não avaliado de um <code>&amp;&amp;</code> (teste <code>cg6_div_zero_not_speculated</code>). A linha do panic é a do <b>divisor</b> (<code>tail-&gt;location</code>), testada com expressões em várias linhas, comentários de bloco e arquivos CRLF.</div>
+
+<h2 id="cg-cmp" data-short="Comparações">Comparações: <code>icmp</code>/<code>fcmp</code>, depois <code>i1</code>, depois <code>zext</code></h2>
+<table>
+<tr><th>Operador</th><th>int (<code>LLVMBuildICmp</code>)</th><th>double (<code>LLVMBuildFCmp</code>)</th><th>string</th></tr>
+<tr><td><code>==</code></td><td><code>LLVMIntEQ</code></td><td><code>LLVMRealOEQ</code></td><td rowspan="6"><code>icmp &lt;pred&gt; i64 sa_str_compare(a,b), 0</code><br>(compara conteúdo, nunca ponteiro)</td></tr>
+<tr><td><code>!=</code></td><td><code>LLVMIntNE</code></td><td><code>LLVMRealUNE</code> (não ordenado: NaN != NaN é verdadeiro, como em C)</td></tr>
+<tr><td><code>&lt;</code></td><td><code>LLVMIntSLT</code> (com sinal!)</td><td><code>LLVMRealOLT</code></td></tr>
+<tr><td><code>&lt;=</code></td><td><code>LLVMIntSLE</code></td><td><code>LLVMRealOLE</code></td></tr>
+<tr><td><code>&gt;</code></td><td><code>LLVMIntSGT</code></td><td><code>LLVMRealOGT</code></td></tr>
+<tr><td><code>&gt;=</code></td><td><code>LLVMIntSGE</code></td><td><code>LLVMRealOGE</code></td></tr>
+</table>
+<p>Se qualquer lado for double, os dois são promovidos e usa-se <code>fcmp</code>. A mesma comparação tem <b>dois destinos</b>:</p>
+<pre data-raw><code class="lang-c">// como VALOR (print(a &lt; b), x = a == b): i1 -&gt; zext para int 0/1
+static LLVMValueRef lowerExpression(LLVMBackendState *s, Expression *e) {
+  if (e-&gt;logical) { LLVMValueRef bit = lowerLogicalBit(s, e-&gt;logical); return bit ? boolToInt(s, bit) : NULL; }
+  if (!e-&gt;operator_relational) return lowerArithmetic(s, e-&gt;arithmetic_expression);
+  LLVMValueRef bit = lowerRelationalBit(s, e); return bit ? boolToInt(s, bit) : NULL;
+}
+// como CONDIÇÃO (if/while/for/&amp;&amp;/||): devolve o i1 direto, sem zext + compara com 0
+static LLVMValueRef lowerCondition(LLVMBackendState *s, Expression *e) {
+  if (e-&gt;logical) return lowerLogicalBit(s, e-&gt;logical);
+  if (e-&gt;operator_relational) return lowerRelationalBit(s, e);
+  LLVMValueRef v = lowerArithmetic(s, e-&gt;arithmetic_expression);    // if (a): a != 0
+  return v ? LLVMBuildICmp(s-&gt;builder, LLVMIntNE, v, LLVMConstInt(s-&gt;intType, 0, 0), "cond") : NULL;
+}</code></pre>
+
+<h2 id="cg-assign" data-short="Atribuição e print">Atribuição e <code>print</code>/<code>write</code>/<code>eprint</code></h2>
+<div class="grid2">
+<pre data-raw><code class="lang-c">static int lowerAssignmentNode(LLVMBackendState *s, Assignment *a) {
+  VariableBinding *bd = findVariable(s, a-&gt;identifier);  // ANTES do lado direito
+  if (!bd) return -1;
+  LLVMValueRef v = lowerExpression(s, a-&gt;expression);
+  if (!v) return -1;
+  v = convertValue(s, v, a-&gt;expression-&gt;inferred_type, a-&gt;target_type);
+  LLVMBuildStore(s-&gt;builder, v, bd-&gt;storage);
+  return 0;
+}</code></pre>
+<pre data-raw><code class="lang-c">static int lowerPrint(LLVMBackendState *s, Statement *st) {
+  Expression *e = st-&gt;print_statement-&gt;expression;
+  LLVMValueRef v = lowerExpression(s, e); if (!v) return -1;
+  PrintKind k = st-&gt;print_statement-&gt;kind;
+  RuntimeFunction base = k == PRINT_KIND_WRITE  ? RUNTIME_WRITE_INT
+                       : k == PRINT_KIND_EPRINT ? RUNTIME_EPRINT_INT : RUNTIME_PRINT_INT;
+  // a ordem do enum é int, double, float, string
+  if (e-&gt;inferred_type == TYPE_STRING) { LLVMValueRef a[] = {v}; callRuntime(s, base + 3, a, 1); }
+  else if (e-&gt;inferred_type == TYPE_INT) { LLVMValueRef a[] = {intToRuntime(s, v)}; callRuntime(s, base, a, 1); }
+  else { LLVMValueRef a[] = {v};
+         callRuntime(s, base + (s-&gt;options.config-&gt;doubleBits == 32 ? 2 : 1), a, 1); }
+  return 0;
+}</code></pre>
+</div>
+<table>
+<tr><th>Statement</th><th>Stream</th><th>Quebra de linha</th><th>Runtime</th></tr>
+<tr><td><code>print(x)</code></td><td>stdout</td><td>sim</td><td><code>sa_print_{int,double,float,string}</code></td></tr>
+<tr><td><code>write(x)</code> (LF2)</td><td>stdout</td><td>não</td><td><code>sa_write_*</code></td></tr>
+<tr><td><code>eprint(x)</code> (LF2)</td><td>stderr (faz flush do stdout antes)</td><td>sim</td><td><code>sa_eprint_*</code></td></tr>
+</table>
+
+<h2 id="cg-if" data-short="if / else">if / else / else-if</h2>
+<div class="grid2">
+<div>
+<ol>
+<li>Crie <code>if.end</code> (o merge) <b>uma vez</b> para a cadeia inteira.</li>
+<li>Em laço: gere a condição como <code>i1</code>; crie <code>if.then</code>, e <code>if.else</code> se houver else (sem else, a aresta falsa vai para <code>if.end</code>); emita o <code>condbr</code>.</li>
+<li>Entre em <code>if.then</code> e gere o ramo como um escopo próprio (<code>lowerBranch</code>). Ele só adiciona <code>br if.end</code> <b>se o bloco ainda não terminou</b> (um ramo que acaba em <code>return</code> já tem terminador).</li>
+<li>Se o else for outro <code>if</code> (else-if), entre em <code>if.else</code> e repita o laço. É iteração, não recursão: uma cadeia de 20000 else-ifs não pode estourar a pilha do compilador. Senão, gere o ramo else.</li>
+<li><code>continueIn(if.end)</code>.</li>
+</ol>
+</div>
+<div><figure class="svgwrap cfg"><svg viewBox="0 0 980 458" width="100%" font-family="var(--mono)"><defs><marker id="mifn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mift" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="miff" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mifp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mifd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mifw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M456.3829787234042,82 C456.3829787234042,105.0 150.0,105.0 150.0,126" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mift)"/><text x="309.1914893617021" y="101.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M456.3829787234042,82 C456.3829787234042,105.0 732.127659574468,105.0 732.127659574468,126" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#miff)"/><text x="600.2553191489361" y="101.0" fill="#ff7b72" font-size="11" text-anchor="start">false</text><path d="M732.127659574468,192 C732.127659574468,215.0 563.6170212765958,215.0 563.6170212765958,236" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mift)"/><text x="653.8723404255319" y="211.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M732.127659574468,192 C732.127659574468,215.0 840.0,215.0 840.0,236" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#miff)"/><text x="792.063829787234" y="211.0" fill="#ff7b72" font-size="11" text-anchor="start">false</text><path d="M150.0,192 C150.0,270.0 456.3829787234042,270.0 456.3829787234042,346" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mifn)"/><path d="M563.6170212765958,302 C563.6170212765958,325.0 456.3829787234042,325.0 456.3829787234042,346" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mifn)"/><path d="M840.0,302 C840.0,325.0 456.3829787234042,325.0 456.3829787234042,346" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mifn)"/><rect x="326.3829787234042" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="336.3829787234042" y="36" fill="#6aa8ff" font-size="12" font-weight="700">entry</text><text x="336.3829787234042" y="54" fill="var(--fg2)" font-size="10.5">%cmp = icmp slt i32 %a, 0</text><text x="336.3829787234042" y="69" fill="var(--fg2)" font-size="10.5">br i1 %cmp, then, else</text><rect x="20.0" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="30.0" y="146" fill="#4fcf8a" font-size="12" font-weight="700">if.then</text><text x="30.0" y="164" fill="var(--fg2)" font-size="10.5">print(1)</text><text x="30.0" y="179" fill="var(--fg2)" font-size="10.5">br if.end</text><rect x="602.127659574468" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#ff7b72" stroke-width="1.6"/><text x="612.127659574468" y="146" fill="#ff7b72" font-size="12" font-weight="700">if.else</text><text x="612.127659574468" y="164" fill="var(--fg2)" font-size="10.5">%cmp2 = icmp eq i32 %a1, 0</text><text x="612.127659574468" y="179" fill="var(--fg2)" font-size="10.5">br i1 %cmp2, then3, else4</text><rect x="433.6170212765957" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="443.6170212765957" y="256" fill="#4fcf8a" font-size="12" font-weight="700">if.then3</text><text x="443.6170212765957" y="274" fill="var(--fg2)" font-size="10.5">print(2)</text><text x="443.6170212765957" y="289" fill="var(--fg2)" font-size="10.5">br if.end</text><rect x="710" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#ff7b72" stroke-width="1.6"/><text x="720" y="256" fill="#ff7b72" font-size="12" font-weight="700">if.else4</text><text x="720" y="274" fill="var(--fg2)" font-size="10.5">print(3)</text><text x="720" y="289" fill="var(--fg2)" font-size="10.5">br if.end</text><rect x="326.3829787234042" y="348" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#b48cff" stroke-width="1.6"/><text x="336.3829787234042" y="366" fill="#b48cff" font-size="12" font-weight="700">if.end  (merge)</text><text x="336.3829787234042" y="384" fill="var(--fg2)" font-size="10.5">; preds = then, then3, else4</text><text x="336.3829787234042" y="399" fill="var(--fg2)" font-size="10.5">...código seguinte</text></svg></figure></div>
+</div>
+<pre data-raw><code class="lang-c">static int lowerIf(LLVMBackendState *s, Statement *st) {
+  LLVMBasicBlockRef merge = appendBlock(s, "if.end");
+  IfStatement *is = st-&gt;if_statement;
+  for (;;) {
+    LLVMValueRef c = lowerCondition(s, is-&gt;expression); if (!c) return -1;
+    Statement *els = is-&gt;else_statement;
+    LLVMBasicBlockRef thenB = appendBlock(s, "if.then");
+    LLVMBasicBlockRef elseB = els ? appendBlock(s, "if.else") : merge;
+    LLVMBuildCondBr(s-&gt;builder, c, thenB, elseB);
+    continueIn(s, thenB);
+    if (lowerBranch(s, is-&gt;then_statement, merge) != 0) return -1;
+    if (!els) break;
+    continueIn(s, elseB);
+    if (els-&gt;type != IF_STATEMENT) { if (lowerBranch(s, els, merge) != 0) return -1; break; }
+    is = els-&gt;if_statement;                       // else-if: itera
+  }
+  continueIn(s, merge);
+  return 0;
+}
+
+static int lowerBranch(LLVMBackendState *s, Statement *branch, LLVMBasicBlockRef merge) {
+  int height = s-&gt;variables.count;
+  s-&gt;current.blockDepth++;            // declaração aqui é LOCAL mesmo no topo (if (c) var int t;)
+  int status = lowerStatement(s, branch);
+  s-&gt;current.blockDepth--;
+  popBindings(&amp;s-&gt;variables, height);
+  if (status == 0 &amp;&amp; !blockIsTerminated(s)) LLVMBuildBr(s-&gt;builder, merge);   // 2 terminadores = erro
+  return status;
+}
+
+static LLVMBasicBlockRef appendBlock(LLVMBackendState *s, const char *name) {
+  return LLVMAppendBasicBlockInContext(s-&gt;context, s-&gt;current.function, name);
+}
+// Cosmético: move o bloco para o fim antes de preenchê-lo, assim o IR sai na ordem do fonte.
+static void continueIn(LLVMBackendState *s, LLVMBasicBlockRef block) {
+  LLVMBasicBlockRef last = LLVMGetLastBasicBlock(s-&gt;current.function);
+  if (last != block) LLVMMoveBasicBlockAfter(block, last);
+  LLVMPositionBuilderAtEnd(s-&gt;builder, block);
+}</code></pre>
+<div class="tabs">
+<div class="pane" data-tab="fonte">
+<pre data-raw><code class="lang-sa">var int a;
+a = read_int();
+if (a &lt; 0) { print(1); } else if (a == 0) { print(2); } else { print(3); }
+if (a) print(4);</code></pre>
+</div>
+<div class="pane" data-tab="IR -O0">
+<pre data-raw><code class="lang-ir">define i32 @sa_main() {
+entry:
+  %0 = call i64 @sa_read_int()
+  %1 = trunc i64 %0 to i32
+  store i32 %1, ptr @g.a, align 4
+  %a = load i32, ptr @g.a, align 4
+  %cmp = icmp slt i32 %a, 0
+  br i1 %cmp, label %if.then, label %if.else
+
+if.then:                                          ; preds = %entry
+  call void @sa_print_int(i64 1)
+  br label %if.end
+
+if.else:                                          ; preds = %entry
+  %a1 = load i32, ptr @g.a, align 4
+  %cmp2 = icmp eq i32 %a1, 0
+  br i1 %cmp2, label %if.then3, label %if.else4
+
+if.then3:                                         ; preds = %if.else
+  call void @sa_print_int(i64 2)
+  br label %if.end
+
+if.else4:                                         ; preds = %if.else
+  call void @sa_print_int(i64 3)
+  br label %if.end
+
+if.end:                                           ; preds = %if.else4, %if.then3, %if.then
+  %a6 = load i32, ptr @g.a, align 4
+  %cond = icmp ne i32 %a6, 0                      ; condição int pura
+  br i1 %cond, label %if.then7, label %if.end5    ; sem else: falso -&gt; if.end5
+
+if.then7:                                         ; preds = %if.end
+  call void @sa_print_int(i64 4)
+  br label %if.end5
+
+if.end5:                                          ; preds = %if.then7, %if.end
+  ret i32 0
+}</code></pre>
+</div>
+<div class="pane" data-tab="if sem else">
+<figure class="svgwrap cfg"><svg viewBox="0 0 560 348" width="100%" font-family="var(--mono)"><defs><marker id="mifnoelsen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mifnoelset" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mifnoelsef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mifnoelsep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mifnoelsed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mifnoelsew" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M300.0,82 C300.0,105.0 150.0,105.0 150.0,126" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mifnoelset)"/><text x="231.0" y="101.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M300.0,82 C300.0,160.0 420.0,160.0 420.0,236" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#mifnoelsef)"/><text x="366.0" y="156.0" fill="#ff7b72" font-size="11" text-anchor="start">false</text><path d="M150.0,192 C150.0,215.0 420.0,215.0 420.0,236" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mifnoelsen)"/><rect x="170.0" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="180.0" y="36" fill="#6aa8ff" font-size="12" font-weight="700">bloco atual</text><text x="180.0" y="54" fill="var(--fg2)" font-size="10.5">%cond = icmp ne i32 %a, 0</text><text x="180.0" y="69" fill="var(--fg2)" font-size="10.5">br i1 %cond, then, end</text><rect x="20.0" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="30.0" y="146" fill="#4fcf8a" font-size="12" font-weight="700">if.then</text><text x="30.0" y="164" fill="var(--fg2)" font-size="10.5">print(4)</text><text x="30.0" y="179" fill="var(--fg2)" font-size="10.5">br if.end</text><rect x="290" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#b48cff" stroke-width="1.6"/><text x="300" y="256" fill="#b48cff" font-size="12" font-weight="700">if.end</text><text x="300" y="274" fill="var(--fg2)" font-size="10.5">(falso vem direto)</text></svg></figure>
+</div>
+<div class="pane" data-tab="os 2 ramos retornam">
+<pre data-raw><code class="lang-ir">define internal i32 @fn.sign(i32 %n) #0 {
+entry:
+  ...
+  %cmp = icmp slt i32 %n1, 0
+  br i1 %cmp, label %if.then, label %if.else
+if.then:
+  ret i32 -1
+if.else:
+  ret i32 1
+if.end:                                           ; No predecessors!
+  unreachable          ; o fim da função fecha o bloco órfão (SEM#016 garante: todo caminho retorna)
+}</code></pre>
+</div>
+<div class="pane" data-tab="mem2reg cria o phi">
+<pre data-raw><code class="lang-sa">fn int pick(int c) { var int r; if (c) r = 10; else r = 20; return r; }</code></pre>
+<pre data-raw><code class="lang-ir">; depois de: opt-19 -S -passes=mem2reg
+define internal i32 @fn.pick(i32 %c) #0 {
+entry:
+  %cond = icmp ne i32 %c, 0
+  br i1 %cond, label %if.then, label %if.else
+if.then:
+  br label %if.end
+if.else:
+  br label %if.end
+if.end:
+  %r.0 = phi i32 [ 10, %if.then ], [ 20, %if.else ]
+  ret i32 %r.0
+}</code></pre>
+<p>Você escreveu dois <code>store</code> no mesmo alloca, e o <code>mem2reg</code> construiu o phi. <b>Esse é o truque mais importante para quem escreve front-end à mão</b>, e é exatamente o que o clang faz em -O0.</p>
+</div>
+</div>
+
+<h2 id="cg-loops" data-short="while / for / break">while, for, break e continue (LF1)</h2>
+<pre data-raw><code class="lang-c">typedef struct LoopTarget { LLVMBasicBlockRef breakBlock, continueBlock; } LoopTarget;
+
+static int lowerWhile(LLVMBackendState *s, Statement *st) {
+  WhileStatement *w = st-&gt;while_statement;
+  LLVMBasicBlockRef condB = appendBlock(s, "while.cond");
+  LLVMBasicBlockRef bodyB = appendBlock(s, "while.body");
+  LLVMBasicBlockRef endB  = appendBlock(s, "while.end");
+  LLVMBuildBr(s-&gt;builder, condB);                  // a condição é um bloco PRÓPRIO (alvo do back edge)
+  continueIn(s, condB);
+  LLVMValueRef c = lowerCondition(s, w-&gt;expression); if (!c) return -1;
+  LLVMBuildCondBr(s-&gt;builder, c, bodyB, endB);
+  continueIn(s, bodyB);
+  if (lowerLoopBody(s, w-&gt;body, endB, condB) != 0) return -1;   // break-&gt;end, continue-&gt;cond
+  continueIn(s, endB);
+  return 0;
+}
+
+static int lowerLoopBody(LLVMBackendState *s, Statement *body, LLVMBasicBlockRef exit, LLVMBasicBlockRef next) {
+  pushLoop(s, exit, next);
+  int status = lowerBranch(s, body, next);         // escopo + "br next" se o bloco não terminou
+  s-&gt;loopCount--;
+  return status;
+}
+
+static int lowerFor(LLVMBackendState *s, Statement *st) {
+  ForStatement *f = st-&gt;for_statement;
+  if (f-&gt;init &amp;&amp; lowerAssignmentNode(s, f-&gt;init) != 0) return -1;
+  LLVMBasicBlockRef condB = appendBlock(s, "for.cond"), bodyB = appendBlock(s, "for.body");
+  LLVMBasicBlockRef stepB = appendBlock(s, "for.step"), endB  = appendBlock(s, "for.end");
+  LLVMBuildBr(s-&gt;builder, condB);
+  continueIn(s, condB);
+  if (f-&gt;condition) { LLVMValueRef c = lowerCondition(s, f-&gt;condition); if (!c) return -1;
+                      LLVMBuildCondBr(s-&gt;builder, c, bodyB, endB); }
+  else LLVMBuildBr(s-&gt;builder, bodyB);             // for(;;)
+  continueIn(s, bodyB);
+  if (lowerLoopBody(s, f-&gt;body, endB, stepB) != 0) return -1;   // continue-&gt;STEP, não cond!
+  continueIn(s, stepB);
+  if (f-&gt;step &amp;&amp; lowerAssignmentNode(s, f-&gt;step) != 0) return -1;
+  LLVMBuildBr(s-&gt;builder, condB);
+  continueIn(s, endB);
+  return 0;
+}
+
+static int lowerJump(LLVMBackendState *s, Statement *st) {
+  if (s-&gt;loopCount == 0) { /* internal error: SEM#019 proíbe */ return -1; }
+  const LoopTarget *l = &amp;s-&gt;loops[s-&gt;loopCount - 1];
+  LLVMBuildBr(s-&gt;builder, st-&gt;type == BREAK_STATEMENT ? l-&gt;breakBlock : l-&gt;continueBlock);
+  return 0;   // o próximo statement do mesmo bloco cai no ensureOpenBlock -&gt; after.return
+}</code></pre>
+<div class="grid2">
+<div><h4>while</h4><figure class="svgwrap cfg"><svg viewBox="0 0 760 348" width="100%" font-family="var(--mono)"><defs><marker id="mwhilen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mwhilet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mwhilef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mwhilep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mwhiled" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mwhilew" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M306.25,82 C306.25,105.0 306.25,105.0 306.25,126" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mwhilen)"/><path d="M306.25,192 C306.25,215.0 306.25,215.0 306.25,236" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mwhilet)"/><text x="312.25" y="211.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M306.25,192 C306.25,215.0 620.0,215.0 620.0,236" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#mwhilef)"/><text x="469.125" y="211.0" fill="#ff7b72" font-size="11" text-anchor="start">false</text><path d="M176.25,270.0 L146.25,270.0 L146.25,160.0 L174.25,160.0" fill="none" stroke="#ffb454" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#mwhilew)"/><text x="142.25" y="215.0" fill="#ffb454" font-size="11" text-anchor="end">back edge / continue</text><path d="M436.25,270.0 L488,270.0" fill="none" stroke="#6f7b8d" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#mwhiled)"/><text x="463.125" y="264.0" fill="#6f7b8d" font-size="11" text-anchor="middle">break</text><rect x="176.25" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="186.25" y="36" fill="#6aa8ff" font-size="12" font-weight="700">bloco anterior</text><text x="186.25" y="54" fill="var(--fg2)" font-size="10.5">store 0 → @g.i</text><text x="186.25" y="69" fill="var(--fg2)" font-size="10.5">br while.cond</text><rect x="176.25" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#ffb454" stroke-width="1.6"/><text x="186.25" y="146" fill="#ffb454" font-size="12" font-weight="700">while.cond</text><text x="186.25" y="164" fill="var(--fg2)" font-size="10.5">%cmp = icmp slt i32 %i, 10</text><text x="186.25" y="179" fill="var(--fg2)" font-size="10.5">br i1 %cmp, body, end</text><rect x="176.25" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="186.25" y="256" fill="#4fcf8a" font-size="12" font-weight="700">while.body</text><text x="186.25" y="274" fill="var(--fg2)" font-size="10.5">i = i + 1 ; continue → cond</text><text x="186.25" y="289" fill="var(--fg2)" font-size="10.5">break → end ; br while.cond</text><rect x="490" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#b48cff" stroke-width="1.6"/><text x="500" y="256" fill="#b48cff" font-size="12" font-weight="700">while.end</text><text x="500" y="274" fill="var(--fg2)" font-size="10.5">; preds = cond, (break)</text><text x="500" y="289" fill="var(--fg2)" font-size="10.5">código seguinte</text></svg></figure></div>
+<div><h4>for</h4><figure class="svgwrap cfg"><svg viewBox="0 0 780 458" width="100%" font-family="var(--mono)"><defs><marker id="mforn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mfort" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mforf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mforp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mford" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mforw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M312.5,82 C312.5,105.0 312.5,105.0 312.5,126" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mforn)"/><path d="M312.5,192 C312.5,215.0 312.5,215.0 312.5,236" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mfort)"/><text x="318.5" y="211.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M312.5,192 C312.5,215.0 640.0,215.0 640.0,236" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#mforf)"/><text x="482.25" y="211.0" fill="#ff7b72" font-size="11" text-anchor="start">false</text><path d="M312.5,302 C312.5,325.0 312.5,325.0 312.5,346" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mforn)"/><path d="M182.5,380.0 L152.5,380.0 L152.5,160.0 L180.5,160.0" fill="none" stroke="#ffb454" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#mforw)"/><text x="148.5" y="270.0" fill="#ffb454" font-size="11" text-anchor="end">back edge</text><path d="M442.5,270.0 L508,270.0" fill="none" stroke="#6f7b8d" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#mford)"/><text x="476.25" y="264.0" fill="#6f7b8d" font-size="11" text-anchor="middle">break</text><rect x="182.5" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="192.5" y="36" fill="#6aa8ff" font-size="12" font-weight="700">bloco atual</text><text x="192.5" y="54" fill="var(--fg2)" font-size="10.5">init: i = 0</text><text x="192.5" y="69" fill="var(--fg2)" font-size="10.5">br for.cond</text><rect x="182.5" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#ffb454" stroke-width="1.6"/><text x="192.5" y="146" fill="#ffb454" font-size="12" font-weight="700">for.cond</text><text x="192.5" y="164" fill="var(--fg2)" font-size="10.5">icmp slt i, 5</text><text x="192.5" y="179" fill="var(--fg2)" font-size="10.5">br i1, body, end</text><rect x="182.5" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="192.5" y="256" fill="#4fcf8a" font-size="12" font-weight="700">for.body</text><text x="192.5" y="274" fill="var(--fg2)" font-size="10.5">sum = sum + i</text><text x="192.5" y="289" fill="var(--fg2)" font-size="10.5">br for.step   (continue → step!)</text><rect x="182.5" y="348" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="192.5" y="366" fill="#6aa8ff" font-size="12" font-weight="700">for.step</text><text x="192.5" y="384" fill="var(--fg2)" font-size="10.5">i = i + 1</text><text x="192.5" y="399" fill="var(--fg2)" font-size="10.5">br for.cond</text><rect x="510" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#b48cff" stroke-width="1.6"/><text x="520" y="256" fill="#b48cff" font-size="12" font-weight="700">for.end</text><text x="520" y="274" fill="var(--fg2)" font-size="10.5">; preds = cond, (break)</text></svg></figure></div>
+</div>
+<div class="tabs">
+<div class="pane" data-tab="while: fonte + saída">
+<pre data-raw><code class="lang-sa">var int i;
+i = 0;
+while (i &lt; 10) {
+  i = i + 1;
+  if (i == 3) continue;
+  if (i == 8) break;
+  print(i);
+}
+// saída: 1 2 4 5 6 7</code></pre>
+</div>
+<div class="pane" data-tab="while: IR">
+<pre data-raw><code class="lang-ir">entry:
+  store i32 0, ptr @g.i, align 4
+  br label %while.cond
+
+while.cond:                                       ; preds = %if.end4, %if.then, %entry
+  %i = load i32, ptr @g.i, align 4
+  %cmp = icmp slt i32 %i, 10
+  br i1 %cmp, label %while.body, label %while.end
+
+while.body:                                       ; preds = %while.cond
+  %i1 = load i32, ptr @g.i, align 4
+  %add = add i32 %i1, 1
+  store i32 %add, ptr @g.i, align 4
+  %i2 = load i32, ptr @g.i, align 4
+  %cmp3 = icmp eq i32 %i2, 3
+  br i1 %cmp3, label %if.then, label %if.end
+
+if.then:                                          ; preds = %while.body
+  br label %while.cond                            ; continue
+
+if.end:                                           ; preds = %while.body
+  %i5 = load i32, ptr @g.i, align 4
+  %cmp6 = icmp eq i32 %i5, 8
+  br i1 %cmp6, label %if.then7, label %if.end4
+
+if.then7:                                         ; preds = %if.end
+  br label %while.end                             ; break
+
+if.end4:                                          ; preds = %if.end
+  %i8 = load i32, ptr @g.i, align 4
+  %0 = sext i32 %i8 to i64
+  call void @sa_print_int(i64 %0)
+  br label %while.cond                            ; fim do corpo: back edge
+
+while.end:                                        ; preds = %if.then7, %while.cond
+  ret i32 0</code></pre>
+</div>
+<div class="pane" data-tab="for: IR">
+<pre data-raw><code class="lang-ir">; for (i = 0; i &lt; 5; i = i + 1) { sum = sum + i; } print(sum);   -&gt; 10
+entry:
+  store i32 0, ptr @g.i, align 4                  ; init
+  br label %for.cond
+for.cond:                                         ; preds = %for.step, %entry
+  %i = load i32, ptr @g.i, align 4
+  %cmp = icmp slt i32 %i, 5
+  br i1 %cmp, label %for.body, label %for.end
+for.body:                                         ; preds = %for.cond
+  %sum = load i32, ptr @g.sum, align 4
+  %i1 = load i32, ptr @g.i, align 4
+  %add = add i32 %sum, %i1
+  store i32 %add, ptr @g.sum, align 4
+  br label %for.step
+for.step:                                         ; preds = %for.body
+  %i2 = load i32, ptr @g.i, align 4
+  %add3 = add i32 %i2, 1
+  store i32 %add3, ptr @g.i, align 4
+  br label %for.cond
+for.end:                                          ; preds = %for.cond
+  %sum4 = load i32, ptr @g.sum, align 4
+  %0 = sext i32 %sum4 to i64
+  call void @sa_print_int(i64 %0)                 ; 10
+  ret i32 0</code></pre>
+</div>
+</div>
+<div class="callout warn"><b>Armadilhas clássicas dos loops</b>
+<ul>
+<li><code>continue</code> no <code>for</code> vai para <code>for.step</code>. Se for para <code>for.cond</code>, o contador não anda e o loop fica infinito.</li>
+<li><code>while (1) {}</code> sem break deixa <code>while.end</code> sem predecessores. O IR é válido, e o <code>sa_main</code> ainda ganha o seu <code>ret</code>.</li>
+<li>Um <code>var int t;</code> dentro do corpo é zerado <b>a cada volta</b> (é um <code>store 0</code> no ponto da declaração), mas o alloca fica no entry.</li>
+</ul></div>
+
+<h2 id="cg-logic" data-short="&& e ||">&amp;&amp; e || com curto-circuito (LF1)</h2>
+<div class="grid2">
+<div>
+<ol>
+<li><code>l = lowerCondition(left)</code> (<code>i1</code>). Guarde <code>leftEnd = LLVMGetInsertBlock(builder)</code>: o lado esquerdo pode ter <b>criado blocos</b> (um <code>&amp;&amp;</code> aninhado, uma divisão com guarda), então o bloco de entrada do phi é <i>onde a esquerda terminou</i>, e não onde ela começou.</li>
+<li>Crie <code>logic.rhs</code> e <code>logic.end</code>. Para <code>&amp;&amp;</code>: <code>condbr l, rhs, end</code>. Para <code>||</code>: <code>condbr l, end, rhs</code>.</li>
+<li>Em <code>rhs</code>: <code>r = lowerCondition(right)</code>, <code>rightEnd = bloco atual</code> e <code>br end</code>.</li>
+<li>Em <code>end</code>: <code>phi i1 [false (&amp;&amp;) ou true (||), leftEnd], [r, rightEnd]</code>.</li>
+</ol>
+</div>
+<div><figure class="svgwrap cfg"><svg viewBox="0 0 760 348" width="100%" font-family="var(--mono)"><defs><marker id="mandn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker><marker id="mandt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4fcf8a"/></marker><marker id="mandf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff7b72"/></marker><marker id="mandp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#b48cff"/></marker><marker id="mandd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker><marker id="mandw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ffb454"/></marker></defs><path d="M400.0,82 C400.0,105.0 150.0,105.0 150.0,126" fill="none" stroke="#4fcf8a" stroke-width="1.8" marker-end="url(#mandt)"/><text x="281.0" y="101.0" fill="#4fcf8a" font-size="11" text-anchor="start">true</text><path d="M400.0,82 C400.0,160.0 620.0,160.0 620.0,236" fill="none" stroke="#ff7b72" stroke-width="1.8" marker-end="url(#mandf)"/><text x="516.0" y="156.0" fill="#ff7b72" font-size="11" text-anchor="start">false → resultado false</text><path d="M150.0,192 C150.0,215.0 620.0,215.0 620.0,236" fill="none" stroke="#6aa8ff" stroke-width="1.8" marker-end="url(#mandn)"/><rect x="270.0" y="18" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#6aa8ff" stroke-width="1.6"/><text x="280.0" y="36" fill="#6aa8ff" font-size="12" font-weight="700">leftEnd (fim da esquerda)</text><text x="280.0" y="54" fill="var(--fg2)" font-size="10.5">%cmp = icmp sgt i32 %a, 0</text><text x="280.0" y="69" fill="var(--fg2)" font-size="10.5">br i1 %cmp, rhs, end</text><rect x="20.0" y="128" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#4fcf8a" stroke-width="1.6"/><text x="30.0" y="146" fill="#4fcf8a" font-size="12" font-weight="700">logic.rhs</text><text x="30.0" y="164" fill="var(--fg2)" font-size="10.5">%cmp1 = icmp ne i32 %b, 0</text><text x="30.0" y="179" fill="var(--fg2)" font-size="10.5">br logic.end</text><rect x="490" y="238" width="260" height="64" rx="8" fill="var(--bg2)" stroke="#b48cff" stroke-width="1.6"/><text x="500" y="256" fill="#b48cff" font-size="12" font-weight="700">logic.end</text><text x="500" y="274" fill="var(--fg2)" font-size="10.5">%logic = phi i1 [false, %leftEnd],</text><text x="500" y="289" fill="var(--fg2)" font-size="10.5">               [%cmp1, %rightEnd]</text></svg></figure></div>
+</div>
+<div class="tabs">
+<div class="pane" data-tab="com phi (protótipo)">
+<pre data-raw><code class="lang-c">static LLVMValueRef lowerLogicalBit(LLVMBackendState *s, LogicalExpression *lg) {
+  LLVMValueRef left = lowerCondition(s, lg-&gt;left); if (!left) return NULL;
+  int isAnd = lg-&gt;logical_operator == LOGICAL_AND;
+  LLVMBasicBlockRef leftEnd = LLVMGetInsertBlock(s-&gt;builder);
+  LLVMBasicBlockRef rhsB = appendBlock(s, "logic.rhs"), endB = appendBlock(s, "logic.end");
+  if (isAnd) LLVMBuildCondBr(s-&gt;builder, left, rhsB, endB);
+  else       LLVMBuildCondBr(s-&gt;builder, left, endB, rhsB);
+  continueIn(s, rhsB);
+  LLVMValueRef right = lowerCondition(s, lg-&gt;right); if (!right) return NULL;
+  LLVMBasicBlockRef rightEnd = LLVMGetInsertBlock(s-&gt;builder);
+  LLVMBuildBr(s-&gt;builder, endB);
+  continueIn(s, endB);
+  LLVMTypeRef i1 = LLVMInt1TypeInContext(s-&gt;context);
+  LLVMValueRef phi = LLVMBuildPhi(s-&gt;builder, i1, "logic");
+  LLVMValueRef vals[] = {LLVMConstInt(i1, isAnd ? 0 : 1, 0), right};
+  LLVMBasicBlockRef blks[] = {leftEnd, rightEnd};
+  LLVMAddIncoming(phi, vals, blks, 2);
+  return phi;
+}</code></pre>
+</div>
+<div class="pane" data-tab="sem phi (comece por aqui)">
+<pre data-raw><code class="lang-c">// Um temporário i1 em alloca. O mem2reg transforma no MESMO phi em -O1.
+static LLVMValueRef lowerLogicalBit(CG *g, LogicalExpression *lg) {
+  int isAnd = lg-&gt;logical_operator == LOGICAL_AND;
+  LLVMValueRef tmp = entryAlloca(g, g-&gt;i1, "logic.tmp");
+  LLVMValueRef l = lowerCondition(g, lg-&gt;left);
+  LLVMBuildStore(g-&gt;b, LLVMConstInt(g-&gt;i1, isAnd ? 0 : 1, 0), tmp);   // valor do curto-circuito
+  LLVMBasicBlockRef rhs = appendBlock(g, "logic.rhs"), end = appendBlock(g, "logic.end");
+  if (isAnd) LLVMBuildCondBr(g-&gt;b, l, rhs, end); else LLVMBuildCondBr(g-&gt;b, l, end, rhs);
+  LLVMPositionBuilderAtEnd(g-&gt;b, rhs);
+  LLVMValueRef r = lowerCondition(g, lg-&gt;right);
+  LLVMBuildStore(g-&gt;b, r, tmp);
+  LLVMBuildBr(g-&gt;b, end);
+  LLVMPositionBuilderAtEnd(g-&gt;b, end);
+  return LLVMBuildLoad2(g-&gt;b, g-&gt;i1, tmp, "logic");    // não precisa saber leftEnd/rightEnd
+}</code></pre>
+</div>
+<div class="pane" data-tab="IR real">
+<pre data-raw><code class="lang-ir">; if (a &gt; 0 &amp;&amp; b != 0) print(1); print(a || b);
+  %a = load i32, ptr @g.a, align 4
+  %cmp = icmp sgt i32 %a, 0
+  br i1 %cmp, label %logic.rhs, label %logic.end
+
+logic.rhs:                                        ; preds = %entry
+  %b = load i32, ptr @g.b, align 4
+  %cmp1 = icmp ne i32 %b, 0
+  br label %logic.end
+
+logic.end:                                        ; preds = %logic.rhs, %entry
+  %logic = phi i1 [ false, %entry ], [ %cmp1, %logic.rhs ]
+  br i1 %logic, label %if.then, label %if.end     ; condição: phi usado direto
+
+if.then:
+  call void @sa_print_int(i64 1)
+  br label %if.end
+
+if.end:
+  %a2 = load i32, ptr @g.a, align 4
+  %cond = icmp ne i32 %a2, 0
+  br i1 %cond, label %logic.end4, label %logic.rhs3   ; || : verdadeiro vai direto ao fim
+
+logic.rhs3:
+  %b5 = load i32, ptr @g.b, align 4
+  %cond6 = icmp ne i32 %b5, 0
+  br label %logic.end4
+
+logic.end4:
+  %logic7 = phi i1 [ true, %if.end ], [ %cond6, %logic.rhs3 ]
+  %bool = zext i1 %logic7 to i32                  ; como valor: zext para 0/1
+  %2 = sext i32 %bool to i64
+  call void @sa_print_int(i64 %2)</code></pre>
+</div>
+</div>
+<p><code>0 &amp;&amp; 1/0</code> nunca dá panic: a divisão mora em <code>logic.rhs</code>, que não executa.</p>
+
+<h2 id="cg-fn" data-short="Funções">Funções: declaração, parâmetros, return e void</h2>
+<ol>
+<li>Monte o símbolo <code>fn.&lt;nome&gt;</code> (aninhada: <code>fn.&lt;externa&gt;.&lt;nome&gt;</code>).</li>
+<li>(Protótipo) <code>scanCaptures</code>: as variáveis capturadas viram parâmetros extras. <b>Pule na v1.</b></li>
+<li>Crie a função LLVM: tipo = parâmetros declarados (+ um <code>ptr</code> por captura), linkage <code>internal</code>, <code>nounwind</code>, e dê nome aos parâmetros.</li>
+<li>Registre o nome (binding com <code>function = info</code>) <b>antes</b> de gerar o corpo: assim a recursão funciona.</li>
+<li>Gere o corpo: salve a posição do builder; crie um <code>entry</code> novo; entre na função (<code>globalScope = 0</code>); parâmetros viram alloca + store do argumento; gere os statements; feche o último bloco; saia da função; restaure a posição do builder.</li>
+</ol>
+<pre data-raw><code class="lang-c">static int lowerFunctionBody(LLVMBackendState *s, FunctionInfo *info) {
+  LLVMBasicBlockRef resume = LLVMGetInsertBlock(s-&gt;builder);          // onde eu estava (ex.: sa_main)
+  LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(s-&gt;context, info-&gt;value, "entry");
+  LLVMPositionBuilderAtEnd(s-&gt;builder, entry);
+  FunctionContext saved;
+  llvmEnterFunction(s, info-&gt;value, entry, /*diScope*/NULL, /*globalScope=*/0, &amp;saved);
+  s-&gt;current.info = info;
+  unsigned number = 1;
+  for (ParameterTail *t = info-&gt;declaration-&gt;parameter_tail; t; t = t-&gt;next)
+    declareParameter(s, t-&gt;parameter, number++);
+  int status = lowerStatementList(s, info-&gt;declaration-&gt;block-&gt;statement_tail);
+  if (status == 0 &amp;&amp; !blockIsTerminated(s)) {
+    if (info-&gt;declaration-&gt;type == TYPE_VOID) LLVMBuildRetVoid(s-&gt;builder);   // cair no fim é OK
+    else LLVMBuildUnreachable(s-&gt;builder);    // SEM#016: todo caminho retorna, então o fim é morto
+  }
+  llvmLeaveFunction(s, &amp;saved);
+  LLVMPositionBuilderAtEnd(s-&gt;builder, resume);                          // volta para a função de fora
+  return status;
+}
+
+static void declareParameter(LLVMBackendState *s, Parameter *p, unsigned number) {
+  LLVMTypeRef type = llvmType(s, p-&gt;type);
+  LLVMValueRef value = LLVMGetParam(s-&gt;current.function, number - 1);
+  LLVMValueRef slot = entryAlloca(s, type, "&lt;nome&gt;.addr");            // nome no estilo do clang
+  LLVMBuildStore(s-&gt;builder, value, slot);
+  pushVariable(&amp;s-&gt;variables, p-&gt;identifier-&gt;name, p-&gt;type, type, slot, slot);
+}
+
+static int lowerReturn(LLVMBackendState *s, Statement *st) {
+  Return *r = st-&gt;return_statement;
+  if (!r-&gt;expression) { LLVMBuildRetVoid(s-&gt;builder); return 0; }
+  LLVMValueRef v = lowerExpression(s, r-&gt;expression); if (!v) return -1;
+  v = convertValue(s, v, r-&gt;expression-&gt;inferred_type, r-&gt;target_type);   // fn double f() { return 1; }
+  LLVMBuildRet(s-&gt;builder, v);
+  return 0;
+}</code></pre>
+<div class="callout concept"><b>O ponto-chave</b>
+Uma função declarada no meio do <code>sa_main</code> (ou dentro de outra função) é gerada <b>na hora</b>, na sua própria função LLVM, e depois o builder volta para onde estava. Funções LLVM são contêineres independentes; o builder é só um cursor. <b>Por que copiar parâmetros para allocas?</b> A linguagem permite <code>n = n - 1;</code>, mas um <code>LLVMGetParam</code> é um valor SSA e não aceita store. Com o slot, o parâmetro vira uma variável comum, e o <code>mem2reg</code> remove a cópia em -O1.</div>
+<div class="tabs">
+<div class="pane" data-tab="fonte">
+<pre data-raw><code class="lang-sa">fn int add(int x, int y) { return x + y; }
+fn double half(int n) { return n / 2.0; }
+fn void hello(string who) { print("hello " + who); return; }
+print(add(2, 3));
+print(half(5));
+hello("bob");
+// saída: 5 · 2.5 · hello bob</code></pre>
+</div>
+<div class="pane" data-tab="IR">
+<pre data-raw><code class="lang-ir">@.str = private unnamed_addr constant [7 x i8] c"hello \00", align 1
+@.str.1 = private unnamed_addr constant [4 x i8] c"bob\00", align 1
+
+define i32 @sa_main() {
+entry:
+  %call = call i32 @fn.add(i32 2, i32 3)
+  %0 = sext i32 %call to i64
+  call void @sa_print_int(i64 %0)
+  %call1 = call double @fn.half(i32 5)
+  call void @sa_print_double(double %call1)
+  call void @fn.hello(ptr @.str.1)                 ; chamada void: SEM nome
+  ret i32 0
+}
+
+define internal i32 @fn.add(i32 %x, i32 %y) #0 {
+entry:
+  %x.addr = alloca i32, align 4
+  %y.addr = alloca i32, align 4
+  store i32 %x, ptr %x.addr, align 4
+  store i32 %y, ptr %y.addr, align 4
+  %x1 = load i32, ptr %x.addr, align 4
+  %y2 = load i32, ptr %y.addr, align 4
+  %add = add i32 %x1, %y2
+  ret i32 %add
+}
+
+define internal double @fn.half(i32 %n) #0 {
+entry:
+  %n.addr = alloca i32, align 4
+  store i32 %n, ptr %n.addr, align 4
+  %n1 = load i32, ptr %n.addr, align 4
+  %promote = sitofp i32 %n1 to double
+  %fdiv = fdiv double %promote, 2.000000e+00
+  ret double %fdiv
+}
+
+define internal void @fn.hello(ptr %who) #0 {
+entry:
+  %who.addr = alloca ptr, align 8
+  store ptr %who, ptr %who.addr, align 8
+  %who1 = load ptr, ptr %who.addr, align 8
+  %0 = call ptr @sa_str_concat(ptr @.str, ptr %who1)
+  call void @sa_print_string(ptr %0)
+  ret void
+}</code></pre>
+</div>
+<div class="pane" data-tab="recursão">
+<pre data-raw><code class="lang-ir">; fn int fact(int n) { if (n &lt;= 1) return 1; return n * fact(n - 1); }
+define internal i32 @fn.fact(i32 %n) #0 {
+entry:
+  %n.addr = alloca i32, align 4
+  store i32 %n, ptr %n.addr, align 4
+  %n1 = load i32, ptr %n.addr, align 4
+  %cmp = icmp sle i32 %n1, 1
+  br i1 %cmp, label %if.then, label %if.end
+if.then:                                          ; preds = %entry
+  ret i32 1                                       ; ramo terminado: sem br para if.end
+if.end:                                           ; preds = %entry
+  %n2 = load i32, ptr %n.addr, align 4
+  %n3 = load i32, ptr %n.addr, align 4
+  %sub = sub i32 %n3, 1
+  %call = call i32 @fn.fact(i32 %sub)
+  %mul = mul i32 %n2, %call
+  ret i32 %mul
+}</code></pre>
+</div>
+</div>
+
+<h2 id="cg-call" data-short="Chamadas e builtins">Chamadas, chamada como statement e builtins do LF2</h2>
+<pre data-raw><code class="lang-c">static LLVMValueRef lowerCall(LLVMBackendState *s, FunctionCall *call) {
+  if (call-&gt;builtin != BUILTIN_NONE) return lowerBuiltinCall(s, call);
+  VariableBinding *bd = lookupBinding(&amp;s-&gt;variables, call-&gt;identifier-&gt;name);
+  if (!bd || !bd-&gt;function || bd-&gt;function-&gt;declaration != call-&gt;declaration) { /* ICE */ return NULL; }
+  FunctionInfo *callee = bd-&gt;function;
+  LLVMValueRef args[64]; unsigned n = 0;             // (protótipo: malloc)
+  ParameterTail *p = callee-&gt;declaration-&gt;parameter_tail;
+  for (ArgumentTail *a = call-&gt;argument_tail; a; a = a-&gt;next, p = p-&gt;next) {
+    LLVMValueRef v = lowerExpression(s, a-&gt;expression);          // esquerda para direita
+    if (!v) return NULL;
+    args[n++] = convertValue(s, v, a-&gt;expression-&gt;inferred_type, p-&gt;parameter-&gt;type);  // multiply(3, 2.0)
+  }
+  const char *name = callee-&gt;declaration-&gt;type == TYPE_VOID ? "" : "call";   // void não pode ter nome!
+  return LLVMBuildCall2(s-&gt;builder, callee-&gt;type, callee-&gt;value, args, n, name);
+}
+static int lowerCallStatement(LLVMBackendState *s, Statement *st) {      // f(1);  valor descartado
+  return lowerCall(s, st-&gt;function_call) ? 0 : -1;
+}
+
+static LLVMValueRef lowerBuiltinCall(LLVMBackendState *s, FunctionCall *call) {
+  switch (call-&gt;builtin) {
+  case BUILTIN_READ_INT: {                 // int64 do runtime, truncado para int.bits
+    LLVMValueRef v = callRuntime(s, RUNTIME_READ_INT, NULL, 0);
+    return s-&gt;intType == s-&gt;i64Type ? v : LLVMBuildTrunc(s-&gt;builder, v, s-&gt;intType, "");
+  }
+  case BUILTIN_READ_ALL: return callRuntime(s, RUNTIME_READ_ALL, NULL, 0);
+  case BUILTIN_EXIT: {
+    LLVMValueRef st = lowerExpression(s, call-&gt;argument_tail-&gt;expression); if (!st) return NULL;
+    LLVMValueRef a[] = {intToRuntime(s, st)};
+    LLVMValueRef r = callRuntime(s, RUNTIME_EXIT, a, 1);
+    LLVMBuildUnreachable(s-&gt;builder);       // sa_exit é noreturn: o bloco TERMINA aqui
+    return r;
+  }
+  default: return NULL;
+  }
+}</code></pre>
+<div class="grid2">
+<pre data-raw><code class="lang-ir">; ... all = read_all(); print(all); exit(3); print(99);
+  %0 = call ptr @sa_read_all()
+  store ptr %0, ptr @g.all, align 8
+  %all = load ptr, ptr @g.all, align 8
+  call void @sa_print_string(ptr %all)
+  call void @sa_exit(i64 3)
+  unreachable
+
+after.return:                                     ; No predecessors!
+  call void @sa_print_int(i64 99)
+  ret i32 0</code></pre>
+<div class="callout lesson"><b>Lição do LF2 (commit 072071f)</b>
+Um programa cujo <b>último</b> statement é <code>exit(n)</code> deixava o bloco fechado por <code>unreachable</code>, e o <code>ret i32 0</code> do <code>sa_main</code> caía depois dele: IR inválido. A correção foi chamar <code>ensureOpenBlock</code> também no fim de <code>llvmLowerStatements</code>, antes do <code>ret</code>.</div>
+</div>
+<div class="callout tip"><b>Funções aninhadas que usam variáveis de fora (lambda lifting)</b>
+O protótipo permite <code>fn int outer(int a) { var int x; fn int inner(int b) { x = x + b; return x + a; } ... }</code>. Cada variável capturada vira um parâmetro <code>ptr nonnull</code> escondido no fim da lista, e quem chama passa o endereço do slot (<code>call @fn.outer.inner(i32 5, ptr %x, ptr %a.addr)</code>). Uma função que chama uma irmã capturadora herda as capturas dela. Isso é a parte <b>mais complexa</b> do lowering e não tem relação com aprender back-end. <b>Na v1, proíba no semântico</b> que uma função aninhada use locais de fora (ou proíba funções aninhadas). Está no capítulo 11 para depois.</div>
+
+<h2 id="cg-str" data-short="Strings">Strings: literais, concatenação e comparação</h2>
+<pre data-raw><code class="lang-c">// literal: tire as aspas (o lexer guarda o token com elas; não há escapes); "" -&gt; @.str.empty;
+// senão procure no pool (um mesmo texto vira um único global) e crie se for novo:
+LLVMValueRef k = LLVMConstStringInContext2(s-&gt;context, text, len, 0 /* 0 = ADICIONA o NUL */);
+LLVMValueRef g = LLVMAddGlobal(s-&gt;module, LLVMTypeOf(k), ".str");
+LLVMSetInitializer(g, k);
+LLVMSetGlobalConstant(g, 1);
+LLVMSetLinkage(g, LLVMPrivateLinkage);            // nem vira símbolo no .o
+LLVMSetUnnamedAddress(g, LLVMGlobalUnnamedAddr);  // o endereço não importa: pode ser mesclado
+LLVMSetAlignment(g, 1);
+// o VALOR do literal é o próprio global (um ptr). Com ponteiros opacos não precisa de GEP.
+// (atalho para a v1: LLVMBuildGlobalString(b, text, ".str"), que exige o builder dentro de uma função)
+
+// concatenação, em lowerAdditive, quando o tipo parcial é string e o operador é '+':
+LLVMValueRef a[] = { toStringValue(s, left, leftType), toStringValue(s, right, tail-&gt;term-&gt;inferred_type) };
+return callRuntime(s, RUNTIME_STR_CONCAT, a, 2);
+// toStringValue: int -&gt; sa_int_to_str(sext i64), double -&gt; sa_double_to_str, string -&gt; ele mesmo</code></pre>
+<div class="tabs">
+<div class="pane" data-tab="fonte">
+<pre data-raw><code class="lang-sa">var string s;
+s = "hi";
+s = s + " n=" + 42;
+print(s);          // hi n=42
+print(s == "hi");  // 0
+print("hi");       // hi</code></pre>
+</div>
+<div class="pane" data-tab="IR">
+<pre data-raw><code class="lang-ir">@g.s = internal global ptr @.str.empty
+@.str.empty = private unnamed_addr constant [1 x i8] zeroinitializer
+@.str = private unnamed_addr constant [3 x i8] c"hi\00", align 1
+@.str.1 = private unnamed_addr constant [4 x i8] c" n=\00", align 1
+
+define i32 @sa_main() {
+entry:
+  store ptr @.str, ptr @g.s, align 8
+  %s = load ptr, ptr @g.s, align 8
+  %0 = call ptr @sa_str_concat(ptr %s, ptr @.str.1)
+  %1 = call ptr @sa_int_to_str(i64 42)
+  %2 = call ptr @sa_str_concat(ptr %0, ptr %1)
+  store ptr %2, ptr @g.s, align 8
+  %s1 = load ptr, ptr @g.s, align 8
+  call void @sa_print_string(ptr %s1)
+  %s2 = load ptr, ptr @g.s, align 8
+  %3 = call i64 @sa_str_compare(ptr %s2, ptr @.str)       ; "hi" reaproveitado do pool
+  %cmp = icmp eq i64 %3, 0
+  %bool = zext i1 %cmp to i32
+  %4 = sext i32 %bool to i64
+  call void @sa_print_int(i64 %4)
+  call void @sa_print_string(ptr @.str)                    ; a mesma constante de novo
+  ret i32 0
+}</code></pre>
+</div>
+</div>
+<p><b>Memória:</b> as strings criadas por concatenação, conversão e <code>read_all</code> são alocadas no heap pelo runtime e <b>nunca liberadas</b> (limitação conhecida C1). Para um compilador de estudo, tudo bem; os testes sanitizados suprimem esse vazamento.</p>
+
+<h2 id="cg-main" data-short="sa_main e verify">Fechando o módulo: <code>sa_main</code>, verificação e emissão</h2>
+<div class="grid2">
+<pre data-raw><code class="lang-c">static int llvmLower(void *opaque, Program *program) {
+  LLVMBackendState *s = opaque;
+  LLVMTypeRef t = LLVMFunctionType(s-&gt;i32Type, NULL, 0, 0);       // i32 ()
+  LLVMValueRef fn = LLVMAddFunction(s-&gt;module, "sa_main", t);     // externa: o runtime chama
+  LLVMBasicBlockRef body = LLVMAppendBasicBlockInContext(s-&gt;context, fn, "entry");
+  LLVMPositionBuilderAtEnd(s-&gt;builder, body);
+  FunctionContext outer;
+  llvmEnterFunction(s, fn, body, NULL, /*globalScope=*/1, &amp;outer);
+  int status = llvmLowerStatements(s, program);   // termina com ensureOpenBlock
+  llvmLeaveFunction(s, &amp;outer);
+  if (status != 0) return -1;
+  LLVMBuildRet(s-&gt;builder, LLVMConstInt(s-&gt;i32Type, 0, 0));
+  return verifyModule(s, "after lowering");
+}
+
+static int verifyModule(LLVMBackendState *s, const char *when) {
+  char *msg = NULL;
+  if (LLVMVerifyModule(s-&gt;module, LLVMReturnStatusAction, &amp;msg)) {
+    reportError("CodeGen", "internal compiler error: invalid LLVM module %s:\n%s", when, msg);
+    LLVMDisposeMessage(msg); return -1;
+  }
+  LLVMDisposeMessage(msg);   // mesmo no sucesso pode ser uma string alocada
+  return 0;
+}</code></pre>
+<div>
+<table>
+<tr><th>Mensagem do verificador</th><th>Causa típica</th></tr>
+<tr><td>Basic Block … does not have terminator!</td><td>esqueceu <code>br</code>/<code>ret</code> (fim de ramo, fim de função)</td></tr>
+<tr><td>Terminator found in the middle of a basic block!</td><td>emitiu código depois de <code>br</code>/<code>ret</code> (falta o <code>ensureOpenBlock</code>)</td></tr>
+<tr><td>PHI node entries do not match predecessors!</td><td>bloco errado no phi (use o bloco onde cada lado TERMINOU)</td></tr>
+<tr><td>Call parameter type does not match function signature!</td><td>esqueceu <code>sext</code>/<code>sitofp</code></td></tr>
+<tr><td>Stored value type does not match pointer operand type!</td><td>store de i32 num slot de double (faltou promover)</td></tr>
+<tr><td>Instruction does not dominate all uses!</td><td>valor criado num ramo e usado em outro: use alloca</td></tr>
+<tr><td>assert / crash em <code>%call = call void</code></td><td>deu nome a uma chamada void: passe <code>""</code></td></tr>
+</table>
+<p>Ordem de destruição: builders e DIBuilder antes do módulo, o módulo antes do contexto, e o <b>contexto por último</b>, porque ele é dono de todos os tipos e constantes.</p>
+</div>
+</div>
+
+<h2 id="cg-inv" data-short="10 invariantes">As 10 invariantes (imprima e cole na tela)</h2>
+<div class="grid2">
+<ol>
+<li>Todo bloco básico termina com <b>exatamente um</b> terminador (<code>br</code>, <code>ret</code>, <code>unreachable</code>) e não há nada depois dele.</li>
+<li>O bloco de entrada é o primeiro e não tem predecessores. Os allocas vão nele.</li>
+<li>Todo valor usado precisa dominar o seu uso. Variáveis em alloca contornam isso; só phis e temporários exigem cuidado.</li>
+<li>Phi: no topo do bloco, uma entrada por predecessor, com o bloco predecessor <i>real</i>.</li>
+<li>Os tipos precisam bater exatamente (<code>i32</code> vs <code>i64</code>: sext/trunc; int vs double: sitofp; argumentos vs assinatura). <b>O LLVM não faz conversão implícita.</b></li>
+</ol>
+<ol start="6">
+<li>Uma chamada <code>void</code> não tem nome.</li>
+<li>Ponteiros opacos: informe o tipo no <code>load</code>, no <code>call</code> e no <code>alloca</code>.</li>
+<li>UB nas instruções: <code>sdiv</code>/<code>srem</code> por 0 e INT_MIN/-1; overflow com <code>nsw</code> vira poison; shift maior ou igual à largura.</li>
+<li>Verifique o módulo depois de gerar. Sempre.</li>
+<li>O front-end decide os tipos; o back-end só lê.</li>
+</ol>
+</div>
+
+<h2 id="cg-textual" data-short="Alternativa: .ll texto">Alternativa: sem a biblioteca, emitindo <code>.ll</code> em texto</h2>
+<p>Você pode escrever o IR com <code>fprintf</code> e deixar o clang compilar. A estrutura do lowering é <b>idêntica</b>: cada <code>LLVMBuild*</code> vira um <code>fprintf</code>.</p>
+<div class="grid2">
+<pre data-raw><code class="lang-sh">./mycc prog.code &gt; prog.ll
+clang prog.ll librt.a -o prog                        # ou: llc-19 -filetype=obj prog.ll &amp;&amp; cc prog.o librt.a
+opt-19 -passes=verify prog.ll -disable-output        # verificar
+opt-19 -S -passes='default&lt;O2&gt;' prog.ll -o prog.opt.ll   # otimizar e comparar</code></pre>
+<pre data-raw><code class="lang-ir">; var int a; a = 7; print(a / 2);   (emissor à mão)
+@g.a = internal global i32 0
+define i32 @sa_main() {
+entry:
+  store i32 7, ptr @g.a
+  %t1 = load i32, ptr @g.a
+  %t2 = sdiv i32 %t1, 2
+  %t3 = sext i32 %t2 to i64
+  call void @sa_print_int(i64 %t3)
+  ret i32 0
+}
+declare void @sa_print_int(i64)</code></pre>
+</div>
+<table>
+<tr><th></th><th>Biblioteca LLVM-C</th><th><code>.ll</code> textual</th></tr>
+<tr><td>Setup</td><td>precisa de <code>llvm-19-dev</code> e linkar libs grandes</td><td>só o <code>clang</code> na hora de rodar; o compilador é C puro</td></tr>
+<tr><td>Erros</td><td>verificador dentro do processo; <code>LLVMValueRef</code> mais ou menos tipado</td><td>erros só quando o clang/llc lê o arquivo (linhas do .ll)</td></tr>
+<tr><td>Nomes</td><td>únicos automaticamente</td><td>você controla contadores (<code>%t12</code>; nomes sem nome como <code>%0</code> precisam ser sequenciais sem buracos)</td></tr>
+<tr><td>Allocas no entry</td><td>2º builder</td><td>bufferizar o corpo numa string e imprimir os allocas primeiro</td></tr>
+<tr><td>Constantes double</td><td><code>LLVMConstReal</code></td><td>imprimir em hex: <code>0x%016llX</code> dos bits</td></tr>
+<tr><td>Valor didático</td><td>aprende a API (é o que o protótipo usa)</td><td>aprende a <b>linguagem do IR</b> em si, a mais fácil de ler e diferenciar</td></tr>
+</table>
+<div class="callout tip"><b>Recomendação para a viagem</b>
+Vá direto de <b>LLVM-C</b>, porque o protótipo e o capítulo 11 seguem esse caminho, mas emita <code>.ll</code> com <code>LLVMPrintModuleToFile</code> e linke com <code>clang prog.ll librt.a</code>. Isso dispensa TargetMachine, triple e emissão de <code>.o</code> no começo. Se a instalação do <code>llvm-19-dev</code> der problema no notebook, o caminho textual funciona só com o clang.</div>
+
+<div class="quiz" data-answer="c"><div class="q">No <code>for (i = 0; i &lt; n; i = i + 1) { if (x) continue; ... }</code>, para onde o <code>continue</code> deve saltar?</div>
+<label><input type="radio" value="a"> <code>for.cond</code>, porque é lá que se decide se o loop continua</label>
+<label><input type="radio" value="b"> <code>for.end</code></label>
+<label><input type="radio" value="c"> <code>for.step</code>, que roda o <code>i = i + 1</code> e depois salta para <code>for.cond</code></label>
+<div class="why">Se saltar direto para <code>for.cond</code>, o passo não roda e o loop pode ficar infinito. Por isso <code>lowerFor</code> passa <code>stepB</code> como alvo de continue para <code>lowerLoopBody</code>.</div></div>
+
+<div class="quiz" data-answer="a"><div class="q">No <code>&amp;&amp;</code> com phi, por que o protótipo guarda <code>leftEnd = LLVMGetInsertBlock(builder)</code> <i>depois</i> de gerar o lado esquerdo?</div>
+<label><input type="radio" value="a"> Porque o lado esquerdo pode ter criado blocos novos (um <code>&amp;&amp;</code> aninhado, uma guarda de divisão), e o predecessor real de <code>logic.end</code> é o bloco onde ele terminou</label>
+<label><input type="radio" value="b"> Porque o LLVM exige que o phi aponte para o bloco de entrada da função</label>
+<label><input type="radio" value="c"> Só por estética no IR impresso</label>
+<div class="why">Em <code>(a / b &gt; 0) &amp;&amp; c</code>, a esquerda termina em <code>div.ok</code>, e não no bloco onde a expressão começou. Um phi com o bloco errado dá "PHI node entries do not match predecessors!". A versão com alloca evita isso por completo.</div></div>
+
+<div class="quiz" data-answer="b"><div class="q"><code>print(1 + 2 * 3)</code> em -O0 gera <code>call @sa_print_int(i64 7)</code>, sem nenhum <code>add</code>/<code>mul</code>. Por quê?</div>
+<label><input type="radio" value="a"> O <code>-O0</code> do protótipo roda o passe instcombine</label>
+<label><input type="radio" value="b"> O IRBuilder dobra constantes: <code>LLVMBuildMul</code> com dois operandos constantes já devolve uma constante</label>
+<label><input type="radio" value="c"> O semântico calcula as expressões constantes</label>
+<div class="why">É o "constant folding" do IRBuilder, que é gratuito. Para testar o código de execução de verdade, use valores desconhecidos em tempo de compilação, como <code>read_int()</code>, parâmetros ou globais.</div></div>
+</section>
