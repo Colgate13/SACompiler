@@ -29,6 +29,8 @@ static const char *typeName(Type type) {
     return "double";
   case TYPE_STRING:
     return "string";
+  case TYPE_VOID:
+    return "void";
   default:
     return "unknown";
   }
@@ -52,6 +54,14 @@ static const char *statementKindName(const Statement *statement) {
     return "return statement";
   case CALL_STATEMENT:
     return "call statement";
+  case WHILE_STATEMENT:
+    return "while statement";
+  case FOR_STATEMENT:
+    return "for statement";
+  case BREAK_STATEMENT:
+    return "break statement";
+  case CONTINUE_STATEMENT:
+    return "continue statement";
   default:
     return "statement";
   }
@@ -298,6 +308,10 @@ static NOINLINE VariableBinding *lookupBinding(VariableScope *scope,
 }
 
 void llvmLowerDispose(LLVMBackendState *state) {
+  free(state->loops);
+  state->loops = NULL;
+  state->loopCount = 0;
+  state->loopCapacity = 0;
   for (int i = 0; i < state->functionCount; i++) {
     free(state->functions[i]->captures);
     free(state->functions[i]->symbol);
@@ -340,6 +354,8 @@ static LLVMTypeRef llvmType(LLVMBackendState *state, Type type) {
     return state->intType;
   case TYPE_DOUBLE:
     return state->doubleType;
+  case TYPE_VOID: // function return type only
+    return LLVMVoidTypeInContext(state->context);
   default:
     return state->stringType;
   }
@@ -365,6 +381,9 @@ static NOINLINE LLVMValueRef zeroValue(LLVMBackendState *state, Type type) {
 
 // DWARF type of a language type (-g)
 static NOINLINE LLVMMetadataRef debugType(LLVMBackendState *state, Type type) {
+  if (type == TYPE_VOID) {
+    return NULL; // a DWARF subroutine type with no return type
+  }
   if (state->diTypes[type] != NULL) {
     return state->diTypes[type];
   }
@@ -1004,8 +1023,58 @@ static NOINLINE LLVMValueRef lowerRelationalBit(LLVMBackendState *state,
   return lowerRelational(state, expression, left, right);
 }
 
+static LLVMValueRef lowerCondition(LLVMBackendState *state,
+                                   Expression *expression);
+static LLVMBasicBlockRef appendBlock(LLVMBackendState *state, const char *name);
+static void continueIn(LLVMBackendState *state, LLVMBasicBlockRef block);
+
+// `left && right` / `left || right` as an i1, short-circuit (SEM#020: both
+// sides are ints, tested against 0):
+//
+//   <left>   br i1 %l, %logic.rhs, %logic.end   (|| swaps the targets)
+// logic.rhs: <right>  br %logic.end
+// logic.end: %v = phi i1 [ false (&&) / true (||), <left> ], [ %r, <right> ]
+//
+// The right side is not evaluated when the left side decides the result.
+static NOINLINE LLVMValueRef lowerLogicalBit(LLVMBackendState *state,
+                                             LogicalExpression *logical) {
+  LLVMValueRef left = lowerCondition(state, logical->left);
+  if (left == NULL) {
+    return NULL;
+  }
+  int isAnd = logical->logical_operator == LOGICAL_AND;
+  LLVMBasicBlockRef leftEnd = LLVMGetInsertBlock(state->builder);
+  LLVMBasicBlockRef rightBlock = appendBlock(state, "logic.rhs");
+  LLVMBasicBlockRef endBlock = appendBlock(state, "logic.end");
+  if (isAnd) {
+    LLVMBuildCondBr(state->builder, left, rightBlock, endBlock);
+  } else {
+    LLVMBuildCondBr(state->builder, left, endBlock, rightBlock);
+  }
+
+  continueIn(state, rightBlock);
+  LLVMValueRef right = lowerCondition(state, logical->right);
+  if (right == NULL) {
+    return NULL;
+  }
+  LLVMBasicBlockRef rightEnd = LLVMGetInsertBlock(state->builder);
+  LLVMBuildBr(state->builder, endBlock);
+
+  continueIn(state, endBlock);
+  LLVMTypeRef bitType = LLVMInt1TypeInContext(state->context);
+  LLVMValueRef phi = LLVMBuildPhi(state->builder, bitType, "logic");
+  LLVMValueRef values[] = {LLVMConstInt(bitType, isAnd ? 0 : 1, 0), right};
+  LLVMBasicBlockRef blocks[] = {leftEnd, rightEnd};
+  LLVMAddIncoming(phi, values, blocks, 2);
+  return phi;
+}
+
 static LLVMValueRef lowerExpression(LLVMBackendState *state,
                                     Expression *expression) {
+  if (expression->logical != NULL) {
+    LLVMValueRef bit = lowerLogicalBit(state, expression->logical);
+    return bit != NULL ? boolToInt(state, bit) : NULL;
+  }
   if (expression->operator_relational == NULL) {
     return lowerArithmetic(state, expression->arithmetic_expression);
   }
@@ -1013,11 +1082,14 @@ static LLVMValueRef lowerExpression(LLVMBackendState *state,
   return bit != NULL ? boolToInt(state, bit) : NULL;
 }
 
-// The condition of an `if` as an i1: a comparison is branched on directly,
-// any other `int` expression is true when it is not 0 (SEM#003 guarantees
-// the type is `int`)
+// The condition of an `if` or a loop as an i1: a comparison or a logical
+// expression is branched on directly, any other `int` expression is true
+// when it is not 0 (SEM#003 guarantees the type is `int`)
 static NOINLINE LLVMValueRef lowerCondition(LLVMBackendState *state,
                                             Expression *expression) {
+  if (expression->logical != NULL) {
+    return lowerLogicalBit(state, expression->logical);
+  }
   if (expression->operator_relational != NULL) {
     return lowerRelationalBit(state, expression);
   }
@@ -1064,9 +1136,8 @@ static NOINLINE int lowerPrint(LLVMBackendState *state, Statement *statement) {
   return 0;
 }
 
-static NOINLINE int lowerAssignment(LLVMBackendState *state,
-                                    Statement *statement) {
-  Assignment *assignment = statement->assignment;
+static NOINLINE int lowerAssignmentNode(LLVMBackendState *state,
+                                        Assignment *assignment) {
   VariableBinding *binding = findVariable(state, assignment->identifier);
   if (binding == NULL) {
     return -1;
@@ -1080,6 +1151,10 @@ static NOINLINE int lowerAssignment(LLVMBackendState *state,
                        assignment->target_type);
   LLVMBuildStore(state->builder, value, binding->storage);
   return 0;
+}
+
+static int lowerAssignment(LLVMBackendState *state, Statement *statement) {
+  return lowerAssignmentNode(state, statement->assignment);
 }
 
 // A block opens a scope: its variables are locals of the enclosing function
@@ -1212,6 +1287,124 @@ static NOINLINE int lowerIf(LLVMBackendState *state, Statement *statement) {
     ifStatement = elseStatement->if_statement;
   }
   continueIn(state, merge);
+  return 0;
+}
+
+// Targets of break and continue in the innermost loop being lowered
+static NOINLINE void pushLoop(LLVMBackendState *state,
+                              LLVMBasicBlockRef breakBlock,
+                              LLVMBasicBlockRef continueBlock) {
+  if (state->loopCount == state->loopCapacity) {
+    state->loopCapacity =
+        state->loopCapacity == 0 ? 8 : state->loopCapacity * 2;
+    state->loops = checkedRealloc(state->loops, (size_t)state->loopCapacity *
+                                                    sizeof(LoopTarget));
+  }
+  state->loops[state->loopCount++] =
+      (LoopTarget){.breakBlock = breakBlock, .continueBlock = continueBlock};
+}
+
+// The body of a loop: a scope of its own like an if branch, with break and
+// continue bound to the loop. Falls through to `next` (the condition of a
+// while, the step of a for).
+static NOINLINE int lowerLoopBody(LLVMBackendState *state, Statement *body,
+                                  LLVMBasicBlockRef exit,
+                                  LLVMBasicBlockRef next) {
+  pushLoop(state, exit, next);
+  int status = lowerBranch(state, body, next);
+  state->loopCount--;
+  return status;
+}
+
+// while (cond) body:
+//
+//   br %while.cond
+// while.cond: <cond>  br i1 %c, %while.body, %while.end
+// while.body: <body>  br %while.cond       (continue: br %while.cond)
+// while.end:                               (break: br %while.end)
+static NOINLINE int lowerWhile(LLVMBackendState *state, Statement *statement) {
+  WhileStatement *loop = statement->while_statement;
+  LLVMBasicBlockRef condBlock = appendBlock(state, "while.cond");
+  LLVMBasicBlockRef bodyBlock = appendBlock(state, "while.body");
+  LLVMBasicBlockRef endBlock = appendBlock(state, "while.end");
+  LLVMBuildBr(state->builder, condBlock);
+
+  continueIn(state, condBlock);
+  LLVMValueRef condition = lowerCondition(state, loop->expression);
+  if (condition == NULL) {
+    return -1;
+  }
+  LLVMBuildCondBr(state->builder, condition, bodyBlock, endBlock);
+
+  continueIn(state, bodyBlock);
+  if (lowerLoopBody(state, loop->body, endBlock, condBlock) != 0) {
+    return -1;
+  }
+  continueIn(state, endBlock);
+  return 0;
+}
+
+// for (init; cond; step) body:
+//
+//   <init>  br %for.cond
+// for.cond: <cond>  br i1 %c, %for.body, %for.end   (no cond: br %for.body)
+// for.body: <body>  br %for.step           (continue: br %for.step)
+// for.step: <step>  br %for.cond
+// for.end:                                 (break: br %for.end)
+static NOINLINE int lowerFor(LLVMBackendState *state, Statement *statement) {
+  ForStatement *loop = statement->for_statement;
+  if (loop->init != NULL && lowerAssignmentNode(state, loop->init) != 0) {
+    return -1;
+  }
+  LLVMBasicBlockRef condBlock = appendBlock(state, "for.cond");
+  LLVMBasicBlockRef bodyBlock = appendBlock(state, "for.body");
+  LLVMBasicBlockRef stepBlock = appendBlock(state, "for.step");
+  LLVMBasicBlockRef endBlock = appendBlock(state, "for.end");
+  LLVMBuildBr(state->builder, condBlock);
+
+  continueIn(state, condBlock);
+  if (loop->condition != NULL) {
+    setDebugLocation(state, loop->condition->location);
+    LLVMValueRef condition = lowerCondition(state, loop->condition);
+    if (condition == NULL) {
+      return -1;
+    }
+    LLVMBuildCondBr(state->builder, condition, bodyBlock, endBlock);
+  } else {
+    LLVMBuildBr(state->builder, bodyBlock);
+  }
+
+  continueIn(state, bodyBlock);
+  if (lowerLoopBody(state, loop->body, endBlock, stepBlock) != 0) {
+    return -1;
+  }
+
+  continueIn(state, stepBlock);
+  if (loop->step != NULL) {
+    setDebugLocation(state, statement->location);
+    if (lowerAssignmentNode(state, loop->step) != 0) {
+      return -1;
+    }
+  }
+  LLVMBuildBr(state->builder, condBlock);
+  continueIn(state, endBlock);
+  return 0;
+}
+
+// break / continue: a branch to the innermost loop's exit or next iteration
+// (SEM#019 guarantees there is one). The statements after it in the same
+// block are dead code (ensureOpenBlock).
+static NOINLINE int lowerJump(LLVMBackendState *state, Statement *statement) {
+  if (state->loopCount == 0) {
+    codegenError(statement->location,
+                 "internal compiler error: %s outside of a loop",
+                 statementKindName(statement));
+    return -1;
+  }
+  const LoopTarget *loop = &state->loops[state->loopCount - 1];
+  LLVMBuildBr(state->builder, statement->type == BREAK_STATEMENT
+                                  ? loop->breakBlock
+                                  : loop->continueBlock);
   return 0;
 }
 
@@ -1360,6 +1553,11 @@ static void scanArithmetic(FreeScan *scan, ArithmeticExpression *arithmetic) {
 }
 
 static void scanExpression(FreeScan *scan, Expression *expression) {
+  if (expression->logical != NULL) {
+    scanExpression(scan, expression->logical->left);
+    scanExpression(scan, expression->logical->right);
+    return;
+  }
   scanArithmetic(scan, expression->arithmetic_expression);
   if (expression->operator_relational != NULL) {
     scanArithmetic(scan,
@@ -1441,12 +1639,33 @@ static void scanStatement(FreeScan *scan, Statement *statement) {
     scanNested(scan, statement->function_declaration);
     break;
   case RETURN_STATEMENT:
-    scanExpression(scan, statement->return_statement->expression);
+    if (statement->return_statement->expression != NULL) {
+      scanExpression(scan, statement->return_statement->expression);
+    }
     break;
   case CALL_STATEMENT:
     scanCall(scan, statement->function_call);
     break;
-  default:
+  case WHILE_STATEMENT:
+    scanExpression(scan, statement->while_statement->expression);
+    scanScoped(scan, statement->while_statement->body);
+    break;
+  case FOR_STATEMENT: {
+    ForStatement *loop = statement->for_statement;
+    Assignment *parts[] = {loop->init, loop->step};
+    for (int i = 0; i < 2; i++) {
+      if (parts[i] != NULL) {
+        addFreeName(scan, parts[i]->identifier->name, NULL);
+        scanExpression(scan, parts[i]->expression);
+      }
+    }
+    if (loop->condition != NULL) {
+      scanExpression(scan, loop->condition);
+    }
+    scanScoped(scan, loop->body);
+    break;
+  }
+  default: // break, continue
     break;
   }
 }
@@ -1597,8 +1816,10 @@ static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call) {
   for (unsigned i = 0; i < callee->captureCount; i++) {
     arguments[index++] = capturePointer(state, callee->captures[i].origin);
   }
+  // A void call has no value, so no name
+  const char *name = callee->declaration->type == TYPE_VOID ? "" : "call";
   LLVMValueRef result = LLVMBuildCall2(state->builder, callee->type,
-                                       callee->value, arguments, count, "call");
+                                       callee->value, arguments, count, name);
   free(arguments);
   return result;
 }
@@ -1612,6 +1833,10 @@ static NOINLINE int lowerCallStatement(LLVMBackendState *state,
 // (target_type, int -> double)
 static NOINLINE int lowerReturn(LLVMBackendState *state, Statement *statement) {
   Return *ret = statement->return_statement;
+  if (ret->expression == NULL) { // `return;` in a void function (SEM#021)
+    LLVMBuildRetVoid(state->builder);
+    return 0;
+  }
   LLVMValueRef value = lowerExpression(state, ret->expression);
   if (value == NULL) {
     return -1;
@@ -1840,9 +2065,14 @@ static NOINLINE int lowerFunctionBody(LLVMBackendState *state,
   int status =
       lowerStatementList(state, info->declaration->block->statement_tail);
   if (status == 0 && !blockIsTerminated(state)) {
-    // SEM#016: every path returns, so the end of the body is unreachable
-    // (an if.end that no branch reaches, or code after a return)
-    LLVMBuildUnreachable(state->builder);
+    if (info->declaration->type == TYPE_VOID) {
+      // A void function may fall off its end
+      LLVMBuildRetVoid(state->builder);
+    } else {
+      // SEM#016: every path returns, so the end of the body is unreachable
+      // (an if.end that no branch reaches, or code after a return)
+      LLVMBuildUnreachable(state->builder);
+    }
   }
   if (status == 0 && subprogram != NULL && info->captureCount > 0) {
     debugCaptures(state, info, subprogram, LLVMGetFirstInstruction(entry));
@@ -1898,6 +2128,13 @@ static int lowerStatement(LLVMBackendState *state, Statement *statement) {
     return lowerReturn(state, statement);
   case CALL_STATEMENT:
     return lowerCallStatement(state, statement);
+  case WHILE_STATEMENT:
+    return lowerWhile(state, statement);
+  case FOR_STATEMENT:
+    return lowerFor(state, statement);
+  case BREAK_STATEMENT:
+  case CONTINUE_STATEMENT:
+    return lowerJump(state, statement);
   default:
     codegenError(statement->location, "internal compiler error: unknown %s",
                  statementKindName(statement));

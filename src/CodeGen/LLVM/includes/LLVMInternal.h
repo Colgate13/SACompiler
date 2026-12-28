@@ -118,6 +118,12 @@ typedef struct FunctionContext {
   FunctionInfo *info;      // user function being lowered (NULL for sa_main)
 } FunctionContext;
 
+// Where break and continue go in a loop being lowered
+typedef struct LoopTarget {
+  LLVMBasicBlockRef breakBlock;    // while.end / for.end
+  LLVMBasicBlockRef continueBlock; // while.cond / for.step
+} LoopTarget;
+
 // One entry of the string literal pool: the bytes between the quotes and
 // the private constant that holds them (NULL marks a free slot)
 typedef struct StringLiteral {
@@ -149,6 +155,12 @@ typedef struct LLVMBackendState {
 
   // Variables in scope at the point being lowered
   VariableScope variables;
+
+  // Loops around the statement being lowered, innermost last (owned). A
+  // function nested in a loop never uses its entries (SEM#019).
+  LoopTarget *loops;
+  int loopCount;
+  int loopCapacity;
 
   // Every user function lowered so far (owned; freed by llvmLowerDispose)
   FunctionInfo **functions;
