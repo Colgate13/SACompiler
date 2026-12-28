@@ -368,7 +368,7 @@ IfStatement *createIfStatement(Location *location, Expression *expression,
 /**
  * @PrintStatement
  */
-PrintStatement *createPrintStatement(Location *location,
+PrintStatement *createPrintStatement(Location *location, PrintKind kind,
                                      Expression *expression) {
   PrintStatement *ps = malloc(sizeof(PrintStatement));
 
@@ -378,6 +378,7 @@ PrintStatement *createPrintStatement(Location *location,
   }
 
   ps->location = location;
+  ps->kind = kind;
   ps->expression = expression;
   return ps;
 }
@@ -705,6 +706,7 @@ FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
   functionCall->identifier = identifier;
   functionCall->argument_tail = argumentTail;
   functionCall->declaration = NULL;
+  functionCall->builtin = BUILTIN_NONE;
 
   return functionCall;
 }

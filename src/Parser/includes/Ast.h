@@ -30,7 +30,7 @@ VariableDeclaration *createVariableDeclaration(Location *location, Type type,
                                                Identifier *identifier);
 Assignment *createAssignment(Location *location, Identifier *identifier,
                              Expression *expression);
-PrintStatement *createPrintStatement(Location *location,
+PrintStatement *createPrintStatement(Location *location, PrintKind kind,
                                      Expression *expression);
 IfStatement *createIfStatement(Location *location, Expression *expression,
                                Statement *statement, Statement *elseStatement);

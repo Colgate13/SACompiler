@@ -142,6 +142,12 @@ cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
   }
   if (fc->declaration != NULL) {
     addType(jsonFc, "ReturnType", fc->declaration->type);
+  } else if (fc->builtin != BUILTIN_NONE) {
+    cJSON_AddBoolToObject(jsonFc, "Builtin", 1);
+    addType(jsonFc, "ReturnType",
+            fc->builtin == BUILTIN_READ_INT   ? TYPE_INT
+            : fc->builtin == BUILTIN_READ_ALL ? TYPE_STRING
+                                              : TYPE_VOID);
   }
   cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
 
@@ -311,6 +317,10 @@ cJSON *AstConsumerPrintStatement(PrintStatement *ps) {
   }
 
   cJSON *jsonPs = cJSON_CreateObject();
+  cJSON_AddStringToObject(jsonPs, "Keyword",
+                          ps->kind == PRINT_KIND_WRITE    ? "write"
+                          : ps->kind == PRINT_KIND_EPRINT ? "eprint"
+                                                          : "print");
   cJSON_AddItemToObject(jsonPs, "Expression",
                         AstConsumerExpression(ps->expression));
   cJSON_AddItemToObject(jsonPs, "Location", checkLocation(ps->location));

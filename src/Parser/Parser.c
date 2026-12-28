@@ -9,9 +9,9 @@
 #include "./includes/Parser.h"
 #include "./includes/Utils.h"
 
-const char *keywords[] = {"var",    "print", "if",       "int",    "double",
-                          "string", "else",  "fn",       "return", "while",
-                          "for",    "break", "continue", "void"};
+const char *keywords[] = {
+    "var",    "print", "if",  "int",   "double",   "string", "else",  "fn",
+    "return", "while", "for", "break", "continue", "void",   "write", "eprint"};
 
 // Keywords are lexed as identifiers: a declaration name must not be one, or
 // the name could never be used (`var int if;`, `fn int print(...)`)
@@ -285,10 +285,15 @@ static Statement *ParserStatementUnguarded(Parser *parser,
         start, isBreak ? BREAK_STATEMENT : CONTINUE_STATEMENT, NULL, NULL);
   }
 
-  else if (tokenValueIs(parser, keywords[PRINT])) {
+  else if (tokenValueIs(parser, keywords[PRINT]) ||
+           tokenValueIs(parser, keywords[WRITE]) ||
+           tokenValueIs(parser, keywords[EPRINT])) {
+    const char *keyword = tokenValueIs(parser, keywords[WRITE])    ? "write"
+                          : tokenValueIs(parser, keywords[EPRINT]) ? "eprint"
+                                                                   : "print";
     Statement *statement =
         createStatement_PrintStatement(start, ParserPrintStatement(parser));
-    expectSemicolon(parser, "print");
+    expectSemicolon(parser, keyword);
     return statement;
   }
 
@@ -336,7 +341,8 @@ static Statement *ParserStatementUnguarded(Parser *parser,
     static char message[200];
     snprintf(
         message, sizeof(message),
-        "Unexpected '%s': expected a statement (var, print, if, while, for, "
+        "Unexpected '%s': expected a statement (var, print, write, eprint, if, "
+        "while, for, "
         "break, continue, fn, return, assignment, function call or block)\n",
         parser->token.value);
     parserError(parser, message);
@@ -354,6 +360,12 @@ Statement *ParserStatement(Parser *parser, unsigned int notNextToken) {
  * @details Implements <print_statement>
  */
 PrintStatement *ParserPrintStatement(Parser *parser) {
+  PrintKind kind = tokenValueIs(parser, keywords[WRITE])    ? PRINT_KIND_WRITE
+                   : tokenValueIs(parser, keywords[EPRINT]) ? PRINT_KIND_EPRINT
+                                                            : PRINT_KIND_PRINT;
+  const char *keyword = kind == PRINT_KIND_WRITE    ? "write"
+                        : kind == PRINT_KIND_EPRINT ? "eprint"
+                                                    : "print";
   controlNextToken(parser);
   logToken(parser);
 
@@ -361,7 +373,7 @@ PrintStatement *ParserPrintStatement(Parser *parser) {
 
     Location *location = cl(parser);
     PrintStatement *printStatement =
-        createPrintStatement(location, ParserExpression(parser));
+        createPrintStatement(location, kind, ParserExpression(parser));
 
     if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") == 0) {
       controlNextToken(parser);
@@ -371,7 +383,9 @@ PrintStatement *ParserPrintStatement(Parser *parser) {
       parserError(parser, "Expected )\n");
     }
   } else {
-    parserError(parser, "Expected ( after print\n");
+    static char message[64];
+    snprintf(message, sizeof(message), "Expected ( after %s\n", keyword);
+    parserError(parser, message);
   }
 }
 

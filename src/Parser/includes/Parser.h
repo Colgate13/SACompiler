@@ -22,8 +22,28 @@ enum EKeywords {
   FOR,
   BREAK,
   CONTINUE,
-  VOID
+  VOID,
+  WRITE,
+  EPRINT
 };
+
+// Which output statement a PrintStatement is: same operand rules, different
+// stream and line ending (print: stdout + newline, write: stdout only,
+// eprint: stderr + newline)
+typedef enum {
+  PRINT_KIND_PRINT = 0,
+  PRINT_KIND_WRITE,
+  PRINT_KIND_EPRINT
+} PrintKind;
+
+// Builtin function a call resolves to (set by the semantic analysis):
+// predeclared names that are not keywords and cannot be redeclared (SEM#023)
+typedef enum {
+  BUILTIN_NONE = 0,
+  BUILTIN_READ_INT, // read_int() -> int
+  BUILTIN_READ_ALL, // read_all() -> string
+  BUILTIN_EXIT      // exit(int) -> void
+} BuiltinFunction;
 
 enum EStatementsType {
   PRINT_STATEMENT = 0,
@@ -161,7 +181,8 @@ typedef struct FunctionCall {
   Identifier *identifier;
   ArgumentTail *argument_tail; // NULL when called with no arguments
   FunctionDeclarationStatement
-      *declaration; // resolved callee (set by the semantic analysis)
+      *declaration;        // resolved callee (set by the semantic analysis)
+  BuiltinFunction builtin; // BUILTIN_NONE for a user function (sema)
   Location *location;
 } FunctionCall;
 
@@ -290,8 +311,9 @@ typedef struct ForStatement {
   Location *location;
 } ForStatement;
 
-// <print_statement> --> "print(" <expression> ");"
+// <print_statement> --> ( "print" | "write" | "eprint" ) "(" <expression> ")"
 typedef struct PrintStatement {
+  PrintKind kind;
   Expression *expression;
   Location *location;
 } PrintStatement;
