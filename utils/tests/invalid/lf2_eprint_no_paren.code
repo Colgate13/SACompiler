@@ -1,0 +1,2 @@
+// expect: Expected ( after eprint
+eprint 1;

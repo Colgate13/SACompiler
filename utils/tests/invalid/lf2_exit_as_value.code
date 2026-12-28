@@ -1,0 +1,2 @@
+// expect: Function 'exit' returns 'void' and cannot be used as a value
+print(exit(1));

@@ -1,0 +1,4 @@
+// read_all returns the rest of stdin; write echoes it byte for byte
+// stdin-file: ../run_data/lf2_echo.in
+// expect-output-file: ../run_data/lf2_echo.in
+write(read_all());

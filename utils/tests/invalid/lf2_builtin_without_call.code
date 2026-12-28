@@ -1,0 +1,2 @@
+// expect: 'read_int' is a function; call it with 'read_int(...)'
+print(read_int);

@@ -1,0 +1,5 @@
+// Without stdin-file, stdin is empty: read_int returns 0 and read_all ""
+// expect-output: 0
+// expect-output: []
+print(read_int());
+print("[" + read_all() + "]");

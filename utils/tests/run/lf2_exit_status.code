@@ -1,0 +1,12 @@
+// exit(3) flushes stdout (written without a newline) and exits with 3,
+// also from inside a function and a loop
+// expect-output-file: ../run_data/lf2_exit.out
+// expect-exit: 3
+fn void stop(int code) {
+  while (1) {
+    exit(code);
+  }
+}
+write("partial");
+stop(1 + 2);
+print("not reached");

@@ -1,0 +1,4 @@
+// expect-types: int string double
+print(read_int());
+write(read_all());
+eprint(1.5);
