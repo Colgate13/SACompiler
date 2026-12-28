@@ -8,7 +8,22 @@
 // depend on it.
 #define LOGS 0
 
-enum EKeywords { VAR = 0, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
+enum EKeywords {
+  VAR = 0,
+  PRINT,
+  IF,
+  INT,
+  DOUBLE,
+  STRING,
+  ELSE,
+  FN,
+  RETURN,
+  WHILE,
+  FOR,
+  BREAK,
+  CONTINUE,
+  VOID
+};
 
 enum EStatementsType {
   PRINT_STATEMENT = 0,
@@ -18,11 +33,22 @@ enum EStatementsType {
   BLOCK,
   FUNCTION_DECLARATION_STATEMENT,
   RETURN_STATEMENT,
-  CALL_STATEMENT
+  CALL_STATEMENT,
+  WHILE_STATEMENT,
+  FOR_STATEMENT,
+  BREAK_STATEMENT,
+  CONTINUE_STATEMENT
 };
 
+// TYPE_VOID: only the return type of a function (and of a call to it).
 // TYPE_UNKNOWN: an expression node not yet typed by the semantic analysis
-typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING, TYPE_UNKNOWN } Type;
+typedef enum {
+  TYPE_INT = 0,
+  TYPE_DOUBLE,
+  TYPE_STRING,
+  TYPE_VOID,
+  TYPE_UNKNOWN
+} Type;
 
 // <add_operator> --> "+" | "-"
 typedef enum {
@@ -47,6 +73,12 @@ typedef enum {
   GREATER_EQUALS
 } RelationalOperators;
 
+// <or_expr> / <and_expr> --> "||" | "&&"
+typedef enum {
+  LOGICAL_AND = 0, // &&
+  LOGICAL_OR       // ||
+} LogicalOperator;
+
 // FORWARD DECLARATIONS
 typedef struct StatementTail StatementTail;
 typedef struct Statement Statement;
@@ -61,6 +93,9 @@ typedef struct ParameterTail ParameterTail;
 typedef struct Parameter Parameter;
 typedef struct Block Block;
 typedef struct IfStatement IfStatement;
+typedef struct WhileStatement WhileStatement;
+typedef struct ForStatement ForStatement;
+typedef struct LogicalExpression LogicalExpression;
 typedef struct PrintStatement PrintStatement;
 typedef struct VariableDeclaration VariableDeclaration;
 typedef struct Assignment Assignment;
@@ -206,13 +241,26 @@ typedef struct OperatorRelational {
   Location *location;
 } OperatorRelational;
 
-// <expression> --> <arithmetic_expression> <operator_relational>
+// <comparison> --> <arithmetic_expression> <operator_relational>
+// or, when `logical` is set, `left && right` / `left || right` (and then
+// arithmetic_expression and operator_relational are NULL)
 typedef struct Expression {
   ArithmeticExpression *arithmetic_expression;
   OperatorRelational *operator_relational;
-  Type inferred_type; // int for relational expressions
+  LogicalExpression *logical;
+  Type inferred_type; // int for relational and logical expressions
   Location *location;
 } Expression;
+
+// <or_expr> --> <and_expr> { "||" <and_expr> }
+// <and_expr> --> <comparison> { "&&" <comparison> }
+// Left-associative: `a || b || c` is (a || b) || c. `&&` binds tighter.
+typedef struct LogicalExpression {
+  LogicalOperator logical_operator;
+  Expression *left;
+  Expression *right;
+  Location *location; // the operator
+} LogicalExpression;
 
 // <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "("
 // <expression> ")" <statement> "else" <statement>
@@ -223,6 +271,24 @@ typedef struct IfStatement {
 
   Location *location;
 } IfStatement;
+
+// <while_statement> --> "while" "(" <expression> ")" <statement>
+typedef struct WhileStatement {
+  Expression *expression;
+  Statement *body;
+  Location *location;
+} WhileStatement;
+
+// <for_statement> --> "for" "(" [ <simple_assignment> ] ";" [ <expression> ]
+// ";" [ <simple_assignment> ] ")" <statement>
+// Every part may be NULL; no condition means always true.
+typedef struct ForStatement {
+  Assignment *init;
+  Expression *condition;
+  Assignment *step;
+  Statement *body;
+  Location *location;
+} ForStatement;
 
 // <print_statement> --> "print(" <expression> ");"
 typedef struct PrintStatement {
@@ -257,8 +323,8 @@ typedef struct FunctionDeclarationStatement {
 } FunctionStatement;
 
 typedef struct Return {
-  Expression *expression;
-  Type target_type; // return type of the enclosing function
+  Expression *expression; // NULL for `return;` (void functions only)
+  Type target_type;       // return type of the enclosing function
   Location *location;
 } Return;
 
@@ -280,6 +346,11 @@ typedef struct Statement {
   Return *return_statement;
   // |
   FunctionCall *function_call; // call used as a statement: f(1);
+  // |
+  WhileStatement *while_statement;
+  // |
+  ForStatement *for_statement;
+  // break / continue: no node, only the statement type and location
 
   struct Statement *next;
   Location *location;
@@ -346,6 +417,8 @@ Block *ParserBlock(Parser *parser);
 StatementTail *ParserStatementTail(Parser *parser);
 Statement *ParserStatement(Parser *parser, unsigned int notNextToken);
 IfStatement *ParserIfStatement(Parser *parser);
+WhileStatement *ParserWhileStatement(Parser *parser);
+ForStatement *ParserForStatement(Parser *parser);
 FunctionDeclarationStatement *
 ParserFunctionDeclarationStatement(Parser *parser);
 PrintStatement *ParserPrintStatement(Parser *parser);

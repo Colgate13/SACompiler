@@ -12,6 +12,8 @@ static const char *typeName(Type type) {
     return "double";
   case TYPE_STRING:
     return "string";
+  case TYPE_VOID:
+    return "void";
   default:
     return "unknown";
   }
@@ -271,6 +273,24 @@ cJSON *AstConsumerExpression(Expression *expr) {
   }
 
   cJSON *jsonExpr = cJSON_CreateObject();
+  if (expr->logical != NULL) {
+    LogicalExpression *logical = expr->logical;
+    cJSON *jsonLogical = cJSON_CreateObject();
+    cJSON_AddItemToObject(
+        jsonLogical, "Operator",
+        cJSON_CreateString(logical->logical_operator == LOGICAL_AND ? "&&"
+                                                                    : "||"));
+    cJSON_AddItemToObject(jsonLogical, "Left",
+                          AstConsumerExpression(logical->left));
+    cJSON_AddItemToObject(jsonLogical, "Right",
+                          AstConsumerExpression(logical->right));
+    cJSON_AddItemToObject(jsonLogical, "Location",
+                          checkLocation(logical->location));
+    cJSON_AddItemToObject(jsonExpr, "LogicalExpression", jsonLogical);
+    addType(jsonExpr, "InferredType", expr->inferred_type);
+    cJSON_AddItemToObject(jsonExpr, "Location", checkLocation(expr->location));
+    return jsonExpr;
+  }
   cJSON_AddItemToObject(
       jsonExpr, "ArithmeticExpression",
       AstConsumerArithmeticExpression(expr->arithmetic_expression));
@@ -355,12 +375,41 @@ cJSON *AstConsumerReturnStatement(Return *rn) {
   }
 
   cJSON *jsonRn = cJSON_CreateObject();
-  cJSON_AddItemToObject(jsonRn, "Expression",
-                        AstConsumerExpression(rn->expression));
+  if (rn->expression != NULL) {
+    cJSON_AddItemToObject(jsonRn, "Expression",
+                          AstConsumerExpression(rn->expression));
+  }
   addType(jsonRn, "TargetType", rn->target_type);
   cJSON_AddItemToObject(jsonRn, "Location", checkLocation(rn->location));
 
   return jsonRn;
+}
+
+static cJSON *AstConsumerAssignmentOrNull(Assignment *ag) {
+  return ag != NULL ? AstConsumerAssignmentStatement(ag) : cJSON_CreateNull();
+}
+
+cJSON *AstConsumerWhileStatement(WhileStatement *ws) {
+  cJSON *jsonWs = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonWs, "Expression",
+                        AstConsumerExpression(ws->expression));
+  cJSON_AddItemToObject(jsonWs, "Body", AstConsumerStatement(ws->body));
+  cJSON_AddItemToObject(jsonWs, "Location", checkLocation(ws->location));
+  return jsonWs;
+}
+
+// A missing part is null (a for without a condition loops until a break)
+cJSON *AstConsumerForStatement(ForStatement *fs) {
+  cJSON *jsonFs = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonFs, "Init", AstConsumerAssignmentOrNull(fs->init));
+  cJSON_AddItemToObject(jsonFs, "Condition",
+                        fs->condition != NULL
+                            ? AstConsumerExpression(fs->condition)
+                            : cJSON_CreateNull());
+  cJSON_AddItemToObject(jsonFs, "Step", AstConsumerAssignmentOrNull(fs->step));
+  cJSON_AddItemToObject(jsonFs, "Body", AstConsumerStatement(fs->body));
+  cJSON_AddItemToObject(jsonFs, "Location", checkLocation(fs->location));
+  return jsonFs;
 }
 
 cJSON *
@@ -469,6 +518,24 @@ cJSON *AstConsumerStatement(Statement *st) {
     cJSON_AddItemToObject(jsonSt, "CallStatement",
                           AstConsumerFunctionCall(st->function_call));
     break;
+  case WHILE_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "WhileStatement",
+                          AstConsumerWhileStatement(st->while_statement));
+    break;
+  case FOR_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "ForStatement",
+                          AstConsumerForStatement(st->for_statement));
+    break;
+  case BREAK_STATEMENT:
+  case CONTINUE_STATEMENT: {
+    cJSON *jump = cJSON_CreateObject();
+    cJSON_AddItemToObject(jump, "Location", checkLocation(st->location));
+    cJSON_AddItemToObject(jsonSt,
+                          st->type == BREAK_STATEMENT ? "BreakStatement"
+                                                      : "ContinueStatement",
+                          jump);
+    break;
+  }
   default:
     printf("Statement type unknow: %d\n", st->type);
     exit(1);

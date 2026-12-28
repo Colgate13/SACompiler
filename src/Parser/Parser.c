@@ -9,8 +9,9 @@
 #include "./includes/Parser.h"
 #include "./includes/Utils.h"
 
-const char *keywords[] = {"var",    "print", "if", "int",   "double",
-                          "string", "else",  "fn", "return"};
+const char *keywords[] = {"var",    "print", "if",       "int",    "double",
+                          "string", "else",  "fn",       "return", "while",
+                          "for",    "break", "continue", "void"};
 
 // Keywords are lexed as identifiers: a declaration name must not be one, or
 // the name could never be used (`var int if;`, `fn int print(...)`)
@@ -26,6 +27,26 @@ static void expectDeclarationName(Parser *parser, const char *message) {
       parserError(parser, text);
     }
   }
+}
+
+// <type> at the current token. "void" is accepted only as the return type of
+// a function (allowVoid); anywhere else it is a syntax error.
+static Type parseType(Parser *parser, int allowVoid, const char *message) {
+  if (tokenValueIs(parser, keywords[INT])) {
+    return TYPE_INT;
+  } else if (tokenValueIs(parser, keywords[DOUBLE])) {
+    return TYPE_DOUBLE;
+  } else if (tokenValueIs(parser, keywords[STRING])) {
+    return TYPE_STRING;
+  } else if (tokenValueIs(parser, keywords[VOID])) {
+    if (!allowVoid) {
+      parserError(parser,
+                  "Type 'void' is only allowed as a function return type\n");
+    }
+    return TYPE_VOID;
+  }
+  parserError(parser, message);
+  return TYPE_UNKNOWN; // unreachable
 }
 
 Parser *createParser(LexicalAnalyzer *lexicalAnalyzer) {
@@ -244,6 +265,26 @@ static Statement *ParserStatementUnguarded(Parser *parser,
     return createStatement_IfStatement(start, ParserIfStatement(parser));
   }
 
+  else if (tokenValueIs(parser, keywords[WHILE])) {
+    return createStatement_Loop(start, WHILE_STATEMENT,
+                                ParserWhileStatement(parser), NULL);
+  }
+
+  else if (tokenValueIs(parser, keywords[FOR])) {
+    return createStatement_Loop(start, FOR_STATEMENT, NULL,
+                                ParserForStatement(parser));
+  }
+
+  else if (tokenValueIs(parser, keywords[BREAK]) ||
+           tokenValueIs(parser, keywords[CONTINUE])) {
+    int isBreak = tokenValueIs(parser, keywords[BREAK]);
+    controlNextToken(parser);
+    logToken(parser);
+    expectSemicolon(parser, isBreak ? "break" : "continue");
+    return createStatement_Loop(
+        start, isBreak ? BREAK_STATEMENT : CONTINUE_STATEMENT, NULL, NULL);
+  }
+
   else if (tokenValueIs(parser, keywords[PRINT])) {
     Statement *statement =
         createStatement_PrintStatement(start, ParserPrintStatement(parser));
@@ -295,8 +336,8 @@ static Statement *ParserStatementUnguarded(Parser *parser,
     static char message[200];
     snprintf(
         message, sizeof(message),
-        "Unexpected '%s': expected a statement (var, print, if, fn, return, "
-        "assignment, function call or block)\n",
+        "Unexpected '%s': expected a statement (var, print, if, while, for, "
+        "break, continue, fn, return, assignment, function call or block)\n",
         parser->token.value);
     parserError(parser, message);
   }
@@ -341,16 +382,7 @@ VariableDeclaration *ParserVariableDeclaration(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
-  unsigned short int type;
-  if (tokenValueIs(parser, keywords[INT])) {
-    type = TYPE_INT;
-  } else if (tokenValueIs(parser, keywords[DOUBLE])) {
-    type = TYPE_DOUBLE;
-  } else if (tokenValueIs(parser, keywords[STRING])) {
-    type = TYPE_STRING;
-  } else {
-    parserError(parser, "Expected type\n");
-  }
+  Type type = parseType(parser, 0, "Expected type\n");
 
   controlNextToken(parser);
   logToken(parser);
@@ -436,6 +468,99 @@ IfStatement *ParserIfStatement(Parser *parser) {
 }
 
 /**
+ * @details Implements <while_statement>
+ */
+WhileStatement *ParserWhileStatement(Parser *parser) {
+  Location *location = cl(parser);
+  controlNextToken(parser);
+  logToken(parser);
+
+  if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") != 0) {
+    parserError(parser, "Expected ( after while\n");
+  }
+  Expression *expr = ParserExpression(parser);
+  if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") != 0) {
+    parserError(parser, "Expected )\n");
+  }
+  controlNextToken(parser);
+  logToken(parser);
+
+  Statement *body = ParserStatement(parser, 1);
+  if (body == NULL) {
+    missingStatement(parser, "while (...)");
+  }
+  return createWhileStatement(location, expr, body);
+}
+
+// <simple_assignment> --> IDENTIFIER "=" <expression>, with the identifier as
+// the current token. Leaves the current token after the expression.
+static Assignment *ParserSimpleAssignment(Parser *parser, const char *part) {
+  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
+    static char message[160];
+    snprintf(message, sizeof(message),
+             "Unexpected '%s': expected an assignment in the for %s\n",
+             parser->token.value ? parser->token.value : "end of file", part);
+    parserError(parser, message);
+  }
+  Identifier *identifier = createIdentifier(cl(parser), parser->token.value);
+  controlNextToken(parser);
+  logToken(parser);
+  return ParserAssignment(parser, identifier);
+}
+
+/**
+ * @details Implements <for_statement>
+ */
+ForStatement *ParserForStatement(Parser *parser) {
+  Location *location = cl(parser);
+  controlNextToken(parser);
+  logToken(parser);
+
+  if (checkToken(parser, "TOKEN_TYPE_LEFT_PARENTHESIS") != 0) {
+    parserError(parser, "Expected ( after for\n");
+  }
+
+  // init: empty when ";" follows "("
+  Assignment *init = NULL;
+  controlNextToken(parser);
+  logToken(parser);
+  if (checkToken(parser, "TOKEN_TYPE_SEMICOLON") != 0) {
+    init = ParserSimpleAssignment(parser, "initializer");
+    expectSemicolon(parser, "for initializer");
+  }
+
+  // condition: peek, as ParserExpression advances before parsing
+  Expression *condition = NULL;
+  lookaheadNextToken(parser);
+  logToken(parser);
+  if (checkToken(parser, "TOKEN_TYPE_SEMICOLON") == 0) {
+    lookaheadClear(parser);
+  } else {
+    condition = ParserExpression(parser);
+    expectSemicolon(parser, "for condition");
+  }
+
+  // step: empty when ")" follows the second ";"
+  Assignment *step = NULL;
+  controlNextToken(parser);
+  logToken(parser);
+  if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") != 0) {
+    step = ParserSimpleAssignment(parser, "step");
+    if (checkToken(parser, "TOKEN_TYPE_RIGHT_PARENTHESIS") != 0) {
+      parserError(parser, "Expected ) after the for step\n");
+    }
+  }
+  controlNextToken(parser);
+  logToken(parser);
+
+  Statement *body = ParserStatement(parser, 1);
+  if (body == NULL) {
+    missingStatement(parser, "for (...)");
+  }
+  return createForStatement(location, init, condition, step, body);
+}
+
+/**
  * @details Implements <function_declaration>
  */
 FunctionDeclarationStatement *
@@ -443,17 +568,8 @@ ParserFunctionDeclarationStatement(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
-  unsigned short int type;
-  if (tokenValueIs(parser, keywords[INT])) {
-    type = TYPE_INT;
-  } else if (tokenValueIs(parser, keywords[DOUBLE])) {
-    type = TYPE_DOUBLE;
-  } else if (tokenValueIs(parser, keywords[STRING])) {
-    type = TYPE_STRING;
-  } else {
-    parserError(parser,
-                "Expected type on ParserFunctionDeclarationStatement\n");
-  }
+  Type type = parseType(
+      parser, 1, "Expected type on ParserFunctionDeclarationStatement\n");
 
   controlNextToken(parser);
   logToken(parser);
@@ -500,12 +616,25 @@ ParserFunctionDeclarationStatement(Parser *parser) {
 }
 
 Return *ParserReturnStatement(Parser *parser) {
+  Location *location = cl(parser);
+  // `return;` (void functions): peek, as ParserExpression advances first
+  lookaheadNextToken(parser);
+  logToken(parser);
+  if (checkToken(parser, "TOKEN_TYPE_SEMICOLON") == 0) {
+    lookaheadClear(parser);
+    return createReturn(location, NULL);
+  }
+  free(location->fileName);
+  free(location);
   Expression *expr = ParserExpression(parser);
 
   return createReturn(cl(parser), expr);
 }
 
-Expression *ParserExpression(Parser *parser) {
+/**
+ * @details Implements <comparison>: advances to its first token first
+ */
+static Expression *ParserComparison(Parser *parser) {
   controlNextToken(parser);
   logToken(parser);
 
@@ -515,6 +644,47 @@ Expression *ParserExpression(Parser *parser) {
       ParserArithmeticExpression(parser);
   OperatorRelational *operatorRelational = ParserOperatorRelational(parser);
   return createExpression(location, arithmeticExpression, operatorRelational);
+}
+
+static int tokenIsOperator(Parser *parser, const char *op) {
+  return checkToken(parser, "TOKEN_TYPE_OPERATOR") == 0 &&
+         tokenValueIs(parser, op);
+}
+
+static Location *copyLocation(const Location *location) {
+  return createLocation(location->fileName, location->line, location->column);
+}
+
+/**
+ * @details Implements <and_expr> (level 0) and <or_expr> (level 1). A chain
+ * is built in a loop, left-associative; each operator counts one level of
+ * nesting, as the later phases recurse down the left operands.
+ */
+static Expression *ParserLogical(Parser *parser, int level) {
+  const char *op = level == 1 ? "||" : "&&";
+  Expression *left =
+      level == 1 ? ParserLogical(parser, 0) : ParserComparison(parser);
+  int levels = 0;
+  while (tokenIsOperator(parser, op)) {
+    enterNesting(parser);
+    levels++;
+    Location *operatorLocation = cl(parser);
+    Expression *right =
+        level == 1 ? ParserLogical(parser, 0) : ParserComparison(parser);
+    left = createExpression_Logical(
+        copyLocation(left->location), operatorLocation,
+        level == 1 ? LOGICAL_OR : LOGICAL_AND, left, right);
+  }
+  parser->depth -= levels;
+  return left;
+}
+
+/**
+ * @details Implements <expression> --> <or_expr>. Advances to the first token
+ * of the expression first.
+ */
+Expression *ParserExpression(Parser *parser) {
+  return ParserLogical(parser, 1);
 }
 
 OperatorRelational *ParserOperatorRelational(Parser *parser) {
@@ -672,16 +842,7 @@ TermTail *ParserTermTail(Parser *parser) {
 }
 
 Parameter *ParserParameter(Parser *parser) {
-  unsigned short int type;
-  if (tokenValueIs(parser, keywords[INT])) {
-    type = TYPE_INT;
-  } else if (tokenValueIs(parser, keywords[DOUBLE])) {
-    type = TYPE_DOUBLE;
-  } else if (tokenValueIs(parser, keywords[STRING])) {
-    type = TYPE_STRING;
-  } else {
-    parserError(parser, "Expected type on ParserParameter\n");
-  }
+  Type type = parseType(parser, 0, "Expected type on ParserParameter\n");
 
   controlNextToken(parser);
   logToken(parser);

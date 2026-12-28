@@ -77,4 +77,21 @@ Number *createNumber(Location *location, char *value);
 Identifier *createIdentifier(Location *location, char *name);
 Type getLiteralType(char *searchType);
 
+// type: WHILE_STATEMENT (whileStatement), FOR_STATEMENT (forStatement),
+// BREAK_STATEMENT or CONTINUE_STATEMENT (both NULL)
+Statement *createStatement_Loop(Location *location, unsigned short int type,
+                                WhileStatement *whileStatement,
+                                ForStatement *forStatement);
+WhileStatement *createWhileStatement(Location *location, Expression *expression,
+                                     Statement *body);
+ForStatement *createForStatement(Location *location, Assignment *init,
+                                 Expression *condition, Assignment *step,
+                                 Statement *body);
+// `left op right`; location is the start of `left`, operatorLocation the
+// operator's
+Expression *createExpression_Logical(Location *location,
+                                     Location *operatorLocation,
+                                     LogicalOperator op, Expression *left,
+                                     Expression *right);
+
 #endif

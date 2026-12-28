@@ -26,6 +26,8 @@ cJSON *AstConsumerVariableDeclarationStatement(VariableDeclaration *vd);
 cJSON *AstConsumerAssignmentStatement(Assignment *ag);
 cJSON *AstConsumerIfStatement(IfStatement *is);
 cJSON *AstConsumerReturnStatement(Return *rn);
+cJSON *AstConsumerWhileStatement(WhileStatement *ws);
+cJSON *AstConsumerForStatement(ForStatement *fs);
 cJSON *AstConsumeFunctionDeclarationStatement(FunctionDeclarationStatement *fn);
 cJSON *AstConsumerBlock(Block *block);
 cJSON *AstConsumerStatement(Statement *st);
