@@ -1,0 +1,5 @@
+// A closed block comment followed by an unterminated one: the error is at the second opener.
+// expect-compile-error: Unterminated block comment
+// expect-compile-error: Line 4, Column 9
+/* a */ /* b
+more

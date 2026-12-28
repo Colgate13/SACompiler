@@ -1,0 +1,13 @@
+// CG6: -O0 runs no IR pass: locals and parameters stay in alloca slots and
+// the call is not inlined
+// compile-flags: -O0
+// check-ir: @g.a = internal global i32 0
+// check-ir: store i32 2, ptr @g.a
+// check-ir: call i32 @fn.sq(
+// check-ir: define internal i32 @fn.sq(i32 %x)
+// check-ir: %x.addr = alloca i32
+// expect-output: 42
+fn int sq(int x) { return x * x; }
+var int a;
+a = 2;
+print(sq(a) * 10 + 2);

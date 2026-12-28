@@ -1,0 +1,12 @@
+// IR shape of functions: internal linkage, fn.<name> symbols, parameters in
+// allocas named <name>.addr, calls with the declared types.
+// check-ir: define i32 @sa_main()
+// check-ir: call i32 @fn.add(i32 2, i32 3)
+// check-ir: define internal i32 @fn.add(i32 %x, i32 %y) #0 {
+// check-ir: %x.addr = alloca i32
+// check-ir: store i32 %x, ptr %x.addr
+// check-ir: ret i32
+// check-ir: attributes #0 = { nounwind }
+// expect-output: 5
+fn int add(int x, int y) { return x + y; }
+print(add(2, 3));

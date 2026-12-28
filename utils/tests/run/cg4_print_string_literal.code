@@ -1,0 +1,8 @@
+// print of a string literal writes the bytes between the quotes and a newline.
+// check-ir: call void @sa_print_string(ptr @.str)
+// expect-output: hi
+// expect-output:
+// expect-output: two  spaces
+print("hi");
+print("");
+print("two  spaces");

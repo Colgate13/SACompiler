@@ -1,0 +1,9 @@
+// Comments between and inside statements do not change the program.
+// expect-output: 1
+// expect-output: 5
+// expect-output: 4
+/* block */ print(1); // trailing
+print(/* inside */ 2 + /* again */ 3);
+/* multi
+   line */
+print(4);

@@ -1,0 +1,2 @@
+// expect: Return statement outside of function
+return;

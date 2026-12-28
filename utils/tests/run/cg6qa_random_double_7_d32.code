@@ -1,0 +1,26 @@
+// CG6 QA: randomly generated double program (int -> double promotion,
+// constant-foldable chains, overflow to inf, NaN, comparisons, concatenation). Its output was
+// checked to be identical at opt.level 0, 1, 2 and 3 when the case was added.
+// compile-flags: -C int.bits=64 -C double.bits=32
+// expect-output: 1.5
+// expect-output: nan
+// expect-output: v=-1.4
+// expect-output: v=-0.0
+// expect-output: 0.28
+// expect-output: 156.29
+fn double h(double x, double y) {
+  if (x > y) { return -(0.2); }
+  return ((-(0.1)) + (1.5));
+}
+var double a;
+var double b;
+var int i;
+i = 2;
+print(1.5);
+print(((((a) / (a))) + (((1.5) - (h(a, i))))));
+print("v=" + (((h(a, b)) / (((2) / (((b) - (2))))))));
+print("v=" + (((h(h(0.2, 7), ((0.000001) + (1.0)))) * (b))));
+b = h(((0.3) / (((2) / (i)))), ((((0) * (a))) / (0.1)));
+print(((b) * (((((0) + (b))) * (((7) + (a)))))));
+a = ((((((b) / (i))) + (((a) / (b))))) * (((((i) - (16777217))) - (((b) + (a))))));
+print(((((((b) / (a))) - (((1000000.0) / (2147483647))))) * (((b) * (a)))));

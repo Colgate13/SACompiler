@@ -1,0 +1,362 @@
+// QA: 60 levels of nested functions, each reading the local of its parent;
+// the innermost reads locals of every 7th level.
+// expect-output: 5133
+fn int l0(int p0) {
+ var int v0;
+ v0 = p0;
+fn int l1(int p1) {
+ var int v1;
+ v1 = p1 + v0;
+fn int l2(int p2) {
+ var int v2;
+ v2 = p2 + v1;
+fn int l3(int p3) {
+ var int v3;
+ v3 = p3 + v2;
+fn int l4(int p4) {
+ var int v4;
+ v4 = p4 + v3;
+fn int l5(int p5) {
+ var int v5;
+ v5 = p5 + v4;
+fn int l6(int p6) {
+ var int v6;
+ v6 = p6 + v5;
+fn int l7(int p7) {
+ var int v7;
+ v7 = p7 + v6;
+fn int l8(int p8) {
+ var int v8;
+ v8 = p8 + v7;
+fn int l9(int p9) {
+ var int v9;
+ v9 = p9 + v8;
+fn int l10(int p10) {
+ var int v10;
+ v10 = p10 + v9;
+fn int l11(int p11) {
+ var int v11;
+ v11 = p11 + v10;
+fn int l12(int p12) {
+ var int v12;
+ v12 = p12 + v11;
+fn int l13(int p13) {
+ var int v13;
+ v13 = p13 + v12;
+fn int l14(int p14) {
+ var int v14;
+ v14 = p14 + v13;
+fn int l15(int p15) {
+ var int v15;
+ v15 = p15 + v14;
+fn int l16(int p16) {
+ var int v16;
+ v16 = p16 + v15;
+fn int l17(int p17) {
+ var int v17;
+ v17 = p17 + v16;
+fn int l18(int p18) {
+ var int v18;
+ v18 = p18 + v17;
+fn int l19(int p19) {
+ var int v19;
+ v19 = p19 + v18;
+fn int l20(int p20) {
+ var int v20;
+ v20 = p20 + v19;
+fn int l21(int p21) {
+ var int v21;
+ v21 = p21 + v20;
+fn int l22(int p22) {
+ var int v22;
+ v22 = p22 + v21;
+fn int l23(int p23) {
+ var int v23;
+ v23 = p23 + v22;
+fn int l24(int p24) {
+ var int v24;
+ v24 = p24 + v23;
+fn int l25(int p25) {
+ var int v25;
+ v25 = p25 + v24;
+fn int l26(int p26) {
+ var int v26;
+ v26 = p26 + v25;
+fn int l27(int p27) {
+ var int v27;
+ v27 = p27 + v26;
+fn int l28(int p28) {
+ var int v28;
+ v28 = p28 + v27;
+fn int l29(int p29) {
+ var int v29;
+ v29 = p29 + v28;
+fn int l30(int p30) {
+ var int v30;
+ v30 = p30 + v29;
+fn int l31(int p31) {
+ var int v31;
+ v31 = p31 + v30;
+fn int l32(int p32) {
+ var int v32;
+ v32 = p32 + v31;
+fn int l33(int p33) {
+ var int v33;
+ v33 = p33 + v32;
+fn int l34(int p34) {
+ var int v34;
+ v34 = p34 + v33;
+fn int l35(int p35) {
+ var int v35;
+ v35 = p35 + v34;
+fn int l36(int p36) {
+ var int v36;
+ v36 = p36 + v35;
+fn int l37(int p37) {
+ var int v37;
+ v37 = p37 + v36;
+fn int l38(int p38) {
+ var int v38;
+ v38 = p38 + v37;
+fn int l39(int p39) {
+ var int v39;
+ v39 = p39 + v38;
+fn int l40(int p40) {
+ var int v40;
+ v40 = p40 + v39;
+fn int l41(int p41) {
+ var int v41;
+ v41 = p41 + v40;
+fn int l42(int p42) {
+ var int v42;
+ v42 = p42 + v41;
+fn int l43(int p43) {
+ var int v43;
+ v43 = p43 + v42;
+fn int l44(int p44) {
+ var int v44;
+ v44 = p44 + v43;
+fn int l45(int p45) {
+ var int v45;
+ v45 = p45 + v44;
+fn int l46(int p46) {
+ var int v46;
+ v46 = p46 + v45;
+fn int l47(int p47) {
+ var int v47;
+ v47 = p47 + v46;
+fn int l48(int p48) {
+ var int v48;
+ v48 = p48 + v47;
+fn int l49(int p49) {
+ var int v49;
+ v49 = p49 + v48;
+fn int l50(int p50) {
+ var int v50;
+ v50 = p50 + v49;
+fn int l51(int p51) {
+ var int v51;
+ v51 = p51 + v50;
+fn int l52(int p52) {
+ var int v52;
+ v52 = p52 + v51;
+fn int l53(int p53) {
+ var int v53;
+ v53 = p53 + v52;
+fn int l54(int p54) {
+ var int v54;
+ v54 = p54 + v53;
+fn int l55(int p55) {
+ var int v55;
+ v55 = p55 + v54;
+fn int l56(int p56) {
+ var int v56;
+ v56 = p56 + v55;
+fn int l57(int p57) {
+ var int v57;
+ v57 = p57 + v56;
+fn int l58(int p58) {
+ var int v58;
+ v58 = p58 + v57;
+fn int l59(int p59) {
+ var int v59;
+ v59 = p59 + v58;
+ return v0 + v7 + v14 + v21 + v28 + v35 + v42 + v49 + v56;
+}
+ return l59(59);
+
+}
+ return l58(58);
+
+}
+ return l57(57);
+
+}
+ return l56(56);
+
+}
+ return l55(55);
+
+}
+ return l54(54);
+
+}
+ return l53(53);
+
+}
+ return l52(52);
+
+}
+ return l51(51);
+
+}
+ return l50(50);
+
+}
+ return l49(49);
+
+}
+ return l48(48);
+
+}
+ return l47(47);
+
+}
+ return l46(46);
+
+}
+ return l45(45);
+
+}
+ return l44(44);
+
+}
+ return l43(43);
+
+}
+ return l42(42);
+
+}
+ return l41(41);
+
+}
+ return l40(40);
+
+}
+ return l39(39);
+
+}
+ return l38(38);
+
+}
+ return l37(37);
+
+}
+ return l36(36);
+
+}
+ return l35(35);
+
+}
+ return l34(34);
+
+}
+ return l33(33);
+
+}
+ return l32(32);
+
+}
+ return l31(31);
+
+}
+ return l30(30);
+
+}
+ return l29(29);
+
+}
+ return l28(28);
+
+}
+ return l27(27);
+
+}
+ return l26(26);
+
+}
+ return l25(25);
+
+}
+ return l24(24);
+
+}
+ return l23(23);
+
+}
+ return l22(22);
+
+}
+ return l21(21);
+
+}
+ return l20(20);
+
+}
+ return l19(19);
+
+}
+ return l18(18);
+
+}
+ return l17(17);
+
+}
+ return l16(16);
+
+}
+ return l15(15);
+
+}
+ return l14(14);
+
+}
+ return l13(13);
+
+}
+ return l12(12);
+
+}
+ return l11(11);
+
+}
+ return l10(10);
+
+}
+ return l9(9);
+
+}
+ return l8(8);
+
+}
+ return l7(7);
+
+}
+ return l6(6);
+
+}
+ return l5(5);
+
+}
+ return l4(4);
+
+}
+ return l3(3);
+
+}
+ return l2(2);
+
+}
+ return l1(1);
+}
+print(l0(1));

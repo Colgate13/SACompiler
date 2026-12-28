@@ -1,0 +1,10 @@
+// QA CG3: int.bits=8 wrapping inside conditions (127 + 1 < 0, 128 * 2 == 0).
+// compile-flags: -C int.bits=8 -C opt.level=3 -C checks.div_zero=false
+// expect-output: 1
+// expect-output: 2
+var int x;
+x = 127;
+x = x + 1;
+if (x < 0) print(1);
+x = x * 2;
+if (x) print(0); else print(2);

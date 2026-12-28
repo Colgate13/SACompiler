@@ -1,0 +1,2 @@
+// expect: Type mismatch in assignment to 'i'
+var int i; for (i = 0; i < 3; i = "x") { }

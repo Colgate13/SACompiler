@@ -1,0 +1,7 @@
+// An index outside [0, len) panics like a division by zero
+// expect-output: 1
+// expect-exit: 101
+// expect-stderr: lf3_char_at_panic.code:6: panic: char_at: index 5 out of range for length 1
+print(1);
+print(char_at("a", 5));
+print(2);

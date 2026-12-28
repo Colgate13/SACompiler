@@ -1,0 +1,8 @@
+// QA CG3: chains of unary operators as conditions ('--1' is two minus signs).
+// expect-output: 1
+// expect-output: 2
+// expect-output: 4
+if (--1) print(1);
+if (- -1) print(2);
+if (!!0) print(3);
+if (!-0) print(4);

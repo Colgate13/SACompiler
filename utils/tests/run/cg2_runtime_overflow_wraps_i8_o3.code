@@ -1,0 +1,25 @@
+// Integer overflow with run-time operands wraps in two's complement
+// (int.bits = 8, opt.level = 3).
+// compile-flags: -C int.bits=8 -C opt.level=3
+// expect-output: -128
+// expect-output: 127
+// expect-output: -128
+// expect-output: -128
+// expect-output: 1
+// expect-output: -2
+var int big;
+var int small;
+var int two;
+big = 127;
+small = -128;
+two = 2;
+big = big + 1;
+print(big);
+small = small - 1;
+print(small);
+small = -128;
+print(-small);
+print(small * -1);
+big = 127;
+print(big * big);
+print(big * two);

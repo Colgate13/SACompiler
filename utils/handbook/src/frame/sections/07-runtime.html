@@ -1,0 +1,684 @@
+<section class="ch">
+<h1 id="runtime"><span class="num">7</span>Runtime, driver e linkagem</h1>
+<p class="lead">O codegen gera um <code>.o</code> com <b>um único símbolo seu</b>: <code>sa_main</code>. Para virar um executável faltam três peças: o <b>runtime</b> (as funções <code>sa_*</code> e o <code>main</code> do C), o <b>driver</b> (que encadeia as fases e decide os arquivos) e o <b>linker</b>. Este capítulo cobre <code>src/main.c</code>, <code>src/Driver/*</code>, <code>runtime/*</code> e o <code>Makefile</code> no commit <code>06ab6e5</code>.</p>
+
+<figure class="svgwrap">
+<svg viewBox="0 0 980 330" width="100%">
+<defs><marker id="m7a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6aa8ff"/></marker></defs>
+<g font-size="12.5">
+<rect x="10" y="10" width="960" height="80" rx="10" fill="#1d2430" stroke="#6aa8ff"/>
+<text x="24" y="32" fill="#6aa8ff" font-weight="700">SACompiler (um processo, numa thread de 256 MiB)</text>
+<text x="24" y="56" fill="#e4e8ef">parseOptions → [lex] → parse → sema → codegen → optimize → emit</text>
+<text x="24" y="76" fill="#a9b3c2" font-size="11.5">Options.c · Config.c        Parser · Semantic        Backend (LLVM-C)            → /tmp/sacompiler-XXXXXX.o</text>
+<path d="M490,90 L490,118" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m7a)"/>
+<rect x="10" y="120" width="960" height="60" rx="10" fill="#241d36" stroke="#b48cff"/>
+<text x="24" y="143" fill="#b48cff" font-weight="700">Link.c: posix_spawnp("clang", [clang, obj.o, libsa_rt.a, -o, prog])   (sem shell)</text>
+<text x="24" y="165" fill="#a9b3c2" font-size="11.5">o clang chama o ld com Scrt1.o crti.o crtbeginS.o … obj.o libsa_rt.a … -lc … crtendS.o crtn.o  -pie</text>
+<path d="M490,180 L490,208" stroke="#6aa8ff" stroke-width="2" marker-end="url(#m7a)"/>
+<rect x="10" y="210" width="960" height="110" rx="10" fill="#1d2430" stroke="#4fcf8a"/>
+<text x="24" y="233" fill="#4fcf8a" font-weight="700">prog (ELF PIE), na execução:</text>
+<text x="24" y="257" fill="#e4e8ef">_start (Scrt1.o) → __libc_start_main → main (sa_rt_main.c) → mmap(1 MiB guarda + 1 GiB) → pthread → sa_main (SEU código)</text>
+<text x="24" y="281" fill="#a9b3c2">sa_main chama sa_print_int, sa_str_concat, sa_panic… (sa_rt.c), que chamam a libc</text>
+<text x="24" y="305" fill="#ff7b72">SIGSEGV dentro da guarda → "panic: stack overflow", exit 101   ·   sa_panic → "arquivo:linha: panic: msg", exit 101</text>
+</g></svg>
+</figure>
+
+<div class="grid3">
+<div class="card"><h4>1. O driver é dono do processo</h4>O back-end é um plug-in (<code>create/lower/optimize/emit/destroy</code>). A linkagem pertence ao driver.</div>
+<div class="card"><h4>2. O código gerado nunca chama a libc</h4>Todo serviço é uma função <code>sa_*</code> em <code>libsa_rt.a</code>. O runtime define o <code>main</code> do C.</div>
+<div class="card"><h4>3. Tudo é observável</h4><code>--dump=</code>, <code>--stop-after=</code>, <code>-v</code>, <code>--time-phases</code>. Dumps vão para o stdout; logs e erros, para o stderr.</div>
+</div>
+
+<h2 id="rt-abi" data-short="ABI do runtime">O ABI: o contrato entre o código gerado e o runtime</h2>
+<table>
+<tr><th>Regra</th><th>Por quê</th></tr>
+<tr><td>O código gerado chama <b>só</b> símbolos <code>sa_*</code>, nunca a libc</td><td>qualquer biblioteca com os mesmos símbolos pode substituir o runtime (<code>--runtime</code>)</td></tr>
+<tr><td><code>int</code> passa sempre como <code>int64_t</code>; o compilador faz <b><code>sext</code></b> dos ints menores</td><td>um único ponto de entrada serve para qualquer <code>int.bits</code></td></tr>
+<tr><td><code>double</code> passa como <code>double</code>, ou como <code>float</code> para as variantes <code>_float</code> quando <code>double.bits = 32</code></td><td>imprimir os dígitos mais curtos <i>da largura real</i> (0.1, e não 0.10000000149011612)</td></tr>
+<tr><td>strings são <code>const char *</code> UTF-8 terminadas em NUL; <code>NULL</code> conta como <code>""</code></td><td>segurança para string não inicializada</td></tr>
+<tr><td>strings devolvidas pelo runtime ficam no heap, mas o código gerado <b>nunca as libera</b> (C1)</td><td>ainda não existe modelo de memória</td></tr>
+<tr><td>o ponto de entrada é <code>int32_t sa_main(void)</code>, definido pelo código gerado; o retorno vira o exit status</td><td>o runtime é dono do <code>main</code></td></tr>
+<tr><td>toda função do runtime é <code>nounwind</code> no IR; <code>sa_panic</code>/<code>sa_exit</code> são <code>noreturn</code> (o panic também é <code>cold</code>)</td><td>o otimizador pode assumir que não há exceção nem retorno depois de um panic</td></tr>
+</table>
+<div class="callout concept"><b>No nível da máquina: System V AMD64</b>
+Argumentos inteiros e ponteiros vão em <code>%rdi, %rsi, %rdx, %rcx, %r8, %r9</code>; <code>double</code>/<code>float</code> vão em <code>%xmm0-7</code>; o retorno fica em <code>%rax</code> ou <code>%xmm0</code>; a pilha precisa estar alinhada em 16 bytes no <code>call</code>. O LLVM cuida de tudo isso. Você só precisa declarar os <b>tipos</b> certos no IR. Veja o <code>-O2 --emit=asm</code> de <code>print(42);</code>: <code>movl $42, %edi</code> e <code>callq sa_print_int@PLT</code>. O <code>@PLT</code> existe porque o executável é PIE.</div>
+
+<h2 id="rt-funcs" data-short="Funções sa_*">Todas as funções do runtime (LF2)</h2>
+<pre data-raw><code class="lang-c">int32_t sa_main(void);                       // gerado pelo compilador
+
+void sa_print_int(int64_t v);                // printf("%" PRId64 "\n", v)
+void sa_print_double(double v);              // formatShortest(v, 0) + puts
+void sa_print_float(float v);                // formatShortest(v, 1) + puts
+void sa_print_string(const char *s);         // puts(orEmpty(s))
+
+void sa_write_int(int64_t v);                // mesmos formatos, sem quebra de linha   [LF2]
+void sa_write_double(double v);
+void sa_write_float(float v);
+void sa_write_string(const char *s);
+
+void sa_eprint_int(int64_t v);               // fflush(stdout); fprintf(stderr, "%s\n", texto)   [LF2]
+void sa_eprint_double(double v);
+void sa_eprint_float(float v);
+void sa_eprint_string(const char *s);
+
+int64_t sa_read_int(void);                   // tipo scanf("%d"), saturado em int64   [LF2]
+char   *sa_read_all(void);                   // o resto do stdin, string no heap       [LF2]
+_Noreturn void sa_exit(int64_t status);      // fflush(stdout); exit((int)status)      [LF2]
+
+char   *sa_int_to_str(int64_t v);            // heap "%" PRId64
+char   *sa_double_to_str(double v);          // heap formatShortest
+char   *sa_float_to_str(float v);
+char   *sa_str_concat(const char *a, const char *b);   // heap a+b
+int64_t sa_str_compare(const char *a, const char *b);  // -1/0/1 via strcmp (bytes sem sinal)
+
+_Noreturn void sa_panic(const char *msg, const char *file, int64_t line);  // exit 101</code></pre>
+
+<div class="tabs">
+<div class="pane" data-tab="runtime mínimo (v1)">
+<pre data-raw><code class="lang-c">// rt.c  —  cc -c -O2 -fPIC rt.c -o rt.o &amp;&amp; ar rcs librt.a rt.o
+#include &lt;inttypes.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+int32_t sa_main(void);   // vem do compilador
+
+void sa_print_int(int64_t v)        { printf("%" PRId64 "\n", v); }
+void sa_print_double(double v)      { printf("%.17g\n", v); }   // v1; depois: formatShortest
+void sa_print_string(const char *s) { puts(s ? s : ""); }
+
+char *sa_int_to_str(int64_t v) { char b[32]; snprintf(b, sizeof b, "%" PRId64, v); return strdup(b); }
+char *sa_double_to_str(double v) { char b[40]; snprintf(b, sizeof b, "%.17g", v); return strdup(b); }
+char *sa_str_concat(const char *a, const char *b) {
+  a = a ? a : ""; b = b ? b : "";
+  size_t la = strlen(a), lb = strlen(b); char *r = malloc(la + lb + 1);
+  if (!r) { fputs("panic: out of memory\n", stderr); exit(101); }
+  memcpy(r, a, la); memcpy(r + la, b, lb + 1); return r;
+}
+int64_t sa_str_compare(const char *a, const char *b) {
+  int o = strcmp(a ? a : "", b ? b : ""); return (o &gt; 0) - (o &lt; 0);
+}
+
+_Noreturn void sa_panic(const char *msg, const char *file, int64_t line) {
+  fflush(stdout);                                   // o que já foi impresso sai ANTES da mensagem
+  fprintf(stderr, "%s:%" PRId64 ": panic: %s\n", file, line, msg);
+  exit(101);
+}
+
+int main(void) { int r = sa_main(); fflush(stdout); return r; }</code></pre>
+</div>
+<div class="pane" data-tab="LF2: I/O">
+<pre data-raw><code class="lang-c">void sa_write_int(int64_t v)        { printf("%" PRId64, v); }
+void sa_write_string(const char *s) { fputs(s ? s : "", stdout); }
+void sa_eprint_string(const char *s) { fflush(stdout); fprintf(stderr, "%s\n", s ? s : ""); }
+_Noreturn void sa_exit(int64_t status) { fflush(stdout); exit((int)status); }
+
+int64_t sa_read_int(void) {
+  int c, negative = 0;
+  do c = getchar(); while (c != EOF &amp;&amp; isspace(c));          // pula brancos e quebras
+  if (c == '+' || c == '-') {
+    int sign = c; c = getchar();
+    if (c == EOF || !isdigit(c)) { if (c != EOF) ungetc(c, stdin); return 0; }  // sinal fica consumido
+    negative = sign == '-';
+  }
+  if (c == EOF || !isdigit(c)) { if (c != EOF) ungetc(c, stdin); return 0; }    // não é número: 0
+  int64_t value = 0;            // acumulado NEGATIVO: |INT64_MIN| &gt; INT64_MAX
+  while (c != EOF &amp;&amp; isdigit(c)) {
+    int d = c - '0';
+    if (value &lt; (INT64_MIN + d) / 10) value = INT64_MIN;      // satura em vez de estourar (UB em C)
+    else value = value * 10 - d;
+    c = getchar();
+  }
+  if (c != EOF) ungetc(c, stdin);                              // o branco depois do número fica
+  return negative ? value : (value == INT64_MIN ? INT64_MAX : -value);
+}
+
+char *sa_read_all(void) {      // buffer que dobra (começa em 256) até EOF; termina em NUL
+  size_t cap = 256, len = 0; char *buf = malloc(cap);
+  for (;;) {
+    if (len + 1 == cap) buf = realloc(buf, cap *= 2);
+    size_t n = fread(buf + len, 1, cap - 1 - len, stdin);
+    if (n == 0) break;
+    len += n;
+  }
+  buf[len] = '\0';
+  return buf;
+}</code></pre>
+</div>
+<div class="pane" data-tab="prove o ABI sem compilador">
+<pre data-raw><code class="lang-ir">; hand.ll  — escreva o sa_main À MÃO antes de ter codegen
+declare void @sa_print_int(i64)
+define i32 @sa_main() {
+  call void @sa_print_int(i64 42)
+  ret i32 0
+}</code></pre>
+<pre data-raw><code class="lang-sh">cc -c -O2 -fPIC rt.c -o rt.o &amp;&amp; ar rcs librt.a rt.o
+clang hand.ll librt.a -o hand &amp;&amp; ./hand      # → 42
+nm librt.a | grep ' T '                       # main, sa_print_int, ...</code></pre>
+<p>Isso prova o ABI e a etapa de link <b>antes</b> de você escrever uma única linha de codegen. É o marco M1 do roteiro.</p>
+</div>
+</div>
+
+<h3>Formatação de double: os dígitos mais curtos que voltam ao mesmo valor</h3>
+<div class="grid2">
+<pre data-raw><code class="lang-text">formatShortest(value, isFloat):
+  nan / inf / -inf               → "nan", "inf", "-inf"
+  para digits = 1 .. (isFloat ? 9 : 17):    # 17 dígitos sempre bastam p/ double, 9 p/ float
+      s = sprintf("%.*e", digits-1, v)      # ex.: "3.333e-01"
+      se strtod(s) == v: pare               # (strtof para float) a MENOR string que volta igual
+  exponent = atoi(depois do 'e')
+  se exponent &lt; -5 ou &gt; 16 → imprime s     (1e+20, 1.5e-07)
+  senão monta notação fixa À MÃO:
+      expoente negativo: "0." + (-exp-1) zeros + dígitos     0.00001
+      senão: parte inteira (completa com '0'), ".", resto ou "0"   2.0, 22960503127702390.0</code></pre>
+<div>
+<table>
+<tr><th>Programa</th><th>Saída real</th></tr>
+<tr><td><code>print(1.0 / 3.0)</code></td><td><code>0.3333333333333333</code></td></tr>
+<tr><td><code>print(2.0)</code></td><td><code>2.0</code></td></tr>
+<tr><td><code>print(0.00001)</code></td><td><code>0.00001</code></td></tr>
+<tr><td><code>print(100000000000000000000.0)</code></td><td><code>1e+20</code></td></tr>
+<tr><td><code>print("x=" + 1.5 + " n=" + a)</code></td><td><code>x=1.5 n=-12</code></td></tr>
+</table>
+<div class="callout lesson"><b>Não use <code>%f</code> (commit dc340fe)</b>
+Acima de 2<sup>53</sup>, <code>%f</code> imprime os dígitos binários exatos (<code>22960503127702392.0</code>) em vez dos mais curtos (<code>22960503127702390.0</code>). O formato coincide com o <code>repr</code> do Python, e foi conferido com teste diferencial. Na v1, <code>%.17g</code> basta; troque quando escrever os testes de double.</div>
+</div>
+</div>
+
+<h3>Ordem de stdout e stderr, panic e exit codes</h3>
+<div class="grid2">
+<div>
+<p>O stdout é <b>totalmente bufferizado</b> quando vai para um pipe ou arquivo; o stderr não tem buffer. Sem um <code>fflush(stdout)</code> antes, <code>print("a"); eprint("b");</code> com <code>2&gt;&amp;1</code> sairia como <code>b a</code>. Por isso o flush vem primeiro em <code>sa_eprint_*</code>, em <code>sa_panic</code>, no handler de overflow e em <code>sa_exit</code>.</p>
+<pre data-raw><code class="lang-c">_Noreturn void sa_panic(const char *message, const char *file, int64_t line) {
+  fflush(stdout);
+  if (!file || !*file) fprintf(stderr, "panic: %s\n", message);
+  else if (line &lt;= 0)  fprintf(stderr, "%s: panic: %s\n", file, message);   // nada de ":-1:" (4b063bc)
+  else                 fprintf(stderr, "%s:%" PRId64 ": panic: %s\n", file, line, message);
+  exit(101);   // o mesmo código do panic do Rust
+}</code></pre>
+</div>
+<table>
+<tr><th>Situação</th><th>Exit</th></tr>
+<tr><td>compilador: sucesso, <code>--help</code>, <code>--version</code>, <code>--print-config</code></td><td>0</td></tr>
+<tr><td>compilador: <b>qualquer</b> erro (uso, config, léxico, sintaxe, semântico, codegen, link, escrita no stdout)</td><td><b>1</b></td></tr>
+<tr><td>programa: valor do <code>sa_main</code> (sempre 0 no fim do topo) ou <code>exit(n)</code></td><td><code>n &amp; 255</code></td></tr>
+<tr><td>programa: <code>sa_panic</code> (divisão por zero, stack overflow, falta de memória)</td><td><b>101</b></td></tr>
+<tr><td>programa morto por sinal (SIGSEGV = 11)</td><td>128 + n = 139</td></tr>
+<tr><td>teste com timeout</td><td>124</td></tr>
+</table>
+</div>
+<div class="callout concept"><b>Por que 101?</b>
+É diferente de 1 (erro do compilador), de códigos pequenos de <code>exit(n)</code> do usuário e de 128+n (morte por sinal). Assim os testes distinguem "o programa deu panic" de "o programa crashou". <b>Exit code é API.</b></div>
+
+<h2 id="rt-stack" data-short="Pilha com guarda">A pilha grande com página de guarda (<code>sa_rt_main.c</code>)</h2>
+<p><b>O problema:</b> recursão profunda é idiomática na linguagem. Em -O0 cada chamada mantém um frame, então <code>sum(1000000)</code> estoura os 8 MiB padrão da pilha; em -O3 o LLVM transforma muitas recursões em loops. O comportamento do programa passaria a <b>depender do nível de otimização</b>, o que é inaceitável. Mesmo programa, <code>ulimit -s 8192</code>:</p>
+<div class="grid2">
+<pre data-raw><code class="lang-sh">$ clang -O0 raw.c -o raw &amp;&amp; ./raw      # sum(1000000) recursivo em C
+Segmentation fault (core dumped)        [exit 139]
+$ ./deep                                # a mesma recursão na linguagem, -O0
+1784293664                              [exit 0]   (o valor deu wrap em i32, como especificado)
+$ ./so                                  # fn int f(int n) { return 1 + f(n + 1); }
+panic: stack overflow                   [exit 101]</code></pre>
+<figure class="svgwrap">
+<svg viewBox="0 0 460 270" width="100%">
+<g font-size="12" font-family="var(--mono)">
+<text x="10" y="18" fill="#a9b3c2">endereços altos</text>
+<rect x="10" y="26" width="300" height="160" rx="6" fill="#16301f" stroke="#4fcf8a"/>
+<text x="20" y="50" fill="#4fcf8a" font-weight="700">pilha do programa (1 GiB)</text>
+<text x="20" y="72" fill="#a9b3c2">RW, MAP_NORESERVE: só ocupa</text>
+<text x="20" y="88" fill="#a9b3c2">RAM nas páginas tocadas</text>
+<text x="20" y="114" fill="#e4e8ef">a thread começa no topo</text>
+<text x="20" y="130" fill="#e4e8ef">e cresce para BAIXO ↓</text>
+<rect x="10" y="186" width="300" height="50" rx="6" fill="#3a1a1a" stroke="#ff7b72"/>
+<text x="20" y="208" fill="#ff7b72" font-weight="700">guarda 1 MiB · PROT_NONE</text>
+<text x="20" y="226" fill="#a9b3c2">tocou → SIGSEGV (si_addr aqui)</text>
+<text x="10" y="258" fill="#a9b3c2">endereços baixos (mapping)</text>
+<text x="320" y="32" fill="#a9b3c2">← stackEnd</text>
+<text x="320" y="190" fill="#a9b3c2">← base do setstack</text>
+<text x="320" y="240" fill="#a9b3c2">← guardStart</text>
+</g></svg>
+</figure>
+</div>
+<pre data-raw><code class="lang-c">static void onSegmentationFault(int sig, siginfo_t *info, void *ctx) {
+  uintptr_t a = (uintptr_t)info-&gt;si_addr;
+  if (a &gt;= guardStart &amp;&amp; a &lt; stackEnd) {             // é nosso: stack overflow
+    fflush(stdout);                                   // NÃO é async-signal-safe: melhor esforço
+    writeAll(STDERR_FILENO, "panic: stack overflow\n"); // write(2) é seguro num handler
+    _exit(101);                                       // _exit: sem atexit, sem stdio
+  }
+  struct sigaction d = {0}; d.sa_handler = SIG_DFL; sigemptyset(&amp;d.sa_mask);
+  sigaction(sig, &amp;d, NULL);                           // não é nosso: volta ao padrão e refaz o acesso
+}
+
+static void installOverflowHandler(void) {            // roda NA thread do programa
+  stack_t cur;
+  if (sigaltstack(NULL, &amp;cur) != 0) return;
+  if (cur.ss_flags &amp; SS_DISABLE) {                    // o ASan instala o dele: reaproveite
+    stack_t alt = { .ss_sp = signalStack, .ss_size = sizeof signalStack };   // 64 KiB estáticos
+    if (sigaltstack(&amp;alt, NULL) != 0) return;
+  }
+  struct sigaction act = {0};
+  act.sa_sigaction = onSegmentationFault;
+  act.sa_flags = SA_SIGINFO | SA_ONSTACK;             // recebe si_addr; roda na pilha alternativa
+  sigemptyset(&amp;act.sa_mask);
+  sigaction(SIGSEGV, &amp;act, NULL);
+}
+
+int main(void) {
+  size_t total = SA_RT_GUARD_SIZE + SA_RT_STACK_SIZE;            // 1 MiB + 1 GiB
+  void *m = mmap(NULL, total, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
+  if (m == MAP_FAILED) sa_panic("cannot reserve the program stack", "&lt;runtime&gt;", 0);
+  if (mprotect(m, SA_RT_GUARD_SIZE, PROT_NONE)) sa_panic("cannot protect the program stack guard", "&lt;runtime&gt;", 0);
+  guardStart = (uintptr_t)m; stackEnd = guardStart + total;
+  pthread_attr_t a; pthread_attr_init(&amp;a);
+  pthread_attr_setstack(&amp;a, (char *)m + SA_RT_GUARD_SIZE, SA_RT_STACK_SIZE);
+  pthread_t t; pthread_create(&amp;t, &amp;a, runProgram, NULL);  // runProgram: installOverflowHandler(); programStatus = sa_main();
+  pthread_join(t, NULL);
+  if (fflush(stdout) != 0) return 1;                     // saída perdida não é sucesso
+  return programStatus;
+}</code></pre>
+<div class="grid2">
+<div class="callout concept"><b>Os 4 conceitos</b>
+<ul>
+<li><b>Reserva de memória virtual:</b> <code>mmap</code> reserva <i>espaço de endereços</i>; a RAM só é usada quando uma página é tocada. Conta contra <code>ulimit -v</code>.</li>
+<li><b>Página de guarda:</b> <code>mprotect(PROT_NONE)</code> no fundo da região. Tem 1 MiB, e não 4 KiB, para que nenhum frame consiga "pular" a guarda.</li>
+<li><b>Thread com pilha própria:</b> <code>pthread_attr_setstack</code>.</li>
+<li><b>Pilha alternativa de sinal:</b> o handler do SIGSEGV não pode rodar na pilha que acabou de estourar. <code>sigaltstack</code> + <code>SA_ONSTACK</code>, por thread.</li>
+</ul></div>
+<div class="callout tip"><b>Para a v1: pule</b>
+O <code>main</code> simples (<code>return sa_main();</code>) funciona para programas normais. Adicione a pilha grande quando aparecerem testes com recursão profunda (marco de evolução no capítulo 11). Mesmo princípio no compilador: o protótipo roda o compilador numa thread de 256 MiB, porque parser, semântico e lowering são recursivos e o QA testou 100000 níveis de aninhamento.</div>
+</div>
+
+<h2 id="rt-link" data-short="Linkagem">Linkagem: o que o clang faz por você</h2>
+<pre data-raw><code class="lang-sh">$ clang -### tiny.o bin/libsa_rt.a -o x        # mostra o comando real do ld
+"/usr/bin/ld" --hash-style=gnu --build-id --eh-frame-hdr -m elf_x86_64 -pie
+  -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o x
+  /lib/x86_64-linux-gnu/Scrt1.o  /lib/x86_64-linux-gnu/crti.o  /usr/lib/gcc/x86_64-linux-gnu/14/crtbeginS.o
+  -L/usr/lib/gcc/x86_64-linux-gnu/14 ... -L/usr/lib
+  tiny.o  /home/.../bin/libsa_rt.a
+  -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed
+  /usr/lib/gcc/x86_64-linux-gnu/14/crtendS.o  /lib/x86_64-linux-gnu/crtn.o</code></pre>
+<div class="grid2">
+<div>
+<ul>
+<li><code>Scrt1.o</code>: o <code>_start</code>, o ponto de entrada real. Ele chama <code>__libc_start_main(main, ...)</code>. O "S" é a variante PIE.</li>
+<li><code>crti.o</code>/<code>crtn.o</code>: prólogo e epílogo de <code>.init</code>/<code>.fini</code>. <code>crtbeginS.o</code>/<code>crtendS.o</code>: construtores e destrutores do GCC.</li>
+<li><code>-pie</code>: executável independente de posição (ASLR). <b>Por isso o back-end usa <code>LLVMRelocPIC</code></b> e as chamadas passam pela <code>@PLT</code>.</li>
+<li><code>-lc</code>: libc (o pthread está dentro dela desde a glibc 2.34; em sistemas mais antigos use <code>--linker='cc -pthread'</code>).</li>
+</ul>
+<p>Por isso o compilador chama um <b>driver de linker</b> (clang/gcc), e não o <code>ld</code> direto.</p>
+</div>
+<div>
+<div class="callout warn"><b>A ordem importa: objeto ANTES do arquivo <code>.a</code></b>
+O <code>ld</code> percorre um <code>.a</code> uma única vez e só puxa os membros que resolvem símbolos <i>indefinidos naquele ponto</i>. O objeto precisa de <code>sa_print_int</code> e o <code>Scrt1.o</code> precisa de <code>main</code>, então os dois membros entram.</div>
+<pre data-raw><code class="lang-sh">$ ar rcs empty.a; SACompiler --runtime=empty.a -o t3 tiny.code
+/usr/bin/ld: Scrt1.o: in function `_start': undefined reference to `main'
+/usr/bin/ld: /tmp/sacompiler-JGLKwE.o: in function `sa_main':
+tiny.code:(.text+0x13): undefined reference to `sa_print_int'
+&lt;SACompiler::Link&gt; Error: linker 'clang' failed (exit status 1)</code></pre>
+<p>Esse erro mostra o contrato exatamente: o <code>_start</code> quer <code>main</code> (de <code>sa_rt_main.o</code>) e o seu objeto quer <code>sa_print_int</code> (de <code>sa_rt.o</code>).</p>
+</div>
+</div>
+<div class="tabs">
+<div class="pane" data-tab="linkar à mão">
+<pre data-raw><code class="lang-sh">SACompiler --emit=obj  tiny.code &amp;&amp; clang tiny.o  bin/libsa_rt.a -o man1 &amp;&amp; ./man1   # 5
+SACompiler --emit=llvm tiny.code &amp;&amp; clang tiny.ll bin/libsa_rt.a -o man2 &amp;&amp; ./man2   # 5
+SACompiler --emit=asm  tiny.code &amp;&amp; clang tiny.s  bin/libsa_rt.a -o man3 &amp;&amp; ./man3   # 5
+# o clang aceita .ll (compila o IR), .s (monta) e .o. Por isso a v1 pode emitir SÓ .ll.</code></pre>
+</div>
+<div class="pane" data-tab="posix_spawnp (Link.c)">
+<pre data-raw><code class="lang-c">extern char **environ;
+// argv = [palavras do linker..., objectPath, runtimePath, "-o", outputPath, NULL]
+int err = posix_spawnp(&amp;pid, argv[0], NULL, NULL, argv, environ);   // p = procura no PATH
+if (err) report("cannot run linker '%s': %s (use --linker)", argv[0], strerror(err)); // devolve o erro, NÃO usa errno
+else {
+  int ws;
+  while (waitpid(pid, &amp;ws, 0) &lt; 0) { if (errno != EINTR) { ws = -1; break; } }   // repete em EINTR
+  if (WIFEXITED(ws) &amp;&amp; WEXITSTATUS(ws) == 0) ok();
+  else report("linker '%s' failed (%s %d)", argv[0],
+              WIFSIGNALED(ws) ? "signal" : "exit status",
+              WIFSIGNALED(ws) ? WTERMSIG(ws) : WEXITSTATUS(ws));
+}</code></pre>
+<p><b>Por que não <code>system()</code>?</b> Ele passa pelo <code>/bin/sh</code> (quoting, injeção) e devolve um wait status misturado. <b>Por que não <code>fork</code>+<code>exec</code>?</b> O <code>posix_spawnp</code> é uma chamada só, reporta falha de exec (ENOENT) direto e é barato. O <code>--linker='clang -fuse-ld=lld'</code> vira as palavras <code>clang</code> e <code>-fuse-ld=lld</code>, sem shell.</p>
+</div>
+<div class="pane" data-tab="achar o runtime">
+<pre data-raw><code class="lang-text">1. --runtime=&lt;caminho&gt;
+2. $SA_RUNTIME (se não vazio)
+3. dirname(readlink("/proc/self/exe")) + "/libsa_rt.a"    ← bin/SACompiler acha bin/libsa_rt.a de qualquer lugar
+   depois: access(path, R_OK), ou erro "runtime library '/nope' (from --runtime) is not readable..."</code></pre>
+<p><code>readlink</code> não termina a string em NUL: passe <code>sizeof buf - 1</code> e termine à mão. Na v1, um <code>getenv("SA_RUNTIME")</code> com padrão <code>./librt.a</code> basta.</p>
+</div>
+</div>
+
+<h2 id="rt-driver" data-short="Driver (main.c)">O driver: <code>main.c</code></h2>
+<div class="grid2">
+<pre data-raw><code class="lang-c">int main(int argc, char **argv) {
+  int status = runOnBigStack(compile, argc, argv);   // thread de 256 MiB
+  if (status != 0) { fflush(stdout); return status; }
+  return checkStdoutFlushed() ? 0 : 1;               // "&gt; /dev/full" não pode sair com 0
+}
+
+int compile(int argc, char **argv) {
+  Options o;
+  switch (parseOptions(argc, argv, &amp;o)) { case EXIT_OK: return 0; case EXIT_ERROR: return 1; }
+  log_init(o.verbose, o.timePhases);
+  if (o.dumps &amp; TOKENS || o.stop == LEX) {
+    phase("lex"); lexOnly(o.input, print);          // passagem separada só para tokens
+    if (o.stop == LEX) { report(); return 0; }
+  }
+  phase("parse"); program = parse(o.input);         // erro de sintaxe chama exit(1) lá dentro
+  if (o.dumps &amp; AST) json(program);
+  if (o.stop &gt;= SEMA) {
+    phase("sema"); sema(program, o.config.intBits, o.config.doubleBits);
+    if (o.dumps &amp; TYPED_AST) json(program);
+  }
+  int st = 0;
+  if (o.stop &gt;= CODEGEN) st = backEnd(&amp;o, program);
+  free_everything();
+  if (st == 0) report();                            // tabela do --time-phases
+  return st;
+}</code></pre>
+<div>
+<pre data-raw><code class="lang-text">runBackEnd(options, program, log)
+ ├─ backend = backendDefault()                      (LLVM)
+ ├─ [codegen]  state = create(&amp;opts); lower(state, program)   (verifica)
+ ├─ [optimize] optimize(state)                      (opt.level; verifica de novo)
+ ├─ --dump=llvm → emit(IR, "-");  --dump=asm → emit(ASM, "-")
+ ├─ stop-after=codegen → destroy, return 0
+ ├─ outputPath = defaultOutputPath()
+ ├─ emit != exe: emit(artifact, outputPath); destroy; return
+ ├─ runtimePath = findRuntime()
+ ├─ objectPath = temporaryObjectPath()             (mkstemps + atexit)
+ ├─ [emit] emit(OBJECT, objectPath); destroy
+ ├─ [link] linkExecutable(linker, obj, runtime, output)
+ └─ unlink(objectPath); return 0/1</code></pre>
+<table>
+<tr><th><code>--stop-after</code></th><th>Fases que rodam</th></tr>
+<tr><td><code>lex</code></td><td>só o léxico (passagem separada)</td></tr>
+<tr><td><code>parse</code></td><td>parse (que lê os tokens sob demanda)</td></tr>
+<tr><td><code>sema</code></td><td>parse, sema</td></tr>
+<tr><td><code>codegen</code></td><td>parse, sema, codegen, <b>optimize</b></td></tr>
+<tr><td>(nenhum)</td><td>tudo, e grava o <code>--emit</code> (padrão <code>exe</code>)</td></tr>
+</table>
+<p>O enum de fases é <b>ordenado</b> (<code>LEX &lt; PARSE &lt; SEMA &lt; CODEGEN &lt; LINK</code>), então toda checagem é uma comparação: <code>stopAfter &gt;= PHASE_SEMA</code> quer dizer "o semântico roda".</p>
+</div>
+</div>
+<div class="tabs">
+<div class="pane" data-tab="driver mínimo (v1)">
+<pre data-raw><code class="lang-c">#include &lt;errno.h&gt;
+#include &lt;spawn.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+extern char **environ;
+
+typedef enum { EMIT_LLVM, EMIT_EXE } Emit;
+
+static int run(char *const argv[]) {            // 0 quando o filho saiu com 0
+  pid_t pid;
+  int err = posix_spawnp(&amp;pid, argv[0], NULL, NULL, argv, environ);
+  if (err) { fprintf(stderr, "cannot run %s: %s\n", argv[0], strerror(err)); return -1; }
+  int st;
+  while (waitpid(pid, &amp;st, 0) &lt; 0) if (errno != EINTR) return -1;
+  return WIFEXITED(st) &amp;&amp; WEXITSTATUS(st) == 0 ? 0 : -1;
+}
+
+int main(int argc, char **argv) {
+  const char *in = NULL, *out = NULL; Emit emit = EMIT_EXE; int dumpLlvm = 0;
+  for (int i = 1; i &lt; argc; i++) {
+    if (!strcmp(argv[i], "-o") &amp;&amp; i + 1 &lt; argc) out = argv[++i];
+    else if (!strcmp(argv[i], "--emit=llvm")) emit = EMIT_LLVM;
+    else if (!strcmp(argv[i], "--emit=exe"))  emit = EMIT_EXE;
+    else if (!strcmp(argv[i], "--dump=llvm")) dumpLlvm = 1;          // "olhos" desde o dia 1
+    else if (argv[i][0] == '-') { fprintf(stderr, "unknown option %s\n", argv[i]); return 1; }
+    else if (!in) in = argv[i];
+    else { fprintf(stderr, "unexpected %s\n", argv[i]); return 1; }
+  }
+  if (!in) { fprintf(stderr, "usage: sac [-o out] [--emit=llvm|exe] [--dump=llvm] file.code\n"); return 1; }
+  if (!out) out = emit == EMIT_LLVM ? "a.ll" : "a.out";
+
+  Program *p = parse(in);          // seu front-end; erros → exit(1)
+  analyze(p);                      // semântico; erros → exit(1)
+
+  if (emit == EMIT_LLVM) return codegenToFile(p, in, out, dumpLlvm) == 0 ? 0 : 1;
+
+  char ll[] = "/tmp/sac-XXXXXX.ll";
+  int fd = mkstemps(ll, 3); if (fd &lt; 0) { perror("mkstemps"); return 1; } close(fd);   // 3 = len(".ll")
+  if (codegenToFile(p, in, ll, dumpLlvm) != 0) { unlink(ll); return 1; }
+  const char *rt = getenv("SA_RUNTIME") ? getenv("SA_RUNTIME") : "./librt.a";
+  char *cmd[] = {"clang", ll, (char *)rt, "-o", (char *)out, NULL};
+  int st = run(cmd);
+  unlink(ll);
+  if (st != 0) { fprintf(stderr, "link failed\n"); return 1; }
+  return 0;
+}
+
+// e o fim de codegenToFile, com LLVM-C:
+//   char *err = NULL;
+//   if (LLVMVerifyModule(mod, LLVMReturnStatusAction, &amp;err)) { fprintf(stderr, "invalid IR: %s\n", err); return -1; }
+//   LLVMDisposeMessage(err);
+//   if (dump) { char *ir = LLVMPrintModuleToString(mod); fputs(ir, stdout); LLVMDisposeMessage(ir); }
+//   if (LLVMPrintModuleToFile(mod, path, &amp;err)) { fprintf(stderr, "%s\n", err); return -1; }</code></pre>
+</div>
+<div class="pane" data-tab="opções do protótipo">
+<table>
+<tr><th>Opção</th><th>Semântica</th></tr>
+<tr><td><code>prog.code</code></td><td>entrada; precisa existir e não ser diretório; <code>-</code> é recusado</td></tr>
+<tr><td><code>-o path</code>, <code>-opath</code></td><td>no máximo uma vez; <code>-o -</code> = stdout, só com <code>--emit=llvm|asm</code></td></tr>
+<tr><td><code>--emit=llvm|asm|obj|exe</code></td><td>o artefato (padrão <code>exe</code>)</td></tr>
+<tr><td><code>--stop-after=lex|parse|sema|codegen</code></td><td>para depois da fase</td></tr>
+<tr><td><code>--dump=tokens,ast,typed-ast,llvm,asm</code></td><td>repetível (OR); item vazio é erro; cada dump exige a sua fase</td></tr>
+<tr><td><code>--time-phases</code>, <code>-v</code>, <code>-g</code></td><td>tabela de tempos; log de fases; DWARF</td></tr>
+<tr><td><code>--config F</code> (até 16), <code>-C k=v</code> (até 64), <code>-O0..-O3</code></td><td>configuração em camadas; <code>-On</code> é literalmente <code>-C opt.level=n</code></td></tr>
+<tr><td><code>--print-config</code>, <code>-C help</code>, <code>--help</code>, <code>--version</code></td><td>informativas: só depois de <b>validar todo o resto</b> (db7b226)</td></tr>
+<tr><td><code>--runtime=P</code>, <code>--linker="cmd palavras"</code></td><td>toolchain</td></tr>
+</table>
+</div>
+<div class="pane" data-tab="nome de saída">
+<pre data-raw><code class="lang-text">-o dado     → esse caminho
+senão       → basename(entrada) sem a última extensão + {.ll, .s, .o, ""}[emit]
+              dir/prog.code --emit=llvm → prog.ll     (no diretório ATUAL, não em dir/)
+              ".hidden" → nada é removido
+              "noext" com exe → "noext.out"            (senão o executável sobrescreveria o fonte!)
+checkOutputPaths: a saída nunca pode ser a entrada, o JSON da AST, um --config, nem o libsa_rt.a
+  (compara st_dev + st_ino, que pega ./x, symlinks e hard links; o GNU ld APAGA a saída antes de reclamar)</code></pre>
+</div>
+</div>
+
+<h2 id="rt-config" data-short="Configuração">Configuração: uma tabela de chaves</h2>
+<div class="grid2">
+<pre data-raw><code class="lang-c">typedef struct CompilerConfig {
+  int intBits;      // int.bits        8|16|32|64   padrão 32
+  int doubleBits;   // double.bits     32|64        padrão 64
+  int checkDivZero; // checks.div_zero true|false   padrão true
+  int optLevel;     // opt.level       0..3         padrão 0
+} CompilerConfig;
+
+typedef struct ConfigKey {
+  const char *name; ConfigKind kind;   // CONFIG_INT ou CONFIG_BOOL
+  size_t offset;                       // offsetof(CompilerConfig, campo)
+  int defaultValue;
+  int choices[8]; int choiceCount;     // valores listados, ou…
+  int min, max;                        // …um intervalo quando choiceCount == 0
+  const char *description;
+} ConfigKey;
+
+static const ConfigKey configKeys[] = {
+ {"int.bits",        CONFIG_INT,  offsetof(CompilerConfig,intBits),      32, {8,16,32,64}, 4, 0,0, "..."},
+ {"double.bits",     CONFIG_INT,  offsetof(CompilerConfig,doubleBits),   64, {32,64},      2, 0,0, "..."},
+ {"checks.div_zero", CONFIG_BOOL, offsetof(CompilerConfig,checkDivZero),  1, {0},          0, 0,1, "..."},
+ {"opt.level",       CONFIG_INT,  offsetof(CompilerConfig,optLevel),      0, {0},          0, 0,3, "..."},
+};
+static int *field(CompilerConfig *c, const ConfigKey *k) { return (int *)((char *)c + k-&gt;offset); }</code></pre>
+<div>
+<p>Uma chave nova = um campo + uma linha. Valores padrão, <code>--print-config</code>, <code>-C help</code> e mensagens de erro percorrem a tabela.</p>
+<pre data-raw><code class="lang-text">prioridade (baixa → alta):  padrões  &lt;  --config f1  &lt;  --config f2 …  &lt;  -C / -O na ordem do argv
+
+# sacompiler.cfg
+int.bits = 16   # comentário
+opt.level = 2
+
+$ SACompiler --config a.cfg -O1 -C opt.level=3 -O0 --print-config   → opt.level = 0  (o último inline vence)
+$ SACompiler --config bad.cfg --print-config
+&lt;SACompiler::Config&gt; Error: bad.cfg:2: unknown key 'foo' (valid keys: int.bits, double.bits, checks.div_zero, opt.level)
+&lt;SACompiler::Config&gt; Error: bad.cfg:3: invalid value '032' for 'int.bits' (expected one of: 8, 16, 32, 64)
+&lt;SACompiler::Config&gt; Error: bad.cfg:4: expected 'key = value'</code></pre>
+<table>
+<tr><th>Chave</th><th>Quem consome</th></tr>
+<tr><td><code>int.bits</code></td><td>sema (faixa dos literais, SEM#018) e back-end (<code>LLVMIntTypeInContext(ctx, bits)</code>)</td></tr>
+<tr><td><code>double.bits</code></td><td>sema (literal finito como float) e back-end (<code>float</code> vs <code>double</code>, variantes <code>_float</code>)</td></tr>
+<tr><td><code>checks.div_zero</code></td><td>lowering da divisão</td></tr>
+<tr><td><code>opt.level</code></td><td><code>LLVMCreateTargetMachine(..., level)</code> e <code>LLVMRunPasses("default&lt;On&gt;")</code></td></tr>
+</table>
+</div>
+</div>
+
+<h2 id="rt-obs" data-short="Observabilidade">Observabilidade: saídas reais</h2>
+<div class="tabs">
+<div class="pane" data-tab="--dump=tokens">
+<pre data-raw><code class="lang-sh">$ SACompiler --stop-after=lex --dump=tokens tiny.code     # var int a; a = 2 + 3; print(a);
+1:1	TOKEN_TYPE_IDENTIFIER	var
+1:5	TOKEN_TYPE_IDENTIFIER	int
+1:9	TOKEN_TYPE_IDENTIFIER	a
+1:10	TOKEN_TYPE_DELIMITER	;
+...
+3:9	TOKEN_TYPE_DELIMITER	;
+4:1	TOKEN_TYPE_END	&lt;eof&gt;
+# linha:coluna do INÍCIO do token, as duas contadas a partir de 1. Palavras-chave são identificadores aqui.</code></pre>
+</div>
+<div class="pane" data-tab="-v">
+<pre data-raw><code class="lang-sh">$ SACompiler -v tiny.code
+[SACompiler] input: tiny.code
+[SACompiler] stop after: link, emit: exe
+[SACompiler] configuration:
+int.bits = 32
+double.bits = 64
+checks.div_zero = true
+opt.level = 0
+[SACompiler] parse: start
+[SACompiler] parse: done (0.043 ms)
+[SACompiler] sema: start
+[SACompiler] sema: done (0.003 ms)
+[SACompiler] codegen: start
+[SACompiler] back-end: llvm (LLVM IR through the LLVM-C API, native code via LLVMTargetMachine)
+[SACompiler] codegen: done (0.310 ms)
+[SACompiler] optimize: start
+[SACompiler] opt.level = 0 (no IR passes)
+[SACompiler] optimize: done (0.003 ms)
+[SACompiler] emit: start
+[SACompiler] writing object file /tmp/sacompiler-MpjWsi.o
+[SACompiler] emit: done (1.353 ms)
+[SACompiler] link: start
+[SACompiler] link command: clang /tmp/sacompiler-MpjWsi.o /home/.../bin/libsa_rt.a -o tiny
+[SACompiler] link: done (37.042 ms)
+[SACompiler] wrote executable tiny</code></pre>
+</div>
+<div class="pane" data-tab="--time-phases">
+<pre data-raw><code class="lang-sh">$ SACompiler --time-phases -o tiny2 tiny.code
+phase         time (ms)
+parse             0.033
+sema              0.002
+codegen           0.289
+optimize          0.000
+emit              1.802
+link             30.602
+total            32.910
+# o link é ~95% do tempo: ele inicia o clang, que inicia o ld.</code></pre>
+</div>
+<div class="pane" data-tab="Phase.c (63 linhas)">
+<pre data-raw><code class="lang-c">typedef struct PhaseLog {
+  int verbose, timing, count;
+  const char *names[16]; double milliseconds[16];
+  const char *current; struct timespec started, created;
+} PhaseLog;
+
+static double elapsedMs(const struct timespec *from) {
+  struct timespec now; clock_gettime(CLOCK_MONOTONIC, &amp;now);    // MONOTONIC: imune a ajuste de relógio
+  return (now.tv_sec - from-&gt;tv_sec) * 1e3 + (now.tv_nsec - from-&gt;tv_nsec) / 1e6;
+}
+void phaseBegin(PhaseLog *l, const char *name) { l-&gt;current = name; clock_gettime(CLOCK_MONOTONIC, &amp;l-&gt;started);
+                                                  phaseNote(l, "%s: start", name); }
+void phaseEnd(PhaseLog *l) { double ms = elapsedMs(&amp;l-&gt;started); phaseNote(l, "%s: done (%.3f ms)", l-&gt;current, ms);
+                             l-&gt;names[l-&gt;count] = l-&gt;current; l-&gt;milliseconds[l-&gt;count++] = ms; l-&gt;current = NULL; }
+__attribute__((format(printf, 2, 3)))
+void phaseNote(PhaseLog *l, const char *fmt, ...) {
+  if (!l-&gt;verbose) return;
+  va_list ap; va_start(ap, fmt);
+  fputs("[SACompiler] ", stderr); vfprintf(stderr, fmt, ap); fputc('\n', stderr);
+  va_end(ap);
+}
+void phaseReport(PhaseLog *l) {
+  if (!l-&gt;timing) return;
+  fprintf(stderr, "%-10s %12s\n", "phase", "time (ms)");
+  for (int i = 0; i &lt; l-&gt;count; i++) fprintf(stderr, "%-10s %12.3f\n", l-&gt;names[i], l-&gt;milliseconds[i]);
+  fprintf(stderr, "%-10s %12.3f\n", "total", elapsedMs(&amp;l-&gt;created));
+}</code></pre>
+<p>Tudo vai para o <b>stderr</b>: <code>SACompiler --dump=llvm -v x.code &gt; out.ll</code> deixa IR puro no arquivo. Vários dumps saem no stdout na ordem do pipeline: tokens, ast, typed-ast, llvm, asm.</p>
+</div>
+</div>
+
+<h2 id="rt-make" data-short="Makefile">Makefile</h2>
+<div class="grid2">
+<pre data-raw><code class="lang-make">ifeq ($(origin CC),default)   # o "cc" embutido do make → clang; CC do ambiente vence
+CC = clang
+endif
+SA_LINKER   ?= $(CC)          # vira o --linker padrão dentro do binário
+LLVM_CONFIG ?= llvm-config-19
+CFLAGS      ?= -g -Wall -Wextra
+
+# "=" (recursivo): o shell só roda quando usado (test-runtime não precisa do LLVM)
+LLVM_CPPFLAGS = $(shell $(LLVM_CONFIG) --cppflags)
+LLVM_LDFLAGS  = $(shell $(LLVM_CONFIG) --ldflags)
+LLVM_LIBS     = $(shell $(LLVM_CONFIG) --libs core analysis target native passes)
+LLVM_LIBDIR   = $(shell $(LLVM_CONFIG) --libdir)
+
+CPPFLAGS = -Ilibs/includes $(LLVM_CPPFLAGS) -DSA_DEFAULT_LINKER='"$(SA_LINKER)"'
+LDLIBS   = -Llibs -lcjson $(LLVM_LDFLAGS) $(LLVM_LIBS) -lm -pthread -Wl,-rpath,$(LLVM_LIBDIR)
+
+bin/runtime/%.o: runtime/%.c runtime/include/sa_rt.h
+	$(CC) $(CFLAGS) -std=c11 -O2 -fPIC -c -o $@ $&lt;     # -fPIC: entra num PIE
+bin/libsa_rt.a: bin/runtime/sa_rt.o bin/runtime/sa_rt_main.o
+	rm -f $@ ; ar rcs $@ $^                              # r=insere c=cria s=índice</code></pre>
+<div>
+<pre data-raw><code class="lang-sh">$ llvm-config-19 --cppflags
+-I/usr/lib/llvm-19/include -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS
+$ llvm-config-19 --libs core analysis target native passes
+-lLLVM-19              # o Debian entrega uma única libLLVM compartilhada</code></pre>
+<p><code>-Wl,-rpath,&lt;libdir&gt;</code> grava o diretório no executável, então <code>libLLVM-19.so</code> é encontrada sem <code>LD_LIBRARY_PATH</code>. O componente <code>passes</code> só é necessário para <code>LLVMRunPasses</code> (otimização); na v1 bastam <code>core analysis</code>, e <code>target native</code> quando for emitir <code>.o</code>.</p>
+<table>
+<tr><th>Alvo</th><th>Faz</th></tr>
+<tr><td><code>all</code></td><td><code>bin/SACompiler</code> + <code>bin/libsa_rt.a</code></td></tr>
+<tr><td><code>test-run</code></td><td>compila, roda e compara em <code>opt.level</code> 0 <b>e</b> 3</td></tr>
+<tr><td><code>test-runtime</code></td><td>testes do runtime com ASan+UBSan, panics num filho com <code>fork</code></td></tr>
+<tr><td><code>asan</code>, <code>test-asan</code></td><td>compilador sanitizado + suítes</td></tr>
+<tr><td><code>check</code></td><td>o quality gate inteiro (capítulo 8)</td></tr>
+</table>
+</div>
+</div>
+
+<h2 id="rt-licoes" data-short="Lições do driver">Lições desta área</h2>
+<table>
+<tr><th>Commit</th><th>Lição</th></tr>
+<tr><td>f2cd153</td><td>O runtime veio primeiro, com formato de double "mais curto que volta igual" desde o início.</td></tr>
+<tr><td>365887a</td><td>O driver passa <code>int.bits</code>/<code>double.bits</code> ao semântico: literais eram lidos com <code>atoi</code> e truncados em silêncio.</td></tr>
+<tr><td>641e200</td><td>Recuse saídas que sobrescrevem entradas (compare dev+inode, não texto). Valores estritos (<code>+32</code> e <code>032</code> recusados).</td></tr>
+<tr><td>da40c5c</td><td>Os streams de arquivo do LLVM <b>abortam</b> em erro de I/O: emita para a memória e grave você mesmo. Confira o stdout na saída (<code>&gt;/dev/full</code> tem que sair com 1).</td></tr>
+<tr><td>4b063bc</td><td><code>sa_panic</code> sem local imprimia <code>:-1:</code>; omita o que você não sabe. Teste panics num processo filho.</td></tr>
+<tr><td>f4ab6fa</td><td>A string do linker vira palavras, sem shell. O objeto temporário é apagado por <code>atexit</code> depois de um erro fatal. <code>-o</code> não pode ser o runtime.</td></tr>
+<tr><td>db7b226</td><td><code>--help</code>/<code>--version</code> só depois de validar <b>todos</b> os argumentos (<code>--version --bogus</code> saía com 0 e escondia o erro).</td></tr>
+<tr><td>d72e132</td><td>Rode cada teste de execução em dois níveis de otimização e compare: pega UB e comportamento dependente do nível.</td></tr>
+<tr><td>9cb23fc</td><td>Recursão profunda não pode depender do <code>opt.level</code>: pilha de 1 GiB + guarda + handler de SIGSEGV numa pilha alternativa.</td></tr>
+<tr><td>32d049f</td><td>LF2: flush do stdout antes do stderr e no exit, para os dois streams manterem a ordem.</td></tr>
+</table>
+<div class="callout lesson"><b>Seis regras gerais</b>
+(1) Valide tudo antes de fazer qualquer coisa. (2) Compare arquivos por identidade (<code>st_dev</code>/<code>st_ino</code>), não por nome. (3) Não confie numa biblioteca que pode abortar: seja dono do I/O e confira <code>fwrite</code>, <code>fflush</code> e <code>fclose</code>. (4) O stdout tem buffer: flush antes do stderr, confira na saída, e trate saída perdida como falha. (5) Nada de shell para disparar ferramentas. (6) Exit codes são API: 0 ok, 1 erro do compilador, 101 panic, 128+n morto por sinal.</div>
+
+<div class="quiz" data-answer="b"><div class="q">Por que o back-end cria o TargetMachine com <code>LLVMRelocPIC</code>?</div>
+<label><input type="radio" value="a"> Porque o código PIC é mais rápido</label>
+<label><input type="radio" value="b"> Porque o clang do Debian linka como PIE por padrão, e um objeto não-PIC num PIE gera erro de relocação</label>
+<label><input type="radio" value="c"> Porque o <code>sa_main</code> é chamado por uma thread</label>
+<div class="why">O <code>-pie</code> aparece no <code>clang -###</code>. Um PIE carrega em endereço aleatório (ASLR), então o código precisa ser independente de posição: chamadas externas via <code>@PLT</code> e dados via GOT/endereçamento relativo ao <code>%rip</code>.</div></div>
+</section>

@@ -1,0 +1,10 @@
+// With int.bits = 64 a value whose low 32 bits are 0 is still true.
+// compile-flags: -C int.bits=64
+// expect-output: 1
+// expect-output: 2
+// check-ir: icmp ne i64
+var int x;
+x = 4294967296;
+if (x) print(1); else print(-1);
+x = -9223372036854775807 - 1;
+if (x) if (x < 0) print(2);

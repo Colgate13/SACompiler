@@ -1,0 +1,10 @@
+// int.bits = 16: values are 16-bit.
+// compile-flags: -C int.bits=16
+// expect-output: 32767
+// expect-output: -32768
+// expect-output: 32000
+// expect-output: 16384
+print(32767);
+print(-32768);
+print(1000 * 32);
+print(-32768 / -2);

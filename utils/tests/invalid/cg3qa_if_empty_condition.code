@@ -1,0 +1,3 @@
+// expect: Expected number, identifier or string
+var int x;
+if () print(1);

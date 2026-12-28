@@ -1,0 +1,23 @@
+// * / % bind tighter than + -; operators of one level associate to the left.
+// expect-output: 7
+// expect-output: 9
+// expect-output: 3
+// expect-output: 9
+// expect-output: 24
+// expect-output: 2
+// expect-output: 50
+// expect-output: 1
+// expect-output: 1
+// expect-output: 5
+// expect-output: 21
+print(1 + 2 * 3);
+print((1 + 2) * 3);
+print(10 - 4 - 3);
+print(10 - (4 - 3));
+print(2 * 3 * 4);
+print(100 / 10 / 5);
+print(100 / (10 / 5));
+print(7 % 3);
+print(1 + 2 - 3 * 4 / 5 % 6);
+print(((((5)))));
+print(2 * (3 + 4) - (5 - 6) * 7);

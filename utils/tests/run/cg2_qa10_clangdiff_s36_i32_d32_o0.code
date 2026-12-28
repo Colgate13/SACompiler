@@ -1,0 +1,46 @@
+{
+}
+var double v1;
+print(((((v1 > 2147483647)) - (!100)) >= ((v1 >= (v1 <= v1)) < ((+3.14159)))));
+print(v1);
+v1 = (2147483647 % 3);
+print(v1);
+var double v2;
+var double v3;
+var double v4;
+{
+  {
+    v1 = (!(((2147483647 >= 2147483647) >= (v2 * v4)) % 2));
+  }
+}
+var double v5;
+v4 = v1;
+print((v3 <= v1));
+v4 = ((v5 - ((2147483647 < 3.14159) == (-1))) > ((v4 == v2) <= ((-0.0) == (15 + v2))));
+print((-((!(+2147483647)) < ((0.3) * 1000000.5))));
+{
+  {
+    var double v6;
+    var int v7;
+    var double v8;
+  }
+  v3 = ((((v4 * v1) <= (v2 < v2)) + (!(1.25 < v5))) % 7);
+  v4 = ((-((v4 >= v5))) - (((+1.25) < 1.0) < (v3 < (v2 < v1))));
+}
+print(v4);
+var double v9;
+var double v10;
+print(v3);
+v10 = (-((!(+2147483647)) < ((2147483647 % (-10)))));
+var int v11;
+// QA10 differential case (random program over int/double globals, nested block locals and
+// sibling name reuse, seed 36); expected output produced by an equivalent C program compiled
+// by clang (-fwrapv, intN_t wrapping, IEEE float), doubles formatted with the documented shortest-digit format.
+// compile-flags: -C int.bits=32 -C double.bits=32 -C opt.level=0
+// expect-output: 0
+// expect-output: 0.0
+// expect-output: 1.0
+// expect-output: 1
+// expect-output: -1
+// expect-output: -1.0
+// expect-output: 2.0

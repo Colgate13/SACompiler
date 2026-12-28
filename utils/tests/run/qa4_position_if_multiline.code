@@ -1,0 +1,10 @@
+// QA: the position of an if statement is its keyword; with -g the branch on
+// its condition carries that line and column.
+  if (1 ==
+      1) {
+  print(1);
+}
+// compile-flags: -g
+// expect-output: 1
+// check-ir: br i1 true, label %if.then, label %if.end, !dbg
+// check-ir: !DILocation(line: 3, column: 3, scope:

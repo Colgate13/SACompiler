@@ -1,0 +1,10 @@
+// double.bits = 32: write and eprint use the float entry points
+// compile-flags: -C double.bits=32
+// expect-output-file: ../run_data/lf2_write_float.out
+// expect-stderr: 0.1
+// check-ir: call void @sa_write_float(float
+// check-ir: call void @sa_eprint_float(float
+var double d;
+d = 0.1;
+write(d); write("x");
+eprint(d);

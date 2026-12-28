@@ -1,0 +1,2 @@
+// expect: 'len' is a builtin function and cannot be redeclared as a variable
+var int len;

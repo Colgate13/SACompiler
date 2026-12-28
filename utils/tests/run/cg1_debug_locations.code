@@ -1,0 +1,13 @@
+// With -g every statement gets its own DILocation (line, column).
+// compile-flags: -g
+// expect-output: 1
+// expect-output: 5
+// expect-output: 1
+// check-ir: call void @sa_print_int(i64 1), !dbg
+// check-ir: call void @sa_print_int(i64 5), !dbg
+// check-ir: !DILocation(line: 11, column: 1
+// check-ir: !DILocation(line: 12, column: 3
+// check-ir: !DILocation(line: 13, column: 1
+print(1);
+  print(2 + 3);
+print(1 < 2);

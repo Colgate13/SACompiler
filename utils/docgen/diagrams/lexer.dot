@@ -11,7 +11,7 @@ digraph lexer {
 
   // intermediate states
   node [shape=circle style=filled fillcolor="#F7FAFC" width=0.5 fixedsize=true];
-  q1 [label="1"]; q3 [label="3"]; q5 [label="5"]; q11 [label="11"];
+  q1 [label="1"]; q3 [label="3"]; q5 [label="5"]; q11 [label="11"]; q18 [label="18"];
 
   // accepting states (doublecircle) with the emitted token
   node [shape=doublecircle style=filled fillcolor="#DFF5E1" fixedsize=false width=0.4];
@@ -27,7 +27,7 @@ digraph lexer {
   q15 [label=<15<br/><font point-size="8">RIGHT_BRACES</font>>];
   q16 [label=<16<br/><font point-size="8">LEFT_BRACES</font>>];
   q9  [label=<9<br/><font point-size="8">END_LINE</font>> fillcolor="#EDF2F7"];
-  err [shape=octagon style=filled fillcolor="#FED7D7" label=<<b>error</b><br/><font point-size="9">Invalid character · Unterminated string</font>>];
+  err [shape=octagon style=filled fillcolor="#FED7D7" label=<<b>error</b><br/><font point-size="9">Invalid character · lone &amp; or | · Unterminated string</font>>];
   cm  [shape=box style="rounded,filled" fillcolor="#EDF2F7" label=<<b>comment</b><br/><font point-size="8">discarded (/* */ may span lines)</font>>];
 
   start -> q0;
@@ -41,6 +41,9 @@ digraph lexer {
   q0 -> q5  [label="op"];
   q5 -> q7  [label="= (after = ! < >)"];
   q5 -> q6  [label="other ↩" color="#2B6CB0" fontcolor="#2B6CB0"];
+  q0 -> q18 [label="&amp; |"];
+  q18 -> q7 [label="same char (&amp;&amp; ||)"];
+  q18 -> err [label="other" color="#C53030" fontcolor="#C53030"];
   q0 -> q11 [label="\""];
   q11 -> q11 [label="≠ \""];
   q11 -> q12 [label="\""];
@@ -64,10 +67,10 @@ digraph lexer {
     <tr><td align="left"><font color="#2B6CB0">↩ = steps back 1 position</font> (the character is read again)</td></tr>
     <tr><td align="left">Keywords are emitted as IDENTIFIER;<br align="left"/>the parser compares the text (keywords[] in Parser.c)</td></tr>
     <tr><td align="left">5→7 only forms == != &lt;= &gt;= (<font face="DejaVu Sans Mono">a=-5</font> is = then -)</td></tr>
+    <tr><td align="left">18→7 forms &amp;&amp; and ||; a lone &amp; or | is an error</td></tr>
     <tr><td align="left">"1.2.3" and "1." stop at the "." (Invalid character)</td></tr>
     <tr><td align="left">END_LINE is dropped by nextToken/controlNextToken</td></tr>
     <tr><td align="left">Comments are discarded here: the parser never sees them</td></tr>
-    <tr><td align="left">⚠ a line &gt; 1023 characters is read in chunks (L7)</td></tr>
   </table>>];
   q9 -> notes [style=invis];
 }

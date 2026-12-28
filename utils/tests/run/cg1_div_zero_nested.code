@@ -1,0 +1,4 @@
+// A zero divisor computed by a nested expression panics.
+// expect-exit: 101
+// expect-stderr: cg1_div_zero_nested.code:4: panic: division by zero
+print(1 + (2 / (3 - 3)));

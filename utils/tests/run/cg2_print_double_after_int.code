@@ -1,0 +1,7 @@
+// print of an int then of a double: each uses its own runtime entry point.
+// expect-output: 1
+// expect-output: 1.5
+// check-ir: call void @sa_print_int(i64 1)
+// check-ir: call void @sa_print_double(double 1.500000e+00)
+print(1);
+print(1.5);

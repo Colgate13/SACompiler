@@ -1,0 +1,486 @@
+{
+	"StatementTail":	{
+		"Statement":	{
+			"VariableDeclaration":	{
+				"Type":	1,
+				"Identifier":	{
+					"Name":	"d",
+					"Location":	{
+						"FileName":	"05_strings.code",
+						"line":	1,
+						"column":	12
+					}
+				},
+				"Location":	{
+					"FileName":	"05_strings.code",
+					"line":	1,
+					"column":	12
+				}
+			},
+			"Location":	{
+				"FileName":	"05_strings.code",
+				"line":	1,
+				"column":	1
+			}
+		},
+		"StatementTail":	{
+			"Statement":	{
+				"VariableDeclaration":	{
+					"Type":	2,
+					"Identifier":	{
+						"Name":	"s",
+						"Location":	{
+							"FileName":	"05_strings.code",
+							"line":	2,
+							"column":	12
+						}
+					},
+					"Location":	{
+						"FileName":	"05_strings.code",
+						"line":	2,
+						"column":	12
+					}
+				},
+				"Location":	{
+					"FileName":	"05_strings.code",
+					"line":	2,
+					"column":	1
+				}
+			},
+			"StatementTail":	{
+				"Statement":	{
+					"Assignment":	{
+						"Identifier":	{
+							"Name":	"d",
+							"Location":	{
+								"FileName":	"05_strings.code",
+								"line":	3,
+								"column":	1
+							}
+						},
+						"Expression":	{
+							"ArithmeticExpression":	{
+								"Term":	{
+									"Factor":	{
+										"Number":	3,
+										"InferredType":	"int",
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	3,
+											"column":	6
+										}
+									},
+									"InferredType":	"int",
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	3,
+										"column":	5
+									}
+								},
+								"InferredType":	"int",
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	3,
+									"column":	5
+								}
+							},
+							"InferredType":	"int",
+							"Location":	{
+								"FileName":	"05_strings.code",
+								"line":	3,
+								"column":	5
+							}
+						},
+						"TargetType":	"double",
+						"Location":	{
+							"FileName":	"05_strings.code",
+							"line":	3,
+							"column":	6
+						}
+					},
+					"Location":	{
+						"FileName":	"05_strings.code",
+						"line":	3,
+						"column":	1
+					}
+				},
+				"StatementTail":	{
+					"Statement":	{
+						"Assignment":	{
+							"Identifier":	{
+								"Name":	"d",
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	4,
+									"column":	1
+								}
+							},
+							"Expression":	{
+								"ArithmeticExpression":	{
+									"Term":	{
+										"Factor":	{
+											"Identifier":	{
+												"Name":	"d",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	4,
+													"column":	5
+												}
+											},
+											"InferredType":	"double",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	4,
+												"column":	7
+											}
+										},
+										"TermTail":	{
+											"MultOperator":	1,
+											"Factor":	{
+												"Number":	2,
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	4,
+													"column":	10
+												}
+											},
+											"InferredType":	"double",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	4,
+												"column":	9
+											}
+										},
+										"InferredType":	"double",
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	4,
+											"column":	5
+										}
+									},
+									"InferredType":	"double",
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	4,
+										"column":	5
+									}
+								},
+								"InferredType":	"double",
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	4,
+									"column":	5
+								}
+							},
+							"TargetType":	"double",
+							"Location":	{
+								"FileName":	"05_strings.code",
+								"line":	4,
+								"column":	10
+							}
+						},
+						"Location":	{
+							"FileName":	"05_strings.code",
+							"line":	4,
+							"column":	1
+						}
+					},
+					"StatementTail":	{
+						"Statement":	{
+							"Assignment":	{
+								"Identifier":	{
+									"Name":	"s",
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	5,
+										"column":	1
+									}
+								},
+								"Expression":	{
+									"ArithmeticExpression":	{
+										"Term":	{
+											"Factor":	{
+												"String":	"\"half of 3 = \"",
+												"InferredType":	"string",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	5,
+													"column":	20
+												}
+											},
+											"InferredType":	"string",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	5,
+												"column":	5
+											}
+										},
+										"ArithmeticExpressionTail":	{
+											"AddOperator":	0,
+											"Term":	{
+												"Factor":	{
+													"Identifier":	{
+														"Name":	"d",
+														"Location":	{
+															"FileName":	"05_strings.code",
+															"line":	5,
+															"column":	22
+														}
+													},
+													"InferredType":	"double",
+													"Location":	{
+														"FileName":	"05_strings.code",
+														"line":	5,
+														"column":	23
+													}
+												},
+												"InferredType":	"double",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	5,
+													"column":	22
+												}
+											},
+											"InferredType":	"string",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	5,
+												"column":	22
+											}
+										},
+										"InferredType":	"string",
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	5,
+											"column":	5
+										}
+									},
+									"InferredType":	"string",
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	5,
+										"column":	5
+									}
+								},
+								"TargetType":	"string",
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	5,
+									"column":	23
+								}
+							},
+							"Location":	{
+								"FileName":	"05_strings.code",
+								"line":	5,
+								"column":	1
+							}
+						},
+						"StatementTail":	{
+							"Statement":	{
+								"PrintStatement":	{
+									"Keyword":	"print",
+									"Expression":	{
+										"ArithmeticExpression":	{
+											"Term":	{
+												"Factor":	{
+													"Identifier":	{
+														"Name":	"s",
+														"Location":	{
+															"FileName":	"05_strings.code",
+															"line":	6,
+															"column":	7
+														}
+													},
+													"InferredType":	"string",
+													"Location":	{
+														"FileName":	"05_strings.code",
+														"line":	6,
+														"column":	8
+													}
+												},
+												"InferredType":	"string",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	6,
+													"column":	7
+												}
+											},
+											"InferredType":	"string",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	6,
+												"column":	7
+											}
+										},
+										"InferredType":	"string",
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	6,
+											"column":	7
+										}
+									},
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	6,
+										"column":	6
+									}
+								},
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	6,
+									"column":	1
+								}
+							},
+							"StatementTail":	{
+								"Statement":	{
+									"PrintStatement":	{
+										"Keyword":	"write",
+										"Expression":	{
+											"ArithmeticExpression":	{
+												"Term":	{
+													"Factor":	{
+														"String":	"\"n=\"",
+														"InferredType":	"string",
+														"Location":	{
+															"FileName":	"05_strings.code",
+															"line":	7,
+															"column":	11
+														}
+													},
+													"InferredType":	"string",
+													"Location":	{
+														"FileName":	"05_strings.code",
+														"line":	7,
+														"column":	7
+													}
+												},
+												"InferredType":	"string",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	7,
+													"column":	7
+												}
+											},
+											"InferredType":	"string",
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	7,
+												"column":	7
+											}
+										},
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	7,
+											"column":	6
+										}
+									},
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	7,
+										"column":	1
+									}
+								},
+								"StatementTail":	{
+									"Statement":	{
+										"PrintStatement":	{
+											"Keyword":	"print",
+											"Expression":	{
+												"ArithmeticExpression":	{
+													"Term":	{
+														"Factor":	{
+															"Number":	42,
+															"InferredType":	"int",
+															"Location":	{
+																"FileName":	"05_strings.code",
+																"line":	8,
+																"column":	9
+															}
+														},
+														"InferredType":	"int",
+														"Location":	{
+															"FileName":	"05_strings.code",
+															"line":	8,
+															"column":	7
+														}
+													},
+													"InferredType":	"int",
+													"Location":	{
+														"FileName":	"05_strings.code",
+														"line":	8,
+														"column":	7
+													}
+												},
+												"InferredType":	"int",
+												"Location":	{
+													"FileName":	"05_strings.code",
+													"line":	8,
+													"column":	7
+												}
+											},
+											"Location":	{
+												"FileName":	"05_strings.code",
+												"line":	8,
+												"column":	6
+											}
+										},
+										"Location":	{
+											"FileName":	"05_strings.code",
+											"line":	8,
+											"column":	1
+										}
+									},
+									"Location":	{
+										"FileName":	"05_strings.code",
+										"line":	7,
+										"column":	12
+									}
+								},
+								"Location":	{
+									"FileName":	"05_strings.code",
+									"line":	6,
+									"column":	9
+								}
+							},
+							"Location":	{
+								"FileName":	"05_strings.code",
+								"line":	5,
+								"column":	23
+							}
+						},
+						"Location":	{
+							"FileName":	"05_strings.code",
+							"line":	4,
+							"column":	10
+						}
+					},
+					"Location":	{
+						"FileName":	"05_strings.code",
+						"line":	3,
+						"column":	6
+					}
+				},
+				"Location":	{
+					"FileName":	"05_strings.code",
+					"line":	2,
+					"column":	13
+				}
+			},
+			"Location":	{
+				"FileName":	"05_strings.code",
+				"line":	1,
+				"column":	13
+			}
+		},
+		"Location":	{
+			"FileName":	"05_strings.code",
+			"line":	1,
+			"column":	1
+		}
+	},
+	"Location":	{
+		"FileName":	"05_strings.code",
+		"line":	1,
+		"column":	1
+	}
+}

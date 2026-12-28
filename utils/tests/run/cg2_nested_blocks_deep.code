@@ -1,0 +1,23 @@
+// Variables at several block depths, each read from deeper blocks.
+// expect-output: 15
+// expect-output: 1
+var int a;
+a = 1;
+{
+  var int b;
+  b = 2;
+  {
+    var int c;
+    c = 3;
+    {
+      var int d;
+      d = 4;
+      {
+        var int e;
+        e = 5;
+        print(a + b + c + d + e);
+      }
+    }
+  }
+}
+print(a);

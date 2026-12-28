@@ -1,0 +1,7 @@
+// -g with opt.level = 2 keeps a valid module and a working program.
+// compile-flags: -g -C opt.level=2
+// expect-output: 42
+// expect-output: -1
+// check-ir: isOptimized: true
+print(6 * 7);
+print(-1 / 1);

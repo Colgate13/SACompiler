@@ -1,0 +1,10 @@
+// A backslash is an ordinary byte (no escapes): a literal may end with one, and
+// "x\" + "\y" equals the literal x\\y.
+// expect-output: a\
+// expect-output: \1
+// expect-output: 1
+print("a\");
+print("\" + 1);
+var string s;
+s = "x\" + "\y";
+print(s == "x\\y");

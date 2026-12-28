@@ -1,0 +1,2 @@
+// expect: 'continue' outside of a loop
+if (1) { continue; }

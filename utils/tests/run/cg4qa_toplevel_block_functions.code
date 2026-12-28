@@ -1,0 +1,30 @@
+// QA: functions declared in top-level blocks and if branches capture block
+// locals of the main program (not globals) and see later writes.
+// expect-output: 12
+// expect-output: 11
+// expect-output: in111
+// expect-output: in201
+// expect-output: 3.0
+var int g;
+g = 1;
+{
+  var int b;
+  b = 10;
+  fn int useB(int k) { b = b + k; return b + g; }
+  print(useB(1));
+  print(b);
+  if (b == 11) {
+    var string s;
+    s = "in";
+    fn string both() { return s + b + g; }
+    print(both());
+    b = 20;
+    print(both());
+  }
+}
+{
+  var double b;
+  b = 1.5;
+  fn double useB() { return b * 2; }
+  print(useB());
+}

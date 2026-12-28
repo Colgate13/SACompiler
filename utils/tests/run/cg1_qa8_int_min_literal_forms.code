@@ -1,0 +1,18 @@
+// 2^(bits-1) is accepted directly under a unary minus, whatever separates them
+// (spaces, comments, a line break) and with leading zeros; a second minus wraps.
+// compile-flags: -C int.bits=8
+// expect-output: -128
+// expect-output: -128
+// expect-output: -128
+// expect-output: -128
+// expect-output: -128
+// expect-output: -128
+// expect-output: 127
+print(- 128);
+print(-0128);
+print(-000000000000000000000000000000128);
+print(- /* comment */ 128);
+print(- // comment
+128);
+print(--128);
+print(00127);

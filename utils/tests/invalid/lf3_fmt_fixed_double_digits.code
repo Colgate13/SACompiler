@@ -1,0 +1,2 @@
+// expect: Argument 2 of 'fmt_fixed' expects 'int', got 'double'
+print(fmt_fixed(1.0, 2.0));

@@ -1,0 +1,320 @@
+<section class="ch">
+<h1 id="evolucao"><span class="num">11</span>Evolução: da v1 até a paridade com o protótipo</h1>
+<p class="lead">Com o M13 fechado, você tem um compilador funcional e mais simples que o protótipo. Este capítulo lista, em ordem de valor por esforço, o que falta para chegar ao que o loop entregou nos tickets CG0 a CG7. Cada item é independente o bastante para virar um fim de semana.</p>
+
+<table>
+<tr><th>#</th><th>Item</th><th>Ticket no protótipo</th><th>Esforço</th><th>Depende de</th></tr>
+<tr><td>E1</td><td>TargetMachine e <code>.o</code> no processo</td><td>CG0/CG1</td><td>2–3 h</td><td>—</td></tr>
+<tr><td>E2</td><td>Otimização <code>-O0..-O3</code> com <code>LLVMRunPasses</code></td><td>CG6</td><td>1–2 h</td><td>E1</td></tr>
+<tr><td>E3</td><td>Gate O0 vs O3 em todo caso</td><td>CG6 (d72e132)</td><td>1 h</td><td>E2</td></tr>
+<tr><td>E4</td><td>Config: <code>-C</code>, <code>--config</code>, <code>int.bits</code>, <code>double.bits</code>, <code>checks.div_zero</code></td><td>CG0/CG2</td><td>4–6 h</td><td>—</td></tr>
+<tr><td>E5</td><td>Observabilidade: <code>--stop-after</code>, <code>--dump=*</code>, <code>-v</code>, <code>--time-phases</code></td><td>CG0/CG7</td><td>3–4 h</td><td>—</td></tr>
+<tr><td>E6</td><td>Runtime completo: <code>formatShortest</code>, variantes <code>_float</code>, pilha grande com guarda</td><td>CG2/CG4 (dc340fe, 9cb23fc)</td><td>4 h</td><td>E4 (float)</td></tr>
+<tr><td>E7</td><td>Debug info <code>-g</code> (DWARF, gdb)</td><td>CG7</td><td>5–7 h</td><td>E1</td></tr>
+<tr><td>E8</td><td>Funções aninhadas com captura (lambda lifting)</td><td>CG4</td><td>5–8 h</td><td>—</td></tr>
+<tr><td>E9</td><td>Robustez do driver: validação, nomes de saída, <code>/dev/full</code>, temp + <code>atexit</code></td><td>CG0, QA</td><td>3–4 h</td><td>E1</td></tr>
+<tr><td>E10</td><td>Interface <code>Backend</code> (vtable) e escopo com hash</td><td>CG0, QA</td><td>2 h</td><td>—</td></tr>
+<tr><td>E11</td><td>Gate rigoroso: sanitizers no programa gerado, gcc, <code>-Werror</code>, CI</td><td>todos</td><td>4–6 h</td><td>E3</td></tr>
+</table>
+
+<h2 id="ev-tm" data-short="E1 TargetMachine">E1 · TargetMachine e emissão de objeto no processo</h2>
+<pre data-raw><code class="lang-c">#include &lt;llvm-c/Target.h&gt;
+#include &lt;llvm-c/TargetMachine.h&gt;
+
+LLVMInitializeNativeTarget();          // uma vez por processo
+LLVMInitializeNativeAsmPrinter();      // necessário para .s/.o
+LLVMInitializeNativeAsmParser();
+char *triple = LLVMGetDefaultTargetTriple();            // "x86_64-pc-linux-gnu"
+LLVMTargetRef target; char *err = NULL;
+if (LLVMGetTargetFromTriple(triple, &amp;target, &amp;err)) { /* reportar err */ }
+LLVMTargetMachineRef tm = LLVMCreateTargetMachine(target, triple,
+    "generic", "",                    // CPU genérica: roda em qualquer x86_64
+    LLVMCodeGenLevelNone,             // E2 troca pelo nível
+    LLVMRelocPIC,                     // o clang linka PIE por padrão
+    LLVMCodeModelDefault);
+LLVMSetTarget(mod, triple);
+LLVMTargetDataRef dl = LLVMCreateTargetDataLayout(tm);
+char *layout = LLVMCopyStringRepOfTargetData(dl);
+LLVMSetDataLayout(mod, layout);       // o layout do módulo == o da máquina
+LLVMDisposeMessage(layout); LLVMDisposeTargetData(dl);
+
+// emitir (versão do protótipo: para a memória, e grava com stdio conferindo erros)
+LLVMMemoryBufferRef buf;
+if (LLVMTargetMachineEmitToMemoryBuffer(tm, mod, LLVMObjectFile, &amp;err, &amp;buf)) { /* erro */ }
+fwrite(LLVMGetBufferStart(buf), 1, LLVMGetBufferSize(buf), f);   // + fflush/ferror/fclose
+LLVMDisposeMemoryBuffer(buf);
+// destruir: builders, módulo, LLVMDisposeTargetMachine(tm), contexto, LLVMDisposeMessage(triple)</code></pre>
+<div class="check"><input type="checkbox" data-id="ev-1"><span>O TargetMachine é criado <b>antes</b> do módulo, e o módulo recebe triple e data layout. Componentes do <code>llvm-config</code>: <code>core analysis target native</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-2"><span><code>--emit=obj|asm</code>; o <code>exe</code> passa a linkar o <code>.o</code> temporário. O <code>.ll</code> some do caminho padrão.</span></div>
+
+<h2 id="ev-opt" data-short="E2 Otimização">E2 · Otimização com <code>LLVMRunPasses</code></h2>
+<div class="grid2">
+<pre data-raw><code class="lang-c">#include &lt;llvm-c/Transforms/PassBuilder.h&gt;
+
+static int optimize(LLVMModuleRef mod, LLVMTargetMachineRef tm, int level) {
+  if (level == 0) return 0;
+  char pipeline[32];
+  snprintf(pipeline, sizeof pipeline, "default&lt;O%d&gt;", level);
+  LLVMPassBuilderOptionsRef o = LLVMCreatePassBuilderOptions();
+  LLVMErrorRef e = LLVMRunPasses(mod, pipeline, tm, o);
+  LLVMDisposePassBuilderOptions(o);
+  if (e) { char *m = LLVMGetErrorMessage(e); fprintf(stderr, "%s\n", m);
+           LLVMDisposeErrorMessage(m); return -1; }
+  return verify(mod, "after optimization");     // verifique de novo
+}</code></pre>
+<div>
+<table>
+<tr><th><code>opt.level</code></th><th>Passes de IR</th><th><code>LLVMCodeGenOptLevel</code></th></tr>
+<tr><td>0</td><td>nenhum</td><td><code>None</code></td></tr>
+<tr><td>1</td><td><code>default&lt;O1&gt;</code></td><td><code>Less</code></td></tr>
+<tr><td>2</td><td><code>default&lt;O2&gt;</code></td><td><code>Default</code></td></tr>
+<tr><td>3</td><td><code>default&lt;O3&gt;</code></td><td><code>Aggressive</code></td></tr>
+</table>
+<div class="callout warn"><b>Não siga tutoriais antigos</b>
+O gerenciador de passes legado (<code>LLVMPassManagerRef</code>, <code>LLVMAddPromoteMemoryToRegisterPass</code>) saiu da API C no LLVM 17. Use <code>LLVMRunPasses</code> com a mesma sintaxe do <code>opt -passes=</code>. Comece com <code>"mem2reg"</code> só para ver os allocas virarem phis. Componente extra no <code>llvm-config</code>: <code>passes</code>.</div>
+</div>
+</div>
+<div class="tabs">
+<div class="pane" data-tab="fonte">
+<pre data-raw><code class="lang-sa">fn int sum(int n) {
+  var int i;
+  var int s;
+  for (i = 0; i &lt; n; i = i + 1) { s = s + i; }
+  return s;
+}
+print(sum(read_int()));</code></pre>
+</div>
+<div class="pane" data-tab="-O0">
+<pre data-raw><code class="lang-ir">define internal i32 @fn.sum(i32 %n) #0 {
+entry:
+  %n.addr = alloca i32, align 4
+  %i = alloca i32, align 4
+  %s = alloca i32, align 4
+  store i32 %n, ptr %n.addr, align 4
+  store i32 0, ptr %i, align 4
+  store i32 0, ptr %s, align 4
+  store i32 0, ptr %i, align 4
+  br label %for.cond
+for.cond:
+  %i1 = load i32, ptr %i, align 4
+  %n2 = load i32, ptr %n.addr, align 4
+  %cmp = icmp slt i32 %i1, %n2
+  br i1 %cmp, label %for.body, label %for.end
+for.body:
+  %s3 = load i32, ptr %s, align 4
+  %i4 = load i32, ptr %i, align 4
+  %add = add i32 %s3, %i4
+  store i32 %add, ptr %s, align 4
+  br label %for.step
+for.step:
+  %i5 = load i32, ptr %i, align 4
+  %add6 = add i32 %i5, 1
+  store i32 %add6, ptr %i, align 4
+  br label %for.cond
+for.end:
+  %s7 = load i32, ptr %s, align 4
+  ret i32 %s7
+}</code></pre>
+</div>
+<div class="pane" data-tab="-O2">
+<pre data-raw><code class="lang-ir">; mem2reg + inlining (fn.sum some dentro do sa_main) + simplificação da variável de indução:
+; o loop inteiro virou a forma fechada n(n-1)/2, calculada em i64 e truncada para manter o wrap exato
+define noundef i32 @sa_main() local_unnamed_addr #0 {
+entry:
+  %0 = tail call i64 @sa_read_int()
+  %1 = trunc i64 %0 to i32
+  %cmp11.i = icmp sgt i32 %1, 0
+  br i1 %cmp11.i, label %for.body.preheader.i, label %fn.sum.exit
+for.body.preheader.i:
+  %2 = add i64 %0, 4294967295
+  %3 = and i64 %2, 4294967295
+  %4 = add i64 %0, 4294967294
+  %5 = and i64 %4, 4294967295
+  %6 = mul nuw i64 %3, %5
+  %7 = lshr i64 %6, 1
+  %8 = add i64 %7, %0
+  %9 = shl i64 %8, 32
+  %sext = add i64 %9, -4294967296
+  %10 = ashr exact i64 %sext, 32
+  br label %fn.sum.exit
+fn.sum.exit:
+  %s.0.lcssa.i = phi i64 [ 0, %entry ], [ %10, %for.body.preheader.i ]
+  tail call void @sa_print_int(i64 %s.0.lcssa.i)
+  ret i32 0
+}</code></pre>
+</div>
+<div class="pane" data-tab="divisão em -O1">
+<pre data-raw><code class="lang-ir">; f(read_int(), read_int()) com f = a / b: inline, e o caminho do panic e a guarda do -1 SOBREVIVEM
+define noundef i32 @sa_main() local_unnamed_addr #0 {
+entry:
+  %0 = tail call i64 @sa_read_int()
+  %1 = tail call i64 @sa_read_int()
+  %2 = trunc i64 %1 to i32
+  %div.iszero.i = icmp eq i32 %2, 0
+  br i1 %div.iszero.i, label %div.zero.i, label %fn.f.exit
+div.zero.i:
+  tail call void @sa_panic(ptr nonnull @.str.divzero, ptr nonnull @.str.file, i64 2)
+  unreachable
+fn.f.exit:
+  %3 = trunc i64 %0 to i32
+  %div.m1.i = icmp eq i32 %2, -1
+  %div.safe.i = select i1 %div.m1.i, i32 1, i32 %2
+  %div.i = sdiv i32 %3, %div.safe.i
+  %div.neg.i = sub i32 0, %3
+  %div.res.i = select i1 %div.m1.i, i32 %div.neg.i, i32 %div.i
+  %4 = sext i32 %div.res.i to i64
+  tail call void @sa_print_int(i64 %4)
+  ret i32 0
+}</code></pre>
+</div>
+</div>
+<div class="check"><input type="checkbox" data-id="ev-3"><span><code>-O0..-O3</code> no driver; <code>print(fact(10))</code> em -O2 vira <code>tail call void @sa_print_int(i64 3628800)</code>.</span></div>
+
+<h2 id="ev-gate" data-short="E3 O0 vs O3">E3 · O gate O0 vs O3</h2>
+<p>No runner, compile e rode cada caso em <code>-O0</code> <b>e</b> em <code>-O3</code>; as duas saídas (stdout, stderr e exit) têm que bater com as diretivas e entre si. Isso obriga: nada de UB no IR emitido (sem <code>nsw</code>, guarda do INT_MIN/-1, panic como chamada real) e nada de fast-math. Exceções documentadas no protótipo (C8): com <code>checks.div_zero=false</code>, divisão por zero é UB; recursão de cauda infinita estoura a pilha em -O0 mas vira laço infinito em -O1+.</p>
+<div class="check"><input type="checkbox" data-id="ev-4"><span>Variável <code>SA_OPT_LEVELS="0 3"</code> no runner; um alvo <code>test-run-levels</code> com 0 1 2 3.</span></div>
+
+<h2 id="ev-config" data-short="E4 Config">E4 · Configuração e tipos de largura variável</h2>
+<p>Copie o padrão de tabela do capítulo 7. O ponto delicado é que <code>int.bits</code> atravessa <b>duas</b> fases:</p>
+<div class="grid2">
+<ul>
+<li><b>Semântico:</b> a faixa dos literais (SEM#018) usa <code>2^(bits-1)-1</code>, ou <code>2^(bits-1)</code> logo depois de um <code>-</code> unário.</li>
+<li><b>Codegen:</b> <code>intType = LLVMIntTypeInContext(ctx, bits)</code>; literal mascarado com <code>(1 &lt;&lt; bits) - 1</code>; <code>sext</code> para i64 só quando <code>bits &lt; 64</code>; <code>trunc</code> depois de <code>sa_read_int</code>.</li>
+<li><b><code>double.bits=32</code>:</b> <code>LLVMFloatTypeInContext</code>, o <code>float_value</code> do parser, e as entradas <code>sa_print_float</code>/<code>sa_float_to_str</code>.</li>
+<li><b><code>checks.div_zero=false</code>:</b> remove o branch para o panic, mas a guarda do -1 fica.</li>
+</ul>
+<pre data-raw><code class="lang-ir">; -C int.bits=8 -C double.bits=32 ; a = 127; a = a + 1; print(a); d = 0.1; print(d + a);
+@g.a = internal global i8 0
+@g.d = internal global float 0.000000e+00
+  store i8 127, ptr @g.a, align 1
+  %a = load i8, ptr @g.a, align 1
+  %add = add i8 %a, 1                         ; wrap para -128
+  store i8 %add, ptr @g.a, align 1
+  %a1 = load i8, ptr @g.a, align 1
+  %0 = sext i8 %a1 to i64
+  call void @sa_print_int(i64 %0)             ; -128
+  store float 0x3FB99999A0000000, ptr @g.d, align 4
+  %d = load float, ptr @g.d, align 4
+  %a2 = load i8, ptr @g.a, align 1
+  %promote = sitofp i8 %a2 to float
+  %fadd = fadd float %d, %promote
+  call void @sa_print_float(float %fadd)      ; -127.9</code></pre>
+</div>
+<div class="callout tip"><b>Se você seguiu a regra do capítulo 6</b>
+("nunca escreva <code>LLVMInt32Type()</code> espalhado: passe sempre por <code>llvmType</code>"), o <code>int.bits</code> no codegen é uma mudança de uma linha mais os três pontos de fronteira (literal, sext, trunc).</div>
+<div class="check"><input type="checkbox" data-id="ev-5"><span><code>-C k=v</code>, <code>--config arquivo</code>, <code>--print-config</code>, <code>-C help</code>; camadas na ordem certa; erros com a origem (<code>-C int.bits=12</code> ou <code>arquivo.cfg:3</code>).</span></div>
+<div class="check"><input type="checkbox" data-id="ev-6"><span>Os 4 casos de execução com <code>// compile-flags: -C int.bits=8</code> etc.</span></div>
+
+<h2 id="ev-obs" data-short="E5 Observabilidade">E5 · Observabilidade</h2>
+<div class="check"><input type="checkbox" data-id="ev-7"><span>Enum ordenado de fases + <code>--stop-after=lex|parse|sema|codegen</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-8"><span><code>--dump=tokens,ast,typed-ast,llvm,asm</code> no stdout, na ordem do pipeline; cada dump exige a sua fase.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-9"><span><code>Phase.c</code> (copie do capítulo 7): <code>-v</code> e <code>--time-phases</code> no stderr, com <code>CLOCK_MONOTONIC</code>.</span></div>
+
+<h2 id="ev-rt" data-short="E6 Runtime completo">E6 · Runtime completo</h2>
+<div class="check"><input type="checkbox" data-id="ev-10"><span><code>formatShortest</code> (capítulo 7) para double e float; testes com <code>0.1</code>, <code>1e+20</code>, <code>0.00001</code>, <code>22960503127702390.0</code>, nan, inf.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-11"><span>Pilha grande com guarda em <code>sa_rt_main.c</code>; teste <code>fn int f(int n) { return 1 + f(n + 1); }</code> → <code>panic: stack overflow</code>, exit 101, e a recursão de 1000000 níveis funcionando em -O0.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-12"><span>Testes unitários do runtime com <code>fork</code> + <code>pipe</code> + <code>dup2</code> para os casos de panic e exit (capítulo 8).</span></div>
+
+<h2 id="ev-dbg" data-short="E7 Debug info">E7 · Debug info (<code>-g</code>)</h2>
+<pre data-raw><code class="lang-c">LLVMSetIsNewDbgInfoFormat(mod, 1);              // LLVM 19: "debug records" (#dbg_declare)
+LLVMDIBuilderRef di = LLVMCreateDIBuilder(mod);
+LLVMMetadataRef file = LLVMDIBuilderCreateFile(di, name, strlen(name), dir, strlen(dir));  // dir absoluto
+LLVMMetadataRef cu = LLVMDIBuilderCreateCompileUnit(di, LLVMDWARFSourceLanguageC, file,
+    "SACompiler", 10, /*isOptimized*/0, "", 0, 0, "", 0, LLVMDWARFEmissionFull, 0, 1, 0, "", 0, "", 0);
+LLVMAddModuleFlag(mod, LLVMModuleFlagBehaviorWarning, "Debug Info Version", 18,
+                  LLVMValueAsMetadata(LLVMConstInt(i32, LLVMDebugMetadataVersion(), 0)));   // sem isto: descartado
+LLVMAddModuleFlag(mod, LLVMModuleFlagBehaviorWarning, "Dwarf Version", 13,
+                  LLVMValueAsMetadata(LLVMConstInt(i32, 5, 0)));
+// por função: LLVMDIBuilderCreateSubroutineType + LLVMDIBuilderCreateFunction + LLVMSetSubprogram
+// por statement: LLVMSetCurrentDebugLocation2(b, LLVMDIBuilderCreateDebugLocation(ctx, line+1, col, scope, NULL))
+// por bloco: LLVMDIBuilderCreateLexicalBlock (salve e restaure o escopo)
+// por variável local: LLVMDIBuilderCreateAutoVariable + LLVMDIBuilderInsertDeclareRecordBefore(…, store)
+// por parâmetro: LLVMDIBuilderCreateParameterVariable(…, argNo 1-based, …)
+// global: LLVMDIBuilderCreateGlobalVariableExpression + LLVMGlobalSetMetadata(g, kind "dbg", gve)
+// no fim do lowering: LLVMDIBuilderFinalize(di)</code></pre>
+<div class="grid2">
+<pre data-raw><code class="lang-ir">define internal i32 @fn.sq(i32 %x) #0 !dbg !20 {
+entry:
+  %x.addr = alloca i32, align 4
+    #dbg_declare(ptr %x.addr, !24, !DIExpression(), !26)
+  %r = alloca i32, align 4
+  store i32 %x, ptr %x.addr, align 4
+    #dbg_declare(ptr %r, !25, !DIExpression(), !27)
+  store i32 0, ptr %r, align 4, !dbg !28
+  %x1 = load i32, ptr %x.addr, align 4, !dbg !29
+  %x2 = load i32, ptr %x.addr, align 4, !dbg !29
+  %mul = mul i32 %x1, %x2, !dbg !29
+  store i32 %mul, ptr %r, align 4, !dbg !29
+  %r3 = load i32, ptr %r, align 4, !dbg !30
+  ret i32 %r3, !dbg !30
+}
+!20 = distinct !DISubprogram(name: "sq", scope: !3, file: !3, line: 2, ...)
+!24 = !DILocalVariable(name: "x", arg: 1, scope: !20, file: !3, line: 2, type: !5)
+!5 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)</code></pre>
+<div>
+<p>Validação: <code>llvm-dwarfdump-19 --verify p.o</code>, <code>llvm-dwarfdump-19 --debug-info p</code>, e no gdb: <code>break sq</code>, <code>run</code>, <code>print x</code>, <code>next</code>.</p>
+<div class="callout warn"><b>As 4 regras que mordem</b>
+(1) Toda chamada dentro de uma função com subprogram precisa de <code>!dbg</code>, senão o inlining no -O1+ falha na verificação. (2) <code>LLVMPositionBuilderBefore</code> copia o <code>!dbg</code> da instrução: zere no builder de allocas. (3) O declare record vai <b>antes</b> do store de zero (lição 21). (4) <code>DW_LANG_C</code> faz o gdb tratar o programa como C. Sem <code>linkageName</code>, o gdb mostra <code>sq</code> e não <code>fn.sq</code>.</div>
+</div>
+</div>
+<div class="check"><input type="checkbox" data-id="ev-13"><span><code>-g</code> funcionando: <code>llvm-dwarfdump --verify</code> limpo, breakpoint por nome de função e <code>print</code> de local e de parâmetro no gdb.</span></div>
+
+<h2 id="ev-nested" data-short="E8 Captura">E8 · Funções aninhadas com captura (lambda lifting)</h2>
+<div class="grid2">
+<pre data-raw><code class="lang-sa">fn int outer(int a) {
+  var int x;
+  fn int inner(int b) { x = x + b; return x + a; }
+  return inner(5);
+}
+print(outer(1));          // 6
+
+fn int outer2() {
+  var int x;
+  fn void bump() { x = x + 1; }
+  fn void twice() { bump(); bump(); }   // não cita x, mas repassa
+  twice();
+  return x;                              // 2
+}</code></pre>
+<pre data-raw><code class="lang-ir">define internal i32 @fn.outer(i32 %a) #0 {
+entry:
+  %a.addr = alloca i32, align 4
+  %x = alloca i32, align 4
+  store i32 %a, ptr %a.addr, align 4
+  store i32 0, ptr %x, align 4
+  %call = call i32 @fn.outer.inner(i32 5, ptr %x, ptr %a.addr)
+  ret i32 %call
+}
+define internal i32 @fn.outer.inner(i32 %b, ptr nonnull %x, ptr nonnull %a) #0 {
+entry:
+  %b.addr = alloca i32, align 4
+  store i32 %b, ptr %b.addr, align 4
+  %x1 = load i32, ptr %x, align 4      ; o slot de x É o parâmetro ponteiro
+  %b2 = load i32, ptr %b.addr, align 4
+  %add = add i32 %x1, %b2
+  store i32 %add, ptr %x, align 4      ; a escrita aparece no frame de outer
+  ...</code></pre>
+</div>
+<ol>
+<li><code>freeNames(função)</code> (com cache por declaração): os nomes que o corpo usa e não declara (variáveis e funções chamadas, fora ela mesma), com escopo de parâmetros e locais igual ao do semântico. Uma função aninhada contribui com a sua própria lista (do cache). Builtins não contam. Deduplicação pelo par (nome, declaração chamada).</li>
+<li><code>scanCaptures(info)</code>, no ponto da declaração e <b>antes</b> de criar a função LLVM (as capturas viram parâmetros, e a recursão precisa delas): variável que não é global → captura direta; função chamada → herda todas as capturas dela.</li>
+<li><code>capturePointer(origin)</code>: na função atual, se <code>origin</code> é uma das minhas capturas, devolva o meu parâmetro escondido; senão é o meu próprio alloca.</li>
+<li>Só as capturas diretas ganham binding por nome, e antes dos parâmetros (um parâmetro com o mesmo nome esconde a captura).</li>
+</ol>
+<div class="check"><input type="checkbox" data-id="ev-14"><span>Tire a proibição do semântico (M9) e implemente os 4 passos; os dois exemplos acima imprimem 6 e 2.</span></div>
+
+<h2 id="ev-rest" data-short="E9–E11">E9 a E11 · Robustez, arquitetura e gate</h2>
+<div class="check"><input type="checkbox" data-id="ev-15"><span><b>E9:</b> ordem de validação dos argumentos (ajuda por último); <code>defaultOutputPath</code>; <code>pathsSameFile</code>; conferir stdout no fim; emissão para a memória; temp com <code>mkstemps</code> + <code>atexit</code>; achar o runtime por <code>/proc/self/exe</code>; <code>--runtime</code> e <code>--linker</code>.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-16"><span><b>E10:</b> <code>Backend</code> com ponteiros de função e estado opaco; <code>VariableScope</code> com pilha + hash (FNV-1a) quando os testes de 20000 níveis aparecerem; compilador numa thread de 256 MiB.</span></div>
+<div class="check"><input type="checkbox" data-id="ev-17"><span><b>E11:</b> <code>make check</code> = clean + build <code>-Werror</code> + todas as suítes + ASan/UBSan no compilador <b>e</b> nos programas gerados (linkados com um runtime sanitizado) + build com gcc + format-check + docs-check; o mesmo no CI do GitHub.</span></div>
+
+<h2 id="ev-alem" data-short="Além do LF2">Além do LF2</h2>
+<p>O protótipo parou no LF3 (builtins <code>fmt_fixed</code>, <code>sqrt</code>, <code>len</code>, <code>char_at</code>, <code>substr</code>, <code>chr</code>: mais entradas no runtime e mais casos em <code>lowerBuiltinCall</code>, nada estruturalmente novo). O plano seguia com:</p>
+<table>
+<tr><th>Ticket</th><th>O que exige de novo no back-end</th></tr>
+<tr><td>LF4 arrays (<code>int[]</code>, <code>new int[n]</code>, <code>a[i]</code>, <code>free</code>)</td><td><code>LLVMBuildGEP2</code>, alocação no heap pelo runtime, checagem de limites → panic, tipo <code>ptr</code> com tipo de elemento guardado ao lado</td></tr>
+<tr><td>LF5 structs por referência, com <code>null</code></td><td><code>LLVMStructTypeInContext</code>, <code>LLVMBuildStructGEP2</code>, checagem de null → panic</td></tr>
+<tr><td>Modelo de memória (resolver o C1)</td><td>contagem de referências ou arena por função; é uma decisão de linguagem antes de ser de codegen</td></tr>
+<tr><td>IR própria ("SIR") ou back-end x86 direto</td><td>outra linha na tabela <code>backends[]</code>: a interface já existe para isso</td></tr>
+</table>
+<p>Os ports dos 4 apps (QA Super) dependem do LF4 e do LF5; a análise de cada repositório ficou no plano do protótipo.</p>
+</section>

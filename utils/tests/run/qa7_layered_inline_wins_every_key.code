@@ -1,0 +1,4 @@
+// Inline -C overrides every key the --config file sets (the last -C wins).
+// compile-flags: --config utils/tests/run/configs/narrow.cfg -C int.bits=8 -C int.bits=64 -C double.bits=64 -C opt.level=0 -g
+// expect-exit: 0
+// check-ir: isOptimized: false

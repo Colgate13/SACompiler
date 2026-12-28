@@ -1,0 +1,9 @@
+// CG6 QA: a tail-recursive accumulator of ten million steps. opt.level 3
+// eliminates the tail call and prints the result; opt.level 0 overflows the
+// stack (SIGSEGV, exit 139). Same program, different behavior per level.
+// expect-output: 10000000
+fn int acc(int n, int s) {
+  if (n == 0) { return s; }
+  return acc(n - 1, s + 1);
+}
+print(acc(10000000, 0));

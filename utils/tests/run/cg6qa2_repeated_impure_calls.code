@@ -1,0 +1,15 @@
+// CG6 QA2: calls with side effects are not merged: p() + p() prints twice,
+// and a counter read between two calls sees both updates
+// expect-output: p
+// expect-output: p
+// expect-output: 2
+// expect-output: 1
+// expect-output: 2
+// expect-output: 12
+var int c;
+fn int p() { print("p"); return 1; }
+fn int next() { c = c + 1; return c; }
+print(p() + p());
+print(next());
+print(next());
+print(next() * 4);

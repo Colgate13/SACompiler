@@ -1,0 +1,4 @@
+// A case whose program is kept outside utils/tests/run
+// source: ../run_data/lf2_source_program.code
+// stdin-file: ../run_data/lf2_two_ints.in
+// expect-output: 20

@@ -1,0 +1,16 @@
+// A call used as a statement runs the function and discards its value, of any
+// type; side effects on globals stay.
+// expect-output: 3
+// expect-output: 4
+// expect-output: 4
+var int counter;
+fn int bump() { counter = counter + 1; return counter; }
+fn double bumpD() { counter = counter + 1; return 0.5; }
+fn string bumpS() { counter = counter + 1; return "x" + counter; }
+bump();
+bumpD();
+bumpS();
+print(counter);
+bump();
+print(counter);
+print(counter);

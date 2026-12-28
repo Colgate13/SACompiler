@@ -1,0 +1,13 @@
+// Integer overflow wraps in two's complement (int.bits = 32, opt.level = 3):
+// +, -, * and unary - carry no nsw / nuw.
+// compile-flags: -C int.bits=32 -C opt.level=3
+// expect-output: -2147483648
+// expect-output: 0
+// expect-output: 2147483647
+// expect-output: -2147483648
+// expect-output: 1410065408
+print(2147483647 + 1);
+print(65536 * 65536);
+print(-2147483648 - 1);
+print(-(-2147483648));
+print(100000 * 100000);

@@ -1,0 +1,2 @@
+﻿// A file that starts with a UTF-8 BOM and holds only comments builds and runs.
+// expect-exit: 0

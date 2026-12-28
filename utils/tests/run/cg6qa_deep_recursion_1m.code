@@ -1,0 +1,14 @@
+// CG6 QA: recursion is the only way to iterate in the language, so a
+// one-million-step recursion is an ordinary program. At opt.level 3 LLVM turns
+// it into a loop and it prints 1000000; at opt.level 0 every call keeps its
+// frame, the 8 MiB stack overflows and the program dies with SIGSEGV (exit
+// 139) without a diagnostic, and "progress 1" is lost because stdout is not
+// flushed. The levels must agree (docs/codegen.md, Optimization levels).
+// expect-output: progress 1
+// expect-output: 1000000
+fn int down(int n) {
+  if (n == 0) { return 0; }
+  return 1 + down(n - 1);
+}
+print("progress 1");
+print(down(1000000));

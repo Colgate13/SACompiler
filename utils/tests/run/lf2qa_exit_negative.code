@@ -1,0 +1,5 @@
+// exit(-1) gives status 255 (the low 8 bits), also when int.bits=16 sign
+// extends the argument
+// compile-flags: -C int.bits=16
+// expect-exit: 255
+exit(-1);

@@ -1,0 +1,4 @@
+// read_int reads 10 and -2 from the stdin file
+// stdin-file: ../run_data/lf2_two_ints.in
+// expect-output: 8
+print(read_int() + read_int());

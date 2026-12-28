@@ -1,0 +1,7 @@
+// QA9: a block may not redeclare a name of an enclosing scope (no shadowing).
+// expect-compile-error: Variable 'a' already declared in this scope
+// expect-compile-error: Line 6, Column 11
+var double a;
+{
+  var int a;
+}

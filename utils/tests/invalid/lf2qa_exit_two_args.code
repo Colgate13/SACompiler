@@ -1,0 +1,2 @@
+// expect: Function 'exit' expects 1 argument(s), got 2
+exit(1, 2);

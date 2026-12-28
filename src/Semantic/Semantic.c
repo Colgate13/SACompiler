@@ -1,9 +1,107 @@
+#include <float.h>
+#include <math.h>
 #include <stdarg.h>
 
+#include "../Error/includes/Error.h"
 #include "./includes/Semantic.h"
 
 // Global context to track current function during analysis
 static FunctionContext *currentFunctionContext = NULL;
+
+// Number of loops around the statement being analyzed, in the current
+// function only: a function body starts again at 0 (SEM#019)
+static int loopDepth = 0;
+
+// Widths of int / double for the literal range check (SEM#018), copied from
+// the Semantic object when the analysis starts
+static int literalIntBits = 32;
+static int literalDoubleBits = 64;
+
+// Builtin functions, predeclared in the outermost scope of every program.
+// They are not symbols: a call is resolved by name (no declaration can shadow
+// them, SEM#023) and codegen lowers it to the runtime (sa_read_int, ...).
+typedef struct {
+  const char *name;
+  BuiltinFunction which;
+  Type returnType;
+  int parameterCount;     // 0 to 3
+  Type parameterTypes[3]; // the first parameterCount are used
+} BuiltinInfo;
+
+static const BuiltinInfo builtins[] = {
+    {"read_int", BUILTIN_READ_INT, TYPE_INT, 0, {TYPE_UNKNOWN}},
+    {"read_all", BUILTIN_READ_ALL, TYPE_STRING, 0, {TYPE_UNKNOWN}},
+    {"exit", BUILTIN_EXIT, TYPE_VOID, 1, {TYPE_INT}},
+    {"fmt_fixed", BUILTIN_FMT_FIXED, TYPE_STRING, 2, {TYPE_DOUBLE, TYPE_INT}},
+    {"sqrt", BUILTIN_SQRT, TYPE_DOUBLE, 1, {TYPE_DOUBLE}},
+    {"len", BUILTIN_LEN, TYPE_INT, 1, {TYPE_STRING}},
+    {"char_at", BUILTIN_CHAR_AT, TYPE_INT, 2, {TYPE_STRING, TYPE_INT}},
+    {"substr",
+     BUILTIN_SUBSTR,
+     TYPE_STRING,
+     3,
+     {TYPE_STRING, TYPE_INT, TYPE_INT}},
+    {"chr", BUILTIN_CHR, TYPE_STRING, 1, {TYPE_INT}},
+};
+
+static const BuiltinInfo *findBuiltin(const char *name) {
+  for (size_t i = 0; i < sizeof builtins / sizeof *builtins; i++) {
+    if (strcmp(builtins[i].name, name) == 0) {
+      return &builtins[i];
+    }
+  }
+  return NULL;
+}
+
+// SEM#023 - a builtin function name cannot be declared again (variable,
+// function or parameter)
+static void checkNotBuiltin(Identifier *identifier, const char *what) {
+  logSemantic("SEM#023 - Builtin name", identifier->name);
+  if (findBuiltin(identifier->name) != NULL) {
+    semanticError(identifier->location,
+                  "'%s' is a builtin function and cannot be redeclared as a "
+                  "%s",
+                  identifier->name, what);
+  }
+}
+
+/**
+ * SEM#018 - A numeric literal must fit its type: an int literal at most
+ * 2^(int.bits-1)-1, or 2^(int.bits-1) when it is the operand of a unary '-'
+ * (so the minimum value is writable); a double literal must be finite in
+ * double.bits. With double.bits = 32 the text is rounded once to a float
+ * (strtof), like C's 'f' suffix: rounding through double first could land
+ * exactly halfway past FLT_MAX and then round to infinity.
+ */
+static void checkNumberLiteral(Number *number, int negated) {
+  logSemantic("SEM#018 - Number literal", "range");
+  if (number->type == TYPE_INT) {
+    unsigned long long max = (1ULL << (literalIntBits - 1)) - 1;
+    if (negated) {
+      max += 1;
+    }
+    if (number->out_of_range || number->int_value > max) {
+      // A negated literal fails on the lower bound, so name the minimum. An
+      // int literal is checked before any int -> double promotion, hence the
+      // hint for the double spelling.
+      semanticError(number->location,
+                    "integer literal does not fit in %s %d-bit int "
+                    "(int.bits = %d, %s %s%llu); add '.0' to write a double "
+                    "literal",
+                    literalIntBits == 8 ? "an" : "a", literalIntBits,
+                    literalIntBits, negated ? "minimum" : "maximum",
+                    negated ? "-" : "", max);
+    }
+    return;
+  }
+  if (number->out_of_range ||
+      (literalDoubleBits == 32 && !isfinite(number->float_value))) {
+    semanticError(number->location,
+                  "double literal is out of range for a %d-bit double "
+                  "(double.bits = %d)",
+                  literalDoubleBits, literalDoubleBits);
+  }
+}
 
 void logSemantic(const char *messageKey, const char *messageValue) {
   if (LOGS_SEMANTIC == 1) {
@@ -21,9 +119,9 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor);
 void semanticError(Location *location, const char *format, ...) {
   va_list args;
   va_start(args, format);
-  fprintf(stderr, "\033[31m<SACompiler::Semantic> Error: ");
+  fprintf(stderr, "%s<SACompiler::Semantic> Error: ", errorColorStart());
   vfprintf(stderr, format, args);
-  fprintf(stderr, "\033[0m\n");
+  fprintf(stderr, "%s\n", errorColorEnd());
   va_end(args);
 
   if (location != NULL) {
@@ -44,6 +142,8 @@ Semantic *createSemantic(Parser *parser) {
 
   semantic->parser = parser;
   semantic->currentFunction = NULL;
+  semantic->intBits = 32;
+  semantic->doubleBits = 64;
   return semantic;
 }
 
@@ -71,6 +171,8 @@ void SemanticAnalysis(Semantic *semantic) {
       !semantic->parser->ast->program) {
     semanticError(NULL, "AST or parser is NULL");
   }
+  literalIntBits = semantic->intBits;
+  literalDoubleBits = semantic->doubleBits;
 
   StatementTail *statementTail = semantic->parser->ast->program->statement_tail;
   while (statementTail != NULL) {
@@ -136,8 +238,22 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     break;
   case CALL_STATEMENT:
     // f(...); : same checks as a call inside an expression; the value is
-    // discarded
+    // discarded (a void call is only allowed here)
     inferFunctionCallType(stack, statement->function_call);
+    break;
+  case WHILE_STATEMENT:
+    analyzeWhileStatement(stack, statement->while_statement);
+    break;
+  case FOR_STATEMENT:
+    analyzeForStatement(stack, statement->for_statement);
+    break;
+  case BREAK_STATEMENT:
+  case CONTINUE_STATEMENT:
+    logSemantic("SEM#019 - break / continue", "inside a loop");
+    if (loopDepth == 0) {
+      semanticError(statement->location, "'%s' outside of a loop",
+                    statement->type == BREAK_STATEMENT ? "break" : "continue");
+    }
     break;
   default:
     semanticError(statement->location, "Unknown statement type %d",
@@ -147,6 +263,7 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
 
 void analyzeVariableDeclaration(SymbolTable *stack, VariableDeclaration *vd) {
   logSemantic("SEM#001 - Variable declaration", vd->identifier->name);
+  checkNotBuiltin(vd->identifier, "variable");
 
   if (lookupSymbol(stack, vd->identifier->name) != NULL) {
     semanticError(vd->identifier->location,
@@ -194,29 +311,72 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
   logSemantic("SEM#002 - Assignment: Variable '%s' is used", symbol->name);
 }
 
+// SEM#003 - the condition of an if, while or for must be an int
+static void checkCondition(SymbolTable *stack, Expression *condition,
+                           const char *statementName) {
+  Type conditionType = inferExpressionType(stack, condition);
+
+  if (conditionType != TYPE_INT) {
+    semanticError(condition->location,
+                  "Invalid type for %s statement condition: expected 'int', "
+                  "got '%s'",
+                  statementName, typeToString(conditionType));
+  }
+}
+
+// The body of a loop: a scope of its own (like an if branch), inside the loop
+static void analyzeLoopBody(SymbolTable *stack, Statement *body) {
+  loopDepth++;
+  pushScope(&stack);
+  analyzeStatement(stack, body);
+  popScope(&stack);
+  loopDepth--;
+}
+
+void analyzeWhileStatement(SymbolTable *stack, WhileStatement *whileStatement) {
+  logSemantic("SEM#003 - While statement", "while");
+  checkCondition(stack, whileStatement->expression, "while");
+  analyzeLoopBody(stack, whileStatement->body);
+}
+
+// for (init; condition; step) body: init and step are assignments in the
+// enclosing scope (SEM#002); a missing condition is always true
+void analyzeForStatement(SymbolTable *stack, ForStatement *forStatement) {
+  logSemantic("SEM#003 - For statement", "for");
+  if (forStatement->init != NULL) {
+    analyzeAssignment(stack, forStatement->init);
+  }
+  if (forStatement->condition != NULL) {
+    checkCondition(stack, forStatement->condition, "for");
+  }
+  if (forStatement->step != NULL) {
+    analyzeAssignment(stack, forStatement->step);
+  }
+  analyzeLoopBody(stack, forStatement->body);
+}
+
 void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   logSemantic("SEM#003 - If statement", "if");
 
-  Type conditionType = inferExpressionType(stack, ifStatement->expression);
-
-  if (conditionType != TYPE_INT) {
-    semanticError(
-        ifStatement->expression->location,
-        "Invalid type for if statement condition: expected 'int', got '%s'",
-        typeToString(conditionType));
-  }
+  checkCondition(stack, ifStatement->expression, "if");
 
   pushScope(&stack);
   analyzeStatement(stack, ifStatement->then_statement);
   popScope(&stack);
 
-  if (ifStatement->else_statement != NULL) {
+  // "else if": the inner if opens its own scopes and declares nothing
+  // itself, so no scope is pushed for it. A scope per branch would make the
+  // scope chain as long as the else-if chain, and every lookup linear in it.
+  Statement *elseStatement = ifStatement->else_statement;
+  if (elseStatement != NULL && elseStatement->type == IF_STATEMENT) {
+    analyzeStatement(stack, elseStatement);
+  } else if (elseStatement != NULL) {
     pushScope(&stack);
-    analyzeStatement(stack, ifStatement->else_statement);
+    analyzeStatement(stack, elseStatement);
     popScope(&stack);
   }
 
-  logSemantic("SEM#003 - If statement: type '%s'", typeToString(conditionType));
+  logSemantic("SEM#003 - If statement", "analyzed");
 }
 
 void analyzePrintStatement(SymbolTable *stack, PrintStatement *printStatement) {
@@ -264,10 +424,24 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
     semanticError(returnStmt->location, "Return statement outside of function");
   }
 
+  returnStmt->target_type = currentFunctionContext->returnType; // G7
+
+  // SEM#021: a void function returns with a bare `return;`, any other
+  // function with a value
+  if (currentFunctionContext->returnType == TYPE_VOID) {
+    logSemantic("SEM#021 - Return in a void function", "no value");
+    if (returnStmt->expression != NULL) {
+      semanticError(returnStmt->location,
+                    "Function '%s' returns 'void': 'return' cannot have a "
+                    "value",
+                    currentFunctionContext->functionName);
+    }
+    return;
+  }
+
   // SEM#011: Check if return expression type matches function return type
   if (returnStmt->expression != NULL) {
     Type returnExprType = inferExpressionType(stack, returnStmt->expression);
-    returnStmt->target_type = currentFunctionContext->returnType; // G7
 
     if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
       semanticError(
@@ -281,11 +455,12 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
     logSemantic("SEM#011 - Return statement: type matches function return type",
                 typeToString(returnExprType));
   } else {
-    // Return without expression - this would be for void functions if we
-    // support them
+    logSemantic("SEM#021 - Return without a value", "non-void function");
     semanticError(returnStmt->location,
-                  "Return statement without expression in function '%s'",
-                  currentFunctionContext->functionName);
+                  "Return statement without expression in function '%s' "
+                  "(it must return a '%s')",
+                  currentFunctionContext->functionName,
+                  typeToString(currentFunctionContext->returnType));
   }
 
   logSemantic("SEM#011 - Return statement validated",
@@ -306,6 +481,7 @@ void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail,
 
   while (current != NULL) {
     if (current->parameter != NULL) {
+      checkNotBuiltin(current->parameter->identifier, "parameter");
       // SEM#009: Check for duplicate parameter names within the same function
       ParameterTail *checker = paramTail;
 
@@ -372,6 +548,7 @@ int blockAlwaysReturns(Block *block) {
 void analyzeFunctionDeclarationStatement(
     SymbolTable *stack, FunctionDeclarationStatement *function) {
   logSemantic("SEM#008 - Function declaration", function->identifier->name);
+  checkNotBuiltin(function->identifier, "function");
 
   // SEM#008: Check if function name is already declared in current scope
   if (lookupSymbol(stack, function->identifier->name) != NULL) {
@@ -394,7 +571,10 @@ void analyzeFunctionDeclarationStatement(
   analyzeFunctionParameters(stack, function->parameter_tail,
                             function->identifier->name);
 
-  // Create function context for return statement analysis
+  // Create function context for return statement analysis. A loop around
+  // the declaration does not reach into the body (SEM#019).
+  int previousLoopDepth = loopDepth;
+  loopDepth = 0;
   FunctionContext *previousContext = currentFunctionContext;
   currentFunctionContext =
       createFunctionContext(function->identifier->name, function->type);
@@ -429,9 +609,9 @@ void analyzeFunctionDeclarationStatement(
     }
   }
 
-  // SEM#016: every path through the body must end in a return (there is no
-  // void)
-  if (!blockAlwaysReturns(function->block)) {
+  // SEM#016: every path through the body must end in a return, except in a
+  // void function, which may fall off its end
+  if (function->type != TYPE_VOID && !blockAlwaysReturns(function->block)) {
     semanticError(
         function->identifier->location,
         "Function '%s' must return a '%s' on every path (missing return)",
@@ -443,6 +623,7 @@ void analyzeFunctionDeclarationStatement(
   // Restore previous function context
   destroyFunctionContext(currentFunctionContext);
   currentFunctionContext = previousContext;
+  loopDepth = previousLoopDepth;
 
   logSemantic("SEM#010 - Function body analyzed", function->identifier->name);
 }
@@ -458,6 +639,23 @@ void analyzeFunctionDeclarationStatement(
  */
 Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   logSemantic("SEM#003 - Expression", "expression");
+  if (expr != NULL && expr->logical != NULL) {
+    // SEM#020 - && and ||: both operands int, result int
+    LogicalExpression *logical = expr->logical;
+    const char *op = logical->logical_operator == LOGICAL_AND ? "&&" : "||";
+    logSemantic("SEM#020 - Logical operator", op);
+    Expression *operands[] = {logical->left, logical->right};
+    for (int i = 0; i < 2; i++) {
+      Type type = inferExpressionType(stack, operands[i]);
+      if (type != TYPE_INT) {
+        semanticError(operands[i]->location,
+                      "operator '%s' requires 'int' operands, got '%s'", op,
+                      typeToString(type));
+      }
+    }
+    expr->inferred_type = TYPE_INT;
+    return TYPE_INT;
+  }
   if (!expr || !expr->arithmetic_expression) {
     semanticError(expr ? expr->location : NULL, "invalid expression");
   }
@@ -579,6 +777,7 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   }
 
   if (factor->number != NULL) {
+    checkNumberLiteral(factor->number, 0);
     if (factor->number->type == TYPE_INT) {
       return TYPE_INT;
     } else if (factor->number->type == TYPE_DOUBLE) {
@@ -594,6 +793,12 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
 
   if (factor->identifier != NULL) {
     Symbol *symbol = lookupSymbol(stack, factor->identifier->name);
+    if (!symbol && findBuiltin(factor->identifier->name) != NULL) {
+      // SEM#015 applies to builtins as well
+      semanticError(factor->identifier->location,
+                    "'%s' is a function; call it with '%s(...)'",
+                    factor->identifier->name, factor->identifier->name);
+    }
     if (!symbol) {
       semanticError(factor->identifier->location, "variable '%s' not declared",
                     factor->identifier->name);
@@ -615,8 +820,16 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   // SEM#017 - Unary operators: + and - need a number; ! needs an int (result
   // int)
   if (factor->unary_operator != NULL && factor->factor != NULL) {
-    Type operand = inferFactorType(stack, factor->factor);
     char *op = factor->unary_operator;
+    Factor *inner = factor->factor;
+    // -<int literal>: the literal may be one past the int maximum (SEM#018)
+    if (strcmp(op, "-") == 0 && inner->number != NULL &&
+        inner->number->type == TYPE_INT) {
+      checkNumberLiteral(inner->number, 1);
+      inner->inferred_type = TYPE_INT;
+      return TYPE_INT;
+    }
+    Type operand = inferFactorType(stack, inner);
 
     if (strcmp(op, "!") == 0) {
       if (operand != TYPE_INT) {
@@ -635,7 +848,16 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   }
 
   if (factor->function_call != NULL) {
-    return inferFunctionCallType(stack, factor->function_call);
+    Type type = inferFunctionCallType(stack, factor->function_call);
+    // SEM#022 - a call is a value only when the function returns one
+    logSemantic("SEM#022 - Call used as a value", "not void");
+    if (type == TYPE_VOID) {
+      semanticError(factor->function_call->identifier->location,
+                    "Function '%s' returns 'void' and cannot be used as a "
+                    "value",
+                    factor->function_call->identifier->name);
+    }
+    return type;
   }
 
   semanticError(factor->location, "unable to infer factor type");
@@ -681,6 +903,32 @@ static int countParameters(ParameterTail *parameterTail) {
 Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   char *name = functionCall->identifier->name;
   logSemantic("SEM#012 - Function call", name);
+
+  // Builtins (SEM#023 keeps their names free of user declarations): same
+  // count (SEM#013) and type (SEM#014) checks as a user function
+  const BuiltinInfo *builtin = findBuiltin(name);
+  if (builtin != NULL) {
+    int received = countArguments(functionCall->argument_tail);
+    if (received != builtin->parameterCount) {
+      semanticError(functionCall->location,
+                    "Function '%s' expects %d argument(s), got %d", name,
+                    builtin->parameterCount, received);
+    }
+    int index = 0;
+    for (ArgumentTail *argument = functionCall->argument_tail;
+         argument != NULL && index < builtin->parameterCount;
+         argument = argument->next, index++) {
+      Type expected = builtin->parameterTypes[index];
+      Type argumentType = inferExpressionType(stack, argument->expression);
+      if (!isAssignable(expected, argumentType)) {
+        semanticError(argument->location,
+                      "Argument %d of '%s' expects '%s', got '%s'", index + 1,
+                      name, typeToString(expected), typeToString(argumentType));
+      }
+    }
+    functionCall->builtin = builtin->which;
+    return builtin->returnType;
+  }
 
   // SEM#012
   Symbol *symbol = lookupSymbol(stack, name);
@@ -755,6 +1003,8 @@ const char *typeToString(Type type) {
     return "double";
   case TYPE_STRING:
     return "string";
+  case TYPE_VOID:
+    return "void";
   default:
     return "unknown";
   }
@@ -820,8 +1070,10 @@ void destroySymbolTable(SymbolTable *symbolTable) {
     next = current->next;
     if (current->name)
       free(current->name);
-    if (current->location)
+    if (current->location) {
+      free(current->location->fileName);
       free(current->location);
+    }
     free(current);
     current = next;
   }

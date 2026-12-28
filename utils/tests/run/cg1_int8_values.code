@@ -1,0 +1,15 @@
+// int.bits = 8: values are 8-bit and printed sign-extended.
+// compile-flags: -C int.bits=8
+// expect-output: 127
+// expect-output: -128
+// expect-output: 127
+// expect-output: -128
+// expect-output: -64
+// expect-output: 7
+// check-ir: call void @sa_print_int(i64 127)
+print(127);
+print(-128);
+print(100 + 27);
+print(-100 - 28);
+print(-128 / 2);
+print(127 % 10);

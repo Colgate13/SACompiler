@@ -1,0 +1,20 @@
+// QA10: the int partial result of '/' is computed as int (truncated) before it is
+// promoted to double by a later double operand; operators are left-associative.
+// expect-output: 6.0
+// expect-output: 7.0
+// expect-output: 2.3333333333333335
+// expect-output: -3.0
+// expect-output: -3.5
+// expect-output: 3.0
+var double d;
+var int i;
+print(7 / 2 * 2.0);
+print(7 / 2.0 * 2);
+print(2.5 * 4 / 3 - 1);
+i = -7;
+d = i / 2;
+print(d);
+d = i / 2.0;
+print(d);
+d = (i + 1) / -2;
+print(d);

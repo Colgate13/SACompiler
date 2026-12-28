@@ -1,0 +1,32 @@
+// QA9: double.bits = 32: float rounding of sums, 2^24 + 1, FLT_MAX, overflow to inf, subnormal min and an underflowing literal.
+// compile-flags: -C double.bits=32
+var double d;
+var int i;
+d = 0.1;
+print(d);
+d = 0.1 + 0.2;
+print(d);
+d = 16777217.0;
+print(d);
+i = 16777217;
+d = i;
+print(d);
+d = 1.0 / 3.0;
+print(d);
+d = 340282346638528859811704183484516925440.0;
+print(d);
+d = d * 2.0;
+print(d);
+d = 0.000000000000000000000000000000000000000000001401298464324817;
+print(d);
+d = 0.0000000000000000000000000000000000000000000007;
+print(d);
+// expect-output: 0.1
+// expect-output: 0.3
+// expect-output: 16777216.0
+// expect-output: 16777216.0
+// expect-output: 0.33333334
+// expect-output: 3.4028235e+38
+// expect-output: inf
+// expect-output: 1e-45
+// expect-output: 0.0

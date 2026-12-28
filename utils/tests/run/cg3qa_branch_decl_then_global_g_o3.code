@@ -1,0 +1,20 @@
+// QA CG3: cg3qa_branch_decl_then_global.code with -g at opt.level=3.
+// compile-flags: -g -C opt.level=3
+// expect-output: 4
+// expect-output: 7
+// expect-output: 2.5
+// expect-output: 3
+// expect-output: 0
+var int c;
+c = 1;
+if (c) var int t; else var double t;
+var int t;
+t = 4;
+print(t);
+if (c) { var int u; u = 7; print(u); }
+var double u;
+u = 2.5;
+print(u);
+if (!c) var int w; else { var int w; w = 3; print(w); }
+var int w;
+print(w);

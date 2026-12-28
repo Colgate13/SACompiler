@@ -1,0 +1,5 @@
+// A function declared inside nested blocks of the program is visible after its
+// declaration until the closing brace of its block.
+// expect-output: 1
+// expect-output: 2
+  { { fn int f() { return 1; } print(f()); print(f() + f()); } }

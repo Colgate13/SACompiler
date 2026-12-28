@@ -8,7 +8,48 @@
 // depend on it.
 #define LOGS 0
 
-enum EKeywords { VAR = 0, PRINT, IF, INT, DOUBLE, STRING, ELSE, FN, RETURN };
+enum EKeywords {
+  VAR = 0,
+  PRINT,
+  IF,
+  INT,
+  DOUBLE,
+  STRING,
+  ELSE,
+  FN,
+  RETURN,
+  WHILE,
+  FOR,
+  BREAK,
+  CONTINUE,
+  VOID,
+  WRITE,
+  EPRINT
+};
+
+// Which output statement a PrintStatement is: same operand rules, different
+// stream and line ending (print: stdout + newline, write: stdout only,
+// eprint: stderr + newline)
+typedef enum {
+  PRINT_KIND_PRINT = 0,
+  PRINT_KIND_WRITE,
+  PRINT_KIND_EPRINT
+} PrintKind;
+
+// Builtin function a call resolves to (set by the semantic analysis):
+// predeclared names that are not keywords and cannot be redeclared (SEM#023)
+typedef enum {
+  BUILTIN_NONE = 0,
+  BUILTIN_READ_INT,  // read_int() -> int
+  BUILTIN_READ_ALL,  // read_all() -> string
+  BUILTIN_EXIT,      // exit(int) -> void
+  BUILTIN_FMT_FIXED, // fmt_fixed(double, int) -> string
+  BUILTIN_SQRT,      // sqrt(double) -> double
+  BUILTIN_LEN,       // len(string) -> int
+  BUILTIN_CHAR_AT,   // char_at(string, int) -> int
+  BUILTIN_SUBSTR,    // substr(string, int, int) -> string
+  BUILTIN_CHR        // chr(int) -> string
+} BuiltinFunction;
 
 enum EStatementsType {
   PRINT_STATEMENT = 0,
@@ -18,11 +59,22 @@ enum EStatementsType {
   BLOCK,
   FUNCTION_DECLARATION_STATEMENT,
   RETURN_STATEMENT,
-  CALL_STATEMENT
+  CALL_STATEMENT,
+  WHILE_STATEMENT,
+  FOR_STATEMENT,
+  BREAK_STATEMENT,
+  CONTINUE_STATEMENT
 };
 
+// TYPE_VOID: only the return type of a function (and of a call to it).
 // TYPE_UNKNOWN: an expression node not yet typed by the semantic analysis
-typedef enum { TYPE_INT = 0, TYPE_DOUBLE, TYPE_STRING, TYPE_UNKNOWN } Type;
+typedef enum {
+  TYPE_INT = 0,
+  TYPE_DOUBLE,
+  TYPE_STRING,
+  TYPE_VOID,
+  TYPE_UNKNOWN
+} Type;
 
 // <add_operator> --> "+" | "-"
 typedef enum {
@@ -47,6 +99,12 @@ typedef enum {
   GREATER_EQUALS
 } RelationalOperators;
 
+// <or_expr> / <and_expr> --> "||" | "&&"
+typedef enum {
+  LOGICAL_AND = 0, // &&
+  LOGICAL_OR       // ||
+} LogicalOperator;
+
 // FORWARD DECLARATIONS
 typedef struct StatementTail StatementTail;
 typedef struct Statement Statement;
@@ -61,6 +119,9 @@ typedef struct ParameterTail ParameterTail;
 typedef struct Parameter Parameter;
 typedef struct Block Block;
 typedef struct IfStatement IfStatement;
+typedef struct WhileStatement WhileStatement;
+typedef struct ForStatement ForStatement;
+typedef struct LogicalExpression LogicalExpression;
 typedef struct PrintStatement PrintStatement;
 typedef struct VariableDeclaration VariableDeclaration;
 typedef struct Assignment Assignment;
@@ -95,9 +156,15 @@ typedef struct Identifier {
 typedef struct Number {
   Type type;
   union {
-    int int_value;
+    // Literals have no sign (`-1` is unary minus applied to 1). The
+    // semantic analysis checks the value fits `int.bits` (SEM#018).
+    unsigned long long int_value;
     double double_value;
   };
+  // double literals only: the text rounded once to a 32-bit float (strtof),
+  // for double.bits = 32. Converting double_value instead would round twice.
+  float float_value;
+  int out_of_range; // int: does not fit 64 bits; double: not finite
   Location *location;
 } Number;
 
@@ -120,7 +187,8 @@ typedef struct FunctionCall {
   Identifier *identifier;
   ArgumentTail *argument_tail; // NULL when called with no arguments
   FunctionDeclarationStatement
-      *declaration; // resolved callee (set by the semantic analysis)
+      *declaration;        // resolved callee (set by the semantic analysis)
+  BuiltinFunction builtin; // BUILTIN_NONE for a user function (sema)
   Location *location;
 } FunctionCall;
 
@@ -200,13 +268,26 @@ typedef struct OperatorRelational {
   Location *location;
 } OperatorRelational;
 
-// <expression> --> <arithmetic_expression> <operator_relational>
+// <comparison> --> <arithmetic_expression> <operator_relational>
+// or, when `logical` is set, `left && right` / `left || right` (and then
+// arithmetic_expression and operator_relational are NULL)
 typedef struct Expression {
   ArithmeticExpression *arithmetic_expression;
   OperatorRelational *operator_relational;
-  Type inferred_type; // int for relational expressions
+  LogicalExpression *logical;
+  Type inferred_type; // int for relational and logical expressions
   Location *location;
 } Expression;
+
+// <or_expr> --> <and_expr> { "||" <and_expr> }
+// <and_expr> --> <comparison> { "&&" <comparison> }
+// Left-associative: `a || b || c` is (a || b) || c. `&&` binds tighter.
+typedef struct LogicalExpression {
+  LogicalOperator logical_operator;
+  Expression *left;
+  Expression *right;
+  Location *location; // the operator
+} LogicalExpression;
 
 // <if_statement>      --> "if" "(" <expression> ")" <statement> | "if" "("
 // <expression> ")" <statement> "else" <statement>
@@ -218,8 +299,27 @@ typedef struct IfStatement {
   Location *location;
 } IfStatement;
 
-// <print_statement> --> "print(" <expression> ");"
+// <while_statement> --> "while" "(" <expression> ")" <statement>
+typedef struct WhileStatement {
+  Expression *expression;
+  Statement *body;
+  Location *location;
+} WhileStatement;
+
+// <for_statement> --> "for" "(" [ <simple_assignment> ] ";" [ <expression> ]
+// ";" [ <simple_assignment> ] ")" <statement>
+// Every part may be NULL; no condition means always true.
+typedef struct ForStatement {
+  Assignment *init;
+  Expression *condition;
+  Assignment *step;
+  Statement *body;
+  Location *location;
+} ForStatement;
+
+// <print_statement> --> ( "print" | "write" | "eprint" ) "(" <expression> ")"
 typedef struct PrintStatement {
+  PrintKind kind;
   Expression *expression;
   Location *location;
 } PrintStatement;
@@ -251,8 +351,8 @@ typedef struct FunctionDeclarationStatement {
 } FunctionStatement;
 
 typedef struct Return {
-  Expression *expression;
-  Type target_type; // return type of the enclosing function
+  Expression *expression; // NULL for `return;` (void functions only)
+  Type target_type;       // return type of the enclosing function
   Location *location;
 } Return;
 
@@ -274,6 +374,11 @@ typedef struct Statement {
   Return *return_statement;
   // |
   FunctionCall *function_call; // call used as a statement: f(1);
+  // |
+  WhileStatement *while_statement;
+  // |
+  ForStatement *for_statement;
+  // break / continue: no node, only the statement type and location
 
   struct Statement *next;
   Location *location;
@@ -303,7 +408,31 @@ typedef struct Parser {
   Token token;
   Token savedToken;
   unsigned short int hasSavedToken;
+  int depth;    // current nesting of recursive rules (see PARSER_MAX_DEPTH)
+  int maxDepth; // limit for this run: PARSER_MAX_DEPTH, or lower on a small
+                // stack (parserDepthLimitForStack)
 } Parser;
+
+// Deepest nesting of recursive rules the parser accepts. Each nested
+// statement, parenthesis or unary operator, and each element of an operator
+// chain, argument list or parameter list counts one level (the top-level
+// statement and the outermost factor count too). The parser, the semantic
+// analysis, the AST JSON writer and code generation all recurse over the
+// tree, so the limit is what keeps them from overflowing the stack: a level
+// costs at most PARSER_STACK_PER_LEVEL bytes over all phases (measured: about
+// 1.7 KiB for nested parentheses in an ASan build, much less without ASan).
+// The driver runs the compiler on a thread with COMPILER_STACK_SIZE bytes of
+// stack (main.c), which holds PARSER_MAX_DEPTH levels with a margin; when that
+// thread cannot be created, parserDepthLimitForStack lowers the limit to what
+// the main thread's stack holds.
+#ifndef PARSER_MAX_DEPTH
+#define PARSER_MAX_DEPTH 100000
+#endif
+#define PARSER_STACK_PER_LEVEL 2048
+
+// Largest depth limit that fits in a stack of stackBytes bytes (a reserve is
+// kept for the frames outside the recursion), at most PARSER_MAX_DEPTH
+int parserDepthLimitForStack(size_t stackBytes);
 
 // FUNCTIONS DECLARATIONS
 void controlNextToken(Parser *parser);
@@ -316,6 +445,8 @@ Block *ParserBlock(Parser *parser);
 StatementTail *ParserStatementTail(Parser *parser);
 Statement *ParserStatement(Parser *parser, unsigned int notNextToken);
 IfStatement *ParserIfStatement(Parser *parser);
+WhileStatement *ParserWhileStatement(Parser *parser);
+ForStatement *ParserForStatement(Parser *parser);
 FunctionDeclarationStatement *
 ParserFunctionDeclarationStatement(Parser *parser);
 PrintStatement *ParserPrintStatement(Parser *parser);

@@ -1,0 +1,6 @@
+// The condition of an if must be an int (SEM#003): a double or a string is a
+// semantic error, never converted.
+// expect-compile-error: Invalid type for if statement condition: expected 'int', got 'double'
+// expect-compile-error: Line 6, Column 5
+var double d;
+if (d) print(1);

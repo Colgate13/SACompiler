@@ -1,0 +1,6 @@
+// When the left side does not decide, the right side runs (and panics here)
+// expect-exit: 101
+// expect-stderr: lf1_short_circuit_panic.code:6: panic: division by zero
+var int zero;
+zero = 0;
+print(1 && 1 / zero);

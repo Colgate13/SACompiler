@@ -1,0 +1,16 @@
+// CG6 QA: a division by zero in an argument the callee never reads, inside a
+// function whose result is only used for its side effect, must still panic
+// at every level (arguments are evaluated left to right, before the call).
+// expect-output: 7
+// expect-exit: 101
+// expect-stderr: cg6qa_panic_in_unused_argument.code:9: panic: division by zero
+fn int r(int a, int b) {
+  var int t;
+  t = a % b;
+  return 7;
+}
+fn int pick(int c, int x, int y) { if (c) { return x; } return y; }
+var int z;
+print(r(1, 2));
+print(pick(1, 5, r(3, z)));
+print("unreached");

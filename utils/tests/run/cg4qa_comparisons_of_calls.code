@@ -1,0 +1,24 @@
+// QA: call results in conditions, '!', comparisons and unary minus.
+// expect-output: one
+// expect-output: notone ok
+// expect-output: streq
+// expect-output: strne
+// expect-output: strlt
+// expect-output: 1
+// expect-output: 1
+// expect-output: -1
+// expect-output: 1
+// expect-output: -1.5
+fn double half(double x) { return x / 2; }
+fn int one() { return 1; }
+fn string s(string x) { return x; }
+if (one()) { print("one"); }
+if (!one()) { print("bad"); } else { print("notone ok"); }
+if (s("a") == s("a")) { print("streq"); }
+if (s("a") != "b") { print("strne"); }
+if (s("abc") < s("abd")) { print("strlt"); }
+print(one() == 1);
+print((one() == 1) + (one() != 1));
+print(-one());
+print(--one());
+print(-(-half(-3)));

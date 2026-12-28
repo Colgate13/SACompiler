@@ -1,0 +1,46 @@
+// QA: random differential program (seed 23, int.bits = 32): functions, locals,
+// early returns and wrapping arithmetic; expected output produced by an
+// equivalent C program (wrapping in 32 bits, division guarded like the runtime).
+// compile-flags: -C int.bits=32 -C opt.level=3
+// expect-output: -1000
+// expect-output: 2
+// expect-output: 0
+// expect-output: -1
+// expect-output: 576
+// expect-output: 2
+// expect-output: 1000
+// expect-output: -1001
+fn int dv(int a, int b) { if (b == 0) { return 0; } return a / b; }
+fn int md(int a, int b) { if (b == 0) { return 0; } return a % b; }
+fn int f0() {
+  var int t;
+  t = 1000;
+  if (((t == 3) >= ((-1) < t))) { return (-(-md(t, t))); }
+  return t;
+}
+fn int f1(int p0, int p1, int p2) {
+  var int t;
+  t = p1;
+  if ((md(122, p0) != (t * p1))) { return (p2 * (p0 >= md(p2, (-1)))); }
+  return t;
+}
+fn int f2() {
+  var int t;
+  t = (((1000 < 1) != f0()) + (dv(2, 3) != f1(12, 1000, 1000)));
+  if (((-t) == (t - 7))) { return 3; }
+  return t;
+}
+fn int f3() {
+  var int t;
+  t = 574;
+  if (t) { return md(t, (177 == (t - t))); }
+  return t;
+}
+print((-1000));
+print(f2());
+print((-md((1000 < ((-1) != 1)), (-(113 * 284)))));
+print((-1));
+print((577 - 1));
+print(f2());
+print((1000 - (f0() < (2 * ((-1) * (-1))))));
+print(((f1((-3), (1000 < 3), md(2, (-1))) - ((2 < 1000) + 1000)) + (((-(-1)) == (376 * 1000)) * (dv(1, 1000) * md(1000, (-1))))));

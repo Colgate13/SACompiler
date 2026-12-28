@@ -1,0 +1,3 @@
+// Inline -C settings reach the back-end: narrow int, float double, -O3.
+// compile-flags: -C int.bits=16 -C double.bits=32 -C opt.level=3 -C checks.div_zero=false
+// check-ir: i32 @sa_main()

@@ -1,0 +1,14 @@
+// fmt_fixed(x, digits) is printf("%.*f", digits, x)
+// expect-output: 14.29
+// expect-output: 1
+// expect-output: 2070414682157.233154
+// expect-output: -0.00
+// expect-output: 2
+// expect-output: 3.000
+// check-ir: call ptr @sa_fmt_fixed(double
+print(fmt_fixed(7.0/49.0*100.0, 2));
+print(fmt_fixed(1.0, 0));
+print(fmt_fixed(2070414682157.233154, 6));
+print(fmt_fixed(-0.001, 2));
+print(fmt_fixed(2.5, 0));
+print(fmt_fixed(3, 3));

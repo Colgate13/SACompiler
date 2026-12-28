@@ -1,0 +1,5 @@
+// continue in a for loop runs the step
+// expect-output: 0
+// expect-output: 2
+var int i;
+for (i = 0; i < 3; i = i + 1) { if (i == 1) continue; print(i); }

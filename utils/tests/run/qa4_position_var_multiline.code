@@ -1,0 +1,10 @@
+// QA: a declaration split over lines compiles; its debug information names
+// the line of the identifier, like C.
+// compile-flags: -g
+// expect-output: 0
+// check-ir: !DIGlobalVariable(name: "x"
+// check-ir: line: 9,
+var
+  int
+  x;
+print(x);

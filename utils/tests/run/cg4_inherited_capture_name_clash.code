@@ -1,0 +1,37 @@
+// A function may capture a variable directly and, through a call, inherit a
+// capture of a different variable with the same name: here f uses mid's
+// parameter x, and h (called by f) captures outer's x. Only the direct
+// capture is bound by name; the inherited one is only passed on to h.
+// expect-output: 101
+// expect-output: 1
+// expect-output: 105
+// expect-output: 3
+fn int outer() {
+  var int x;
+  x = 1;
+  fn int h() { return x; }
+  fn int mid(int x) {
+    fn int f() { return x + h(); }
+    return f();
+  }
+  print(mid(100));
+  fn int bump(int x) {
+    fn int g() {
+      x = x + 2;
+      fn int inner() { return x + h(); }
+      return inner();
+    }
+    return g();
+  }
+  print(h());
+  print(bump(102));
+  fn int setOuter() { x = 3; return 0; }
+  fn int both(int x) {
+    fn int k() { return setOuter() + x; }
+    return k();
+  }
+  both(50);
+  print(x);
+  return 0;
+}
+outer();

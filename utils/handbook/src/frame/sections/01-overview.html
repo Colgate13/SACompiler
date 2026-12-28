@@ -1,0 +1,97 @@
+<section class="ch">
+<h1 id="visao"><span class="num">1</span>O que foi construído</h1>
+<p class="lead">O ponto de partida era um front-end completo (léxico, parser, semântico com AST tipada) que parava no JSON da AST. A branch adicionou tudo o que transforma esse JSON num executável nativo, e depois cresceu a linguagem com loops (LF1) e entrada e saída (LF2).</p>
+
+<h2 id="pipeline-arq" data-short="Arquitetura">Arquitetura do pipeline</h2>
+<figure class="svgwrap">
+<svg viewBox="0 0 1000 330" width="100%" role="img" aria-label="pipeline">
+ <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6f7b8d"/></marker></defs>
+ <g font-size="13">
+  <rect x="10" y="40" width="110" height="60" rx="10" fill="#1d2430" stroke="#6aa8ff"/><text x="65" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">prog.code</text><text x="65" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">texto fonte</text>
+  <rect x="150" y="40" width="120" height="60" rx="10" fill="#1d2430" stroke="#4fcf8a"/><text x="210" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">Léxico</text><text x="210" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">src/Lexical → tokens</text>
+  <rect x="300" y="40" width="120" height="60" rx="10" fill="#1d2430" stroke="#4fcf8a"/><text x="360" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">Parser</text><text x="360" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">src/Parser → AST</text>
+  <rect x="450" y="40" width="130" height="60" rx="10" fill="#1d2430" stroke="#4fcf8a"/><text x="515" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">Semântico</text><text x="515" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">src/Semantic → AST tipada</text>
+  <rect x="610" y="40" width="150" height="60" rx="10" fill="#241d36" stroke="#b48cff" stroke-width="2"/><text x="685" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">Codegen (LLVM)</text><text x="685" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">src/CodeGen → LLVM IR</text>
+  <rect x="790" y="40" width="190" height="60" rx="10" fill="#241d36" stroke="#b48cff" stroke-width="2"/><text x="885" y="66" text-anchor="middle" fill="#e4e8ef" font-weight="700">Otimizar + Emitir</text><text x="885" y="86" text-anchor="middle" fill="#a9b3c2" font-size="11">passes -O · TargetMachine → .o</text>
+  <path d="M120,70H148M270,70H298M420,70H448M580,70H608M760,70H788" stroke="#6f7b8d" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="790" y="170" width="190" height="60" rx="10" fill="#241d36" stroke="#b48cff" stroke-width="2"/><text x="885" y="196" text-anchor="middle" fill="#e4e8ef" font-weight="700">Link (clang)</text><text x="885" y="216" text-anchor="middle" fill="#a9b3c2" font-size="11">prog.o + libsa_rt.a + libc</text>
+  <path d="M885,100V168" stroke="#6f7b8d" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="560" y="170" width="190" height="60" rx="10" fill="#1d2430" stroke="#ffb454"/><text x="655" y="196" text-anchor="middle" fill="#e4e8ef" font-weight="700">Runtime sa_*</text><text x="655" y="216" text-anchor="middle" fill="#a9b3c2" font-size="11">runtime/sa_rt.c, sa_rt_main.c</text>
+  <path d="M750,200H788" stroke="#ffb454" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="790" y="265" width="190" height="50" rx="10" fill="#14301f" stroke="#4fcf8a" stroke-width="2"/><text x="885" y="295" text-anchor="middle" fill="#e4e8ef" font-weight="700">./prog (ELF nativo)</text>
+  <path d="M885,230V263" stroke="#6f7b8d" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="150" y="170" width="380" height="140" rx="12" fill="none" stroke="#2a3342" stroke-dasharray="5 4"/>
+  <text x="165" y="192" fill="#a9b3c2" font-weight="700">Driver (src/main.c + src/Driver)</text>
+  <text x="165" y="216" fill="#a9b3c2" font-size="12">Options.c: CLI (--emit, --dump, --stop-after, -o, -O, -g)</text>
+  <text x="165" y="238" fill="#a9b3c2" font-size="12">Config.c: defaults &lt; --config arquivo &lt; -C chave=valor</text>
+  <text x="165" y="260" fill="#a9b3c2" font-size="12">Phase.c: --time-phases e -v (log de fases)</text>
+  <text x="165" y="282" fill="#a9b3c2" font-size="12">Link.c: chama o linker driver (clang) com o runtime</text>
+  <text x="165" y="302" fill="#a9b3c2" font-size="12">orquestra tudo e decide o exit code (0 ou 1)</text>
+  <text x="10" y="20" fill="#6f7b8d" font-size="12">verde = já existia (front-end) · roxo = construído na branch · laranja = biblioteca de runtime</text>
+ </g>
+</svg>
+<figcaption>O pipeline completo. Tudo que é roxo é o que você vai reimplementar.</figcaption>
+</figure>
+
+<h2 id="linha-tempo" data-short="Linha do tempo">Linha do tempo dos tickets</h2>
+<table>
+<tr><th>Ticket</th><th>Entregou</th><th>O que você aprende reimplementando</th></tr>
+<tr><td><span class="pill acc">CG0</span></td><td>Makefile com <code>llvm-config-19</code>, runtime <code>libsa_rt.a</code>, CLI nova, sistema de configuração, interface <code>Backend</code>, runner de testes de execução, remoção do stub em C.</td><td>Build de projeto C linkado ao LLVM; separar driver de backend; projetar uma ABI com o runtime.</td></tr>
+<tr><td><span class="pill acc">CG1</span></td><td>Função <code>main</code>/<code>sa_main</code>, literais int, <code>print(int)</code>, + − * / %, panic de divisão por zero, comparações, unários.</td><td>Módulo, função, bloco básico, builder, chamar uma função externa, emitir .o e linkar.</td></tr>
+<tr><td><span class="pill acc">CG2</span></td><td>Variáveis globais e locais, escopos/blocos, atribuição, <code>double</code>, <code>print(double)</code>, promoção int→double.</td><td>Globais vs. <code>alloca</code>; tabela de símbolos do backend; <code>sitofp</code>; tipos LLVM.</td></tr>
+<tr><td><span class="pill acc">CG3</span></td><td><code>if</code>/<code>else</code> e cadeias <code>else if</code>, blocos básicos e terminadores, verify sempre.</td><td>CFG, <code>br</code> condicional, bloco "merge", o problema do bloco sem terminador.</td></tr>
+<tr><td><span class="pill acc">CG4</span></td><td>Declaração de função, parâmetros, <code>return</code>, chamadas como expressão e como statement, recursão.</td><td>Duas passadas (declarar antes de gerar o corpo), <code>alloca</code> de parâmetros, código morto após <code>return</code>.</td></tr>
+<tr><td><span class="pill acc">CG5</span></td><td>Strings literais como globais, variáveis string, <code>print(string)</code>, concatenação com conversão via runtime.</td><td>Constantes globais, ponteiros opacos (<code>ptr</code>), delegar trabalho ao runtime.</td></tr>
+<tr><td><span class="pill">CG6</span></td><td><code>-O0..-O3</code> via <code>LLVMRunPasses</code>; os testes rodam em O0 e O3 e as saídas são comparadas.</td><td>New pass manager; por que <code>alloca</code>+<code>mem2reg</code> é o caminho simples.</td></tr>
+<tr><td><span class="pill">CG7</span></td><td><code>--dump=tokens|ast|typed-ast|llvm|asm</code>, <code>--stop-after</code>, <code>--emit</code>, <code>--time-phases</code>, <code>-v</code>, <code>-g</code> (DWARF).</td><td>Observabilidade de compilador; DIBuilder.</td></tr>
+<tr><td><span class="pill ok">LF1</span></td><td><code>while</code>, <code>for</code>, <code>break</code>/<code>continue</code>, <code>&amp;&amp;</code>/<code>||</code> com curto-circuito, funções <code>void</code>.</td><td>Loops no CFG, pilha de alvos de break/continue, <code>phi</code>.</td></tr>
+<tr><td><span class="pill ok">LF2</span></td><td><code>write</code>, <code>eprint</code>, <code>read_int()</code>, <code>read_all()</code>, <code>exit(n)</code>; runner com stdin e saída byte a byte.</td><td>Builtins: resolver no semântico, baixar para chamadas de runtime.</td></tr>
+</table>
+<div class="callout"><b>Por que tantos commits de teste?</b>
+O processo foi um loop de agentes: o <i>implementador</i> codava, o <i>validador</i> rodava o gate e revisava, e o <i>QA</i> tentava quebrar e commitava os testes que falhavam antes da correção. Por isso há 23 mil linhas de testes para 6,6 mil linhas de código. Você <b>não</b> precisa reproduzir esse volume. O capítulo 8 mostra um gate mínimo e o capítulo 10 destila os bugs reais em lições.</div>
+
+<h2 id="mapa-arquivos" data-short="Mapa de arquivos">Mapa de arquivos do protótipo</h2>
+<pre data-title="git switch feature_codegen   (consulte o código real enquanto lê)"><code>src/
+├── main.c                  orquestra as fases, dumps, --stop-after, exit code
+├── Driver/
+│   ├── Options.c           parsing da linha de comando (validação, conflitos)
+│   ├── Config.c            defaults → --config arquivo → -C chave=valor
+│   ├── Phase.c             cronômetro de fases (--time-phases) e log (-v)
+│   └── Link.c              monta e executa o comando do linker (clang ... libsa_rt.a)
+├── CodeGen/
+│   ├── CodeGen.c           ponto de entrada: escolhe o backend e chama a interface
+│   ├── includes/Backend.h  a interface Backend (contrato front-end ↔ backend)
+│   └── LLVM/
+│       ├── LLVMBackend.c   ciclo de vida: contexto, módulo, alvo, verify, passes, emissão
+│       ├── LLVMLower.c     o "lowering": percorre a AST tipada e gera IR (~2400 linhas)
+│       └── includes/LLVMInternal.h   estado interno (FunctionContext, escopos, tipos)
+├── Lexical/ Parser/ Semantic/ Error/   o front-end (já existia, ganhou correções + LF1/LF2)
+runtime/
+├── include/sa_rt.h         a ABI: todas as funções sa_* que o código gerado chama
+├── sa_rt.c                 print/write/eprint, conversões, concatenação, leitura, panic
+└── sa_rt_main.c            main() real: roda sa_main numa pilha grande com guard page
+utils/tests/
+├── run.sh  cli.sh  run_exec.sh  lib.sh      os runners
+├── valid/ invalid/ types/                   front-end
+├── run/ run_data/                           execução (// expect-output: …)
+└── runtime/test_sa_rt.c                     testes unitários do runtime
+docs/codegen.md             o documento de design (619 linhas): consulte sempre</code></pre>
+</section>
+
+<section class="ch">
+<h1 id="explorer-ch"><span class="num">2</span>Explorador de fases (dados reais)</h1>
+<p class="lead">Escolha um programa e percorra as abas: as mesmas fontes passando por cada fase do compilador do protótipo. Tudo aqui é saída real, gerada com <code>--dump=tokens</code>, <code>--dump=ast</code>, <code>--dump=typed-ast</code>, <code>--emit=llvm -O0/-O2</code> e <code>--emit=asm</code>.</p>
+<div id="explorer" class="card">
+  <label><b>Programa:</b> <select></select></label>
+  <div class="ex-out"></div>
+</div>
+<div class="callout concept"><b>Como ler a AST</b>
+Clique numa chave para recolher ou expandir. Os rótulos verdes <span class="tree"><span class="t">: int</span></span> são os <code>InferredType</code>/<code>TargetType</code> que o semântico grava. <b>São exatamente essas informações que o codegen consome</b>, e por isso o codegen quase não precisa "pensar" em tipos. Os campos <code>Location</code> foram escondidos para a árvore caber na tela.</div>
+<div class="callout ex"><b>Exercício de leitura (faça agora, sem pressa)</b>
+<ol>
+<li>No programa 1, compare <code>-O0</code> e <code>-O2</code>. Quais instruções sumiram? Por que o resultado virou o literal <code>20</code>?</li>
+<li>No programa 3, desenhe no papel o grafo de blocos (quem faz <code>br</code> para quem). Confira com o diagrama do capítulo 6.</li>
+<li>No programa 4, ache o <code>%n.addr</code>. Por que um parâmetro vira <code>alloca</code> + <code>store</code>?</li>
+<li>No programa 6, explique os dois <code>select</code> depois do <code>sdiv</code>. (Resposta no capítulo 6, "Divisão".)</li>
+</ol></div>
+</section>

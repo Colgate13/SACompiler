@@ -1,0 +1,52 @@
+print((((-(0 * 127)) % 3) <= (((-0.5) == (0 == 10)) > 0.0)));
+print(7);
+print((+((-0) + ((124 + 0.3) - (1.25 - 0.001)))));
+print((((0.0000001 * (0.0 >= 127)) >= ((127 > 3) / 10)) + (((-123456789.125) != (0 % (-7))))));
+{
+  var double v1;
+  {
+    v1 = ((((0 % 1) == (v1 <= v1)) * v1) == v1);
+    print(3.14159);
+  }
+  v1 = v1;
+}
+{
+}
+print(((((0.5 == 7) / 10.5) - 124) - (((0.0 == 2) - (1.0 * 1.25)) / 2.5)));
+print((!7));
+print((+(((0.001 - 10) >= (2 >= 15)) != ((124) * (2.0 <= 0)))));
+{
+}
+var int v2;
+var int v3;
+print(((v2 < (v3 != (v3 < 3.14159)))));
+print(v3);
+v3 = ((((v3 >= 0.1) * 0) - ((v3 - v2) / 2.5)) >= (v2 >= (v2 * (v3 - 1))));
+v3 = ((((v2 <= 7)) * ((65504.0 < v3) + (-15))) <= (100 <= (v3 <= (v3 + 2))));
+print(((((v3 != v3) == v3)) + (!v3)));
+print((((3) == ((v3 == v3) * v2)) > (((+7.0) * v3) < ((v2 % 7) < (v3 == 1)))));
+print(127);
+v3 = v2;
+print((!((v2 <= (v3 <= v3)) % 10)));
+print(((((v2 / 10.5) + (v3 > 0.1)) < 1) >= v3));
+v3 = v2;
+var int v4;
+// QA10 differential case (random program over int/double globals, nested block locals and
+// sibling name reuse, seed 37); expected output produced by an equivalent C program compiled
+// by clang (-fwrapv, intN_t wrapping, IEEE double), doubles formatted with the documented shortest-digit format.
+// compile-flags: -C int.bits=8 -C double.bits=64 -C opt.level=0
+// expect-output: 1
+// expect-output: 7
+// expect-output: 123.051
+// expect-output: 2
+// expect-output: 3.14159
+// expect-output: -123.5
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 127
+// expect-output: 0
+// expect-output: 1

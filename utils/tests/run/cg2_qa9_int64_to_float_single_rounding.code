@@ -1,0 +1,11 @@
+// QA9: int.bits = 64 to double.bits = 32 must round once (2^53 + 2^29 + 1 -> 9007200328482816, shortest 9.0072e15), not through a double (which gives 2^53).
+// compile-flags: -C int.bits=64 -C double.bits=32
+var int i;
+var double d;
+i = 9007199791611905;
+d = i;
+print(d);
+d = i + 0.0;
+print(d);
+// expect-output: 9007200000000000.0
+// expect-output: 9007200000000000.0

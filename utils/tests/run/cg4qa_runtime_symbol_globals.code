@@ -1,0 +1,18 @@
+// QA: globals named like C / runtime symbols (main, stdout, errno, environ,
+// sa_print_int, sa_str_concat) must not collide with them.
+// compile-flags: -C opt.level=2
+// expect-output: 15
+// expect-output: x1
+// expect-output: 10
+var int main;
+var int sa_print_int;
+var string sa_str_concat;
+var int stdout;
+var int errno;
+var int environ;
+main = 1; sa_print_int = 2; stdout = 3; errno = 4; environ = 5;
+sa_str_concat = "x";
+print(main + sa_print_int + stdout + errno + environ);
+print(sa_str_concat + main);
+fn int useg() { return main * 10; }
+print(useg());

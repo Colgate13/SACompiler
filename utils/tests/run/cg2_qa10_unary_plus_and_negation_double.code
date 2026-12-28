@@ -1,0 +1,14 @@
+// QA10: unary '+' is the identity on double, and '-' is fneg (sign of zero kept).
+// expect-output: 1.5
+// expect-output: -2.5
+// expect-output: 2.5
+// expect-output: 0.0
+// expect-output: -0.0
+// expect-output: -0.0
+var double z;
+print(+1.5);
+print(+(-2.5));
+print(- -2.5);
+print(-(-0.0));
+print(-z);
+print(+(-z));

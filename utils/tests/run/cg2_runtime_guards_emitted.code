@@ -1,0 +1,16 @@
+// With variable operands the division guards are emitted (opt.level = 0): a
+// zero check and the -1 select, around sdiv / srem.
+// expect-output: 3
+// expect-output: 1
+// check-ir: icmp eq i32 %d, 0
+// check-ir: call void @sa_panic(
+// check-ir: icmp eq i32 %d
+// check-ir: select i1
+// check-ir: sdiv i32
+// check-ir: srem i32
+var int n;
+var int d;
+n = 7;
+d = 2;
+print(n / d);
+print(n % d);

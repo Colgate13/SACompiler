@@ -1,0 +1,24 @@
+// A function declared inside a block of the program captures the block's
+// locals (they are locals of sa_main, not globals) and writes them.
+// check-ir: define internal ptr @fn.tag(i32 %n, ptr nonnull %s)
+// expect-output: blk321
+// expect-output: blk321
+// expect-output: 2
+{
+  var string s;
+  s = "blk";
+  fn string tag(int n) {
+    if (n == 0) { return s; }
+    s = s + n;
+    return tag(n - 1);
+  }
+  print(tag(3));
+  print(s);
+}
+var int c;
+if (c == 0) {
+  var int local;
+  fn int touch() { local = local + 1; return local; }
+  touch();
+  print(touch());
+}

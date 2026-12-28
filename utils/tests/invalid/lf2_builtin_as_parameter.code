@@ -1,0 +1,2 @@
+// expect: 'read_int' is a builtin function and cannot be redeclared as a parameter
+fn int f(int read_int) { return 1; }

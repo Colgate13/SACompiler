@@ -1,0 +1,6 @@
+// expect-types: string string string int string
+print(1 - 2 + "a");
+print(1 + 2 + "a" + 1 + 2);
+print(("a" < "b") + "c");
+print("a" + 1 == "a1");
+print("a" + !0);

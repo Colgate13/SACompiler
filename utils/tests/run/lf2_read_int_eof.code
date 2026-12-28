@@ -1,0 +1,17 @@
+// read_int skips white space, reads a sign and digits, stops at a non-digit
+// (12abc: 12, then 0 without consuming 'a'); at end of input it returns 0
+// stdin-file: ../run_data/lf2_ints_then_text.in
+// expect-output: -7
+// expect-output: 3
+// expect-output: 0
+// expect-output: 12
+// expect-output: 0
+// expect-output: 0
+// expect-output: abc 99
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_all());

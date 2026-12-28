@@ -1,0 +1,19 @@
+// void functions: bare return, falling off the end, call statements
+var int count;
+fn void tick() { count = count + 1; }
+fn void tickUntil(int limit) {
+  while (1) {
+    if (count >= limit) return;
+    tick();
+  }
+}
+fn void empty() { }
+fn int value() {
+  fn void inner() { return; }
+  inner();
+  return count;
+}
+tick();
+tickUntil(5);
+empty();
+print(value());

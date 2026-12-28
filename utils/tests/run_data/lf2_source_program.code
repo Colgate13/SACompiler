@@ -1,0 +1,4 @@
+// Compiled through the source directive of utils/tests/run/lf2_source.code
+var int n;
+n = read_int();
+print(n * 2);

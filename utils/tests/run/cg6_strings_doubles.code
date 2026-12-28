@@ -1,0 +1,14 @@
+// CG6: string conversions, concatenation and double arithmetic that -O3 folds
+// or inlines print the same text as -O0
+// expect-output: v=3 d=2.5 s=ab
+// expect-output: 0.1
+// expect-output: 0.30000000000000004
+// expect-output: 0
+// expect-output: 7.5
+fn string tag(string k, int v) { return k + "=" + v; }
+fn double half(double x) { return x / 2; }
+print(tag("v", 3) + " d=" + half(5) + " s=" + "a" + "b");
+print(0.1);
+print(0.1 + 0.2);
+print(0.1 + 0.2 == 0.3);
+print(half(15));

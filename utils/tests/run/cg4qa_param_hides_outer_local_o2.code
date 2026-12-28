@@ -1,0 +1,22 @@
+// QA: a nested function that uses its parent's parameter 'a' directly and also
+// calls a sibling that captures the grandparent's 'a' (two hidden parameters
+// named 'a'), at opt.level = 2.
+// compile-flags: -C opt.level=2
+// expect-output: 101601005
+// expect-output: 11
+// expect-output: 0
+fn int o() {
+  var int a;
+  a = 1;
+  fn int p() { a = a + 10; return a; }
+  fn int q(int a) {
+    fn int r() { a = a + 1000; return a + p(); }
+    var int t;
+    t = r();
+    return t * 100000 + a;
+  }
+  print(q(5));
+  print(a);
+  return 0;
+}
+print(o());

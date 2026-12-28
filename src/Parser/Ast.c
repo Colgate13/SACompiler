@@ -1,4 +1,6 @@
 #include "./includes/Ast.h"
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,7 +74,7 @@ Block *createBlock(Location *location, StatementTail *statementTail) {
  */
 Statement *createStatement_Assignment(Location *location,
                                       Assignment *assignment) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -100,7 +102,7 @@ Statement *createStatement_Assignment(Location *location,
  */
 Statement *createStatement_VariableDeclaration(Location *Location,
                                                VariableDeclaration *vd) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -128,7 +130,7 @@ Statement *createStatement_VariableDeclaration(Location *Location,
  */
 Statement *createStatement_PrintStatement(Location *location,
                                           PrintStatement *ps) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -155,7 +157,7 @@ Statement *createStatement_PrintStatement(Location *location,
  * @Statement
  */
 Statement *createStatement_IfStatement(Location *location, IfStatement *is) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -182,7 +184,7 @@ Statement *createStatement_IfStatement(Location *location, IfStatement *is) {
  * @Statement
  */
 Statement *createStatement_BlockStatement(Location *location, Block *block) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -210,7 +212,7 @@ Statement *createStatement_BlockStatement(Location *location, Block *block) {
  */
 Statement *createStatement_FunctionDeclarationStatement(Location *location,
                                                         FunctionStatement *fn) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -238,7 +240,7 @@ Statement *createStatement_FunctionDeclarationStatement(Location *location,
  * @Statement
  */
 Statement *createStatement_ReturnStatement(Location *location, Return *rn) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (rn == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -366,7 +368,7 @@ IfStatement *createIfStatement(Location *location, Expression *expression,
 /**
  * @PrintStatement
  */
-PrintStatement *createPrintStatement(Location *location,
+PrintStatement *createPrintStatement(Location *location, PrintKind kind,
                                      Expression *expression) {
   PrintStatement *ps = malloc(sizeof(PrintStatement));
 
@@ -376,6 +378,7 @@ PrintStatement *createPrintStatement(Location *location,
   }
 
   ps->location = location;
+  ps->kind = kind;
   ps->expression = expression;
   return ps;
 }
@@ -434,6 +437,7 @@ Expression *createExpression(Location *location,
   expr->location = location;
   expr->arithmetic_expression = arithmeticExpression;
   expr->operator_relational = operatorRelational;
+  expr->logical = NULL;
   expr->inferred_type = TYPE_UNKNOWN;
 
   return expr;
@@ -702,6 +706,7 @@ FunctionCall *createFunctionCall(Location *location, Identifier *identifier,
   functionCall->identifier = identifier;
   functionCall->argument_tail = argumentTail;
   functionCall->declaration = NULL;
+  functionCall->builtin = BUILTIN_NONE;
 
   return functionCall;
 }
@@ -786,12 +791,17 @@ Number *createNumber(Location *location, char *value) {
 
   number->location = location;
 
+  // The lexer only produces [0-9]+ ( "." [0-9]+ )?
+  errno = 0;
   if (strchr(value, '.') != NULL) {
     number->type = TYPE_DOUBLE;
-    number->double_value = atof(value);
+    number->double_value = strtod(value, NULL);
+    number->out_of_range = !isfinite(number->double_value);
+    number->float_value = strtof(value, NULL);
   } else {
     number->type = TYPE_INT;
-    number->int_value = atoi(value);
+    number->int_value = strtoull(value, NULL, 10);
+    number->out_of_range = errno == ERANGE;
   }
 
   return number;
@@ -835,7 +845,7 @@ Type getLiteralType(char *searchType) {
  */
 Statement *createStatement_CallStatement(Location *location,
                                          FunctionCall *call) {
-  Statement *s = malloc(sizeof(Statement));
+  Statement *s = calloc(1, sizeof(Statement));
 
   if (s == NULL) {
     fprintf(stderr, "Memory allocation error\n");
@@ -857,4 +867,74 @@ Statement *createStatement_CallStatement(Location *location,
   s->next = NULL;
 
   return s;
+}
+
+static void *allocateNode(size_t size) {
+  void *node = calloc(1, size);
+  if (node == NULL) {
+    fprintf(stderr, "Memory allocation error\n");
+    exit(1);
+  }
+  return node;
+}
+
+/**
+ * @Statement  while / for / break / continue
+ */
+Statement *createStatement_Loop(Location *location, unsigned short int type,
+                                WhileStatement *whileStatement,
+                                ForStatement *forStatement) {
+  Statement *s = allocateNode(sizeof(Statement));
+  s->location = location;
+  s->type = type;
+  s->while_statement = whileStatement;
+  s->for_statement = forStatement;
+  return s;
+}
+
+/**
+ * @WhileStatement
+ */
+WhileStatement *createWhileStatement(Location *location, Expression *expression,
+                                     Statement *body) {
+  WhileStatement *ws = allocateNode(sizeof(WhileStatement));
+  ws->location = location;
+  ws->expression = expression;
+  ws->body = body;
+  return ws;
+}
+
+/**
+ * @ForStatement
+ */
+ForStatement *createForStatement(Location *location, Assignment *init,
+                                 Expression *condition, Assignment *step,
+                                 Statement *body) {
+  ForStatement *fs = allocateNode(sizeof(ForStatement));
+  fs->location = location;
+  fs->init = init;
+  fs->condition = condition;
+  fs->step = step;
+  fs->body = body;
+  return fs;
+}
+
+/**
+ * @LogicalExpression: an Expression whose value is `left op right`
+ */
+Expression *createExpression_Logical(Location *location,
+                                     Location *operatorLocation,
+                                     LogicalOperator op, Expression *left,
+                                     Expression *right) {
+  LogicalExpression *logical = allocateNode(sizeof(LogicalExpression));
+  logical->logical_operator = op;
+  logical->left = left;
+  logical->right = right;
+  logical->location = operatorLocation;
+
+  Expression *expr = allocateNode(sizeof(Expression));
+  expr->location = location;
+  expr->logical = logical;
+  expr->inferred_type = TYPE_UNKNOWN;
+  return expr;
 }

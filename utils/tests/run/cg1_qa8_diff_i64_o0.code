@@ -1,0 +1,55 @@
+// Differential case (QA round 8): random constant int expressions at int.bits = 64,
+// opt.level = 0. Expected values come from a reference model of the documented
+// semantics (wrapping + - * and unary -, / truncating toward zero, % with the sign of
+// the dividend, INT_MIN / -1 == INT_MIN, comparisons and ! give 0 / 1). Seed 807.
+// compile-flags: -C int.bits=64 -C opt.level=0
+// expect-output: -10
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 10
+// expect-output: 3
+// expect-output: 0
+// expect-output: 7
+// expect-output: 78
+// expect-output: 2
+// expect-output: 0
+// expect-output: 3
+// expect-output: 9223372036854775806
+// expect-output: 0
+// expect-output: 10
+// expect-output: 3
+// expect-output: 83
+// expect-output: 0
+// expect-output: 0
+// expect-output: -141
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: 86
+// expect-output: 0
+print((2 - 12));
+print((((- (((2) != (49)) / (9223372036854775806 + (-9223372036854775808)))) % ((+11) + 10)) * (+(- (- ((0) > (94)))))));
+print(((!130198048504345009) * (!(1470636066597074359 * 5737936779214980866))));
+print(((- (((1 * 3)) <= ((+0)))) * (((826529309008956233 - 10) - (7 / 2)) % (1 + 3))));
+print(((10 % 9223372036854775807) * (+1)));
+print(3);
+print((+(- ((- (9223372036854775807 / (-9223372036854775808))) % (-9223372036854775808)))));
+print(7);
+print(((78 - (!((82) < (9223372036854775807)))) % ((0 - (9223372036854775807 * 7171617972812443091)) - ((7) == ((2 * 7))))));
+print(2);
+print((+(!(-9223372036854775808))));
+print(((((!(!(- 5563728842901639360)))) <= (1)) + 2));
+print(9223372036854775806);
+print(((7) >= ((9223372036854775806 - ((-9223372036854775808) % 7)))));
+print(10);
+print(3);
+print(((((-9223372036854775808)) == (7)) + (83 % 9223372036854775806)));
+print((!((- (2 % 9223372036854775807)) * (((- (-9223372036854775808))) != ((3 - 7))))));
+print((+((((((((9223372036854775806 * 9223372036854775807)) != (3)) * ((7 / 1) + (- 10)))) == ((- ((2 + 2) * (3 + 2)))))) > ((!9223372036854775806)))));
+print((((9223372036854775806 * 71) + (9223372036854775806 % (-9223372036854775808))) + (3 - ((18) < (0)))));
+print((!(+0)));
+print((!(((((10) <= (0)) + (!1))) != ((!(10 * 68))))));
+print(((10 / ((-9223372036854775808) - (+9223372036854775806))) * (((2 / (-9223372036854775808))) != (((!9223372036854775806) * (58 / 2))))));
+print((+(76 + 10)));
+print(((9223372036854775806 % 1) * (7 * 1)));

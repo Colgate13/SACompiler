@@ -1,0 +1,22 @@
+// The promotion happens where the typed AST says the partial result becomes a
+// double: int operations before that point are integer operations.
+// expect-output: 0.5
+// expect-output: 0.5
+// expect-output: 3.0
+// expect-output: 3.5
+// expect-output: 2.5
+// expect-output: 3.0
+// expect-output: 1
+var int one;
+var int two;
+var int seven;
+one = 1;
+two = 2;
+seven = 7;
+print(one / two + 0.5);
+print(one / 2.0);
+print(seven / two * 1.0);
+print(seven * 1.0 / two);
+print(one + 1.5);
+print(1.5 + 1.5);
+print(seven / two == 3);

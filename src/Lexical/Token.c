@@ -5,6 +5,8 @@ Token constructToken(unsigned short int type, char *value) {
   Token token;
   token.type = type;
   token.value = value;
+  token.line = 0;
+  token.column = 0;
 
   return token;
 }

@@ -1,0 +1,16 @@
+// int.bits = 64 values reach sa_int_to_str without extension; the extremes
+// and a negative zero double print exactly.
+// compile-flags: -C int.bits=64
+// check-ir: call ptr @sa_int_to_str(i64 %
+// expect-output: max=9223372036854775807
+// expect-output: min=-9223372036854775808
+// expect-output: wrap=-9223372036854775808
+// expect-output: neg=-0.0 inf? no
+var int max;
+var int min;
+max = 9223372036854775807;
+min = -max - 1;
+print("max=" + max);
+print("min=" + min);
+print("wrap=" + (max + 1));
+print("neg=" + -0.0 + " inf? no");

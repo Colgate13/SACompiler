@@ -1,0 +1,19 @@
+// QA CG3: with int.bits=64 a condition must test all 64 bits (a value with only
+// high bits set is true; 2^32 * 2^31 wraps to INT64_MIN, which is not 0).
+// compile-flags: -C int.bits=64 -C opt.level=3
+// expect-output: 1
+// expect-output: 0
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+var int x;
+x = 4294967296;
+if (x) print(1); else print(0);
+x = x * 2147483648;
+if (x) print(0); else print(2);
+x = -9223372036854775807 - 1;
+if (x) print(3);
+if (x < 0) print(4);
+if (x - 1 > 0) print(5);
+if (!x) print(0); else print(6);

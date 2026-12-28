@@ -1,0 +1,10 @@
+// a function declared in a loop body has its own loops (SEM#019)
+var int i;
+for (i = 0; i < 2; i = i + 1) {
+  fn int firstOver(int n) {
+    var int k;
+    for (k = 0; k < 100; k = k + 1) { if (k > n) break; }
+    return k;
+  }
+  print(firstOver(i));
+}

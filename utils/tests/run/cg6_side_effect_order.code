@@ -1,0 +1,19 @@
+// CG6: the optimizer keeps the order of prints done inside nested calls, the
+// updates of globals and the left-to-right evaluation of arguments
+// expect-output: a
+// expect-output: b
+// expect-output: c
+// expect-output: 321
+// expect-output: 3
+// expect-output: 4
+// expect-output: x=8
+var int counter;
+fn int tick(string s, int v) { print(s); counter = counter + 1; return v; }
+fn int join(int x, int y, int z) { return x * 100 + y * 10 + z; }
+fn int bump() { counter = counter + 1; return counter; }
+print(join(tick("a", 3), tick("b", 2), tick("c", 1)));
+print(counter);
+print(bump());
+var string s;
+s = "x=" + (bump() + 3);
+print(s);

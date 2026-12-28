@@ -1,0 +1,12 @@
+// CG6 QA2: the left operand's side effect happens before the right operand
+// panics; the optimizer may not move the check before the call
+// expect-output: before
+// expect-exit: 101
+// expect-stderr: cg6qa2_print_before_panic_left.code:11: panic: division by zero
+fn int t() {
+  print("before");
+  return 1;
+}
+var int z;
+print(t() + 10 / z);
+print("not reached");

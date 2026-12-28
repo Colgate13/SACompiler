@@ -1,0 +1,43 @@
+// QA: nested functions that call their enclosing function (re-entrancy: every
+// frame has its own captured locals) and mutual recursion across three nesting
+// levels; the second result was checked against an equivalent C program.
+// expect-output: 106
+// expect-output: 106
+// expect-output: 116089
+fn int P(int start) {
+  var int p;
+  p = start;
+  fn int O(int n) {
+    fn int I() {
+      return O(n - 1);
+    }
+    p = p + 1;
+    if (n == 0) { return p; }
+    return I();
+  }
+  var int r;
+  r = O(5);
+  print(p);
+  return r;
+}
+print(P(100));
+fn int Q() {
+  var int a;
+  var int b;
+  a = 1;
+  b = 2;
+  fn int A(int n) {
+    fn int B(int m) {
+      fn int C() {
+        if (m <= 0) { return a + b; }
+        b = b + 1;
+        return A(m - 1) + B(m - 1);
+      }
+      return C();
+    }
+    a = a + n;
+    return B(n);
+  }
+  return A(3) * 1000 + a * 10 + b;
+}
+print(Q());

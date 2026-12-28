@@ -1,0 +1,21 @@
+// QA: division by zero in a nested function whose division spans three lines:
+// the panic reports the line where the divisor starts, also through modulo in
+// the enclosing function.
+// expect-output: 2
+// expect-output: 0
+// expect-output: 2
+// expect-exit: 101
+// expect-stderr: cg4qa_panic_multiline_nested.code:14: panic: division by zero
+fn int o(int z) {
+  fn int i(int k) {
+    var int r;
+    r = 10
+      /
+      k;
+    return r;
+  }
+  print(i(5));
+  return i(z) % z;
+}
+print(o(1));
+print(o(0));

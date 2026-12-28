@@ -1,0 +1,23 @@
+// Each branch is a scope: a declaration as the whole then or else statement
+// is a local even at the top level, the same name may be declared in both
+// branches with different types, and a top-level variable after the if may
+// reuse it.
+// expect-output: 5
+// expect-output: 2.5
+// expect-output: 0
+// expect-output: 7
+// check-ir: @g.t = internal global i32 0
+// check-ir: %t = alloca i32
+// check-ir: %t1 = alloca double
+var int k;
+k = 1;
+if (k) var int t; else var double t;
+if (k) { var int t; t = 5; print(t); } else { var double t; t = 1.5; print(t); }
+if (k - 1) { var int t; t = 5; print(t); } else { var double t; t = 2.5; print(t); }
+if (k) {
+  var int inner;
+  print(inner);
+}
+var int t;
+t = 7;
+print(t);

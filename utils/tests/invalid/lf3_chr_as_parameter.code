@@ -1,0 +1,2 @@
+// expect: 'chr' is a builtin function and cannot be redeclared as a parameter
+fn int f(int chr) { return chr; }

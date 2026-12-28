@@ -1,0 +1,2 @@
+// expect: Invalid character '&'
+var int x; x = 1 & 2;

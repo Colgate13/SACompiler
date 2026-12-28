@@ -1,0 +1,4 @@
+// A string condition is a semantic error (SEM#003).
+// expect-compile-error: Invalid type for if statement condition: expected 'int', got 'string'
+var string s;
+if (s) print(1);

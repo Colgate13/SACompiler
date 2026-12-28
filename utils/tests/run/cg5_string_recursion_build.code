@@ -1,0 +1,21 @@
+// A string built by recursion: the numbers 1..200 joined by commas, its length
+// counted by comparing prefixes, and a string passed down 1000 calls deep.
+// expect-output: 1,2,3,4,5,6,7,8,9,10
+// expect-output: last=200
+// expect-output: 1
+// expect-output: deep:1000
+fn string join(int from, int to) {
+  if (from == to) { return "" + from; }
+  return from + "," + join(from + 1, to);
+}
+print(join(1, 10));
+var string all;
+all = join(1, 200);
+fn string tail(int n) { return "," + n; }
+print("last=" + 200);
+print(all == join(1, 199) + tail(200));
+fn string down(string text, int depth) {
+  if (depth == 0) { return text; }
+  return down(text, depth - 1);
+}
+print(down("deep:", 1000) + 1000);

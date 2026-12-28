@@ -18,11 +18,19 @@ Diagram legend: 🟨 literal terminal · 🟦 rule (clickable in the SVG) · �
 - [`call_statement`](#call_statement)
 - [`print_statement`](#print_statement)
 - [`if_statement`](#if_statement)
+- [`while_statement`](#while_statement)
+- [`for_statement`](#for_statement)
+- [`simple_assignment`](#simple_assignment)
+- [`break_statement`](#break_statement)
+- [`continue_statement`](#continue_statement)
 - [`function_declaration`](#function_declaration)
 - [`parameter_list`](#parameter_list)
 - [`parameter`](#parameter)
 - [`return_statement`](#return_statement)
 - [`expression`](#expression)
+- [`or_expr`](#or_expr)
+- [`and_expr`](#and_expr)
+- [`comparison`](#comparison)
 - [`arithmetic_expression`](#arithmetic_expression)
 - [`term`](#term)
 - [`factor`](#factor)
@@ -33,6 +41,7 @@ Diagram legend: 🟨 literal terminal · 🟦 rule (clickable in the SVG) · �
 - [`mult_operator`](#mult_operator)
 - [`unary_operator`](#unary_operator)
 - [`type`](#type)
+- [`return_type`](#return_type)
 
 ## Program
 
@@ -52,7 +61,7 @@ program = { statement } EOF ;
 <a id="statement"></a>
 ### `statement`
 
-The parser decides on the first token: a keyword ("fn", "if", "print", "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means assignment and "(" means a call. Comments are removed by the lexer. Statements ending in ";" require it ("Expected ; after ...").
+The parser decides on the first token: a keyword ("fn", "if", "while", "for", "break", "continue", "print", "write", "eprint", "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means assignment and "(" means a call. Comments are removed by the lexer. Statements ending in ";" require it ("Expected ; after ...").
 
 **AST:** `Statement (field type = EStatementsType)`
 
@@ -62,6 +71,10 @@ statement = variable_declaration
           | call_statement
           | print_statement
           | if_statement
+          | while_statement
+          | for_statement
+          | break_statement
+          | continue_statement
           | block
           | function_declaration
           | return_statement ;
@@ -120,10 +133,12 @@ call_statement = function_call ";" ;
 <a id="print_statement"></a>
 ### `print_statement`
 
-**AST:** `PrintStatement`
+print: stdout with a newline · write: stdout, no newline · eprint: stderr with a newline (stdout is flushed first). Same operand rules (SEM#007).
+
+**AST:** `PrintStatement (kind = PrintKind)`
 
 ```ebnf
-print_statement = "print" "(" expression ")" ";" ;
+print_statement = ( "print" | "write" | "eprint" ) "(" expression ")" ";" ;
 ```
 
 ![print_statement](images/grammar/print_statement.svg)
@@ -141,15 +156,78 @@ if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
 
 ![if_statement](images/grammar/if_statement.svg)
 
+<a id="while_statement"></a>
+### `while_statement`
+
+The condition must be an int (SEM#003); the body is a scope of its own.
+
+**AST:** `WhileStatement (expression / body)`
+
+```ebnf
+while_statement = "while" "(" expression ")" statement ;
+```
+
+![while_statement](images/grammar/while_statement.svg)
+
+<a id="for_statement"></a>
+### `for_statement`
+
+Every part is optional: no condition means always true. init and step are assignments without ";" (no declarations: declare the variable before the loop). continue runs the step.
+
+**AST:** `ForStatement (init / condition / step / body)`
+
+```ebnf
+for_statement = "for" "(" [ simple_assignment ] ";" [ expression ] ";" [ simple_assignment ] ")" statement ;
+```
+
+![for_statement](images/grammar/for_statement.svg)
+
+<a id="simple_assignment"></a>
+### `simple_assignment`
+
+**AST:** `Assignment`
+
+```ebnf
+simple_assignment = IDENTIFIER "=" expression ;
+```
+
+![simple_assignment](images/grammar/simple_assignment.svg)
+
+<a id="break_statement"></a>
+### `break_statement`
+
+Leaves the innermost loop; only inside a loop of the same function (SEM#019).
+
+**AST:** `Statement (type = BREAK_STATEMENT)`
+
+```ebnf
+break_statement = "break" ";" ;
+```
+
+![break_statement](images/grammar/break_statement.svg)
+
+<a id="continue_statement"></a>
+### `continue_statement`
+
+Goes to the next iteration (the step of a for); only inside a loop (SEM#019).
+
+**AST:** `Statement (type = CONTINUE_STATEMENT)`
+
+```ebnf
+continue_statement = "continue" ";" ;
+```
+
+![continue_statement](images/grammar/continue_statement.svg)
+
 <a id="function_declaration"></a>
 ### `function_declaration`
 
-Must be declared before it is called (recursion works). Every path through the body must end in a return (SEM#016).
+Must be declared before it is called (recursion works). Every path through the body must end in a return (SEM#016), except in a void function, which may fall off its end.
 
 **AST:** `FunctionDeclarationStatement`
 
 ```ebnf
-function_declaration = "fn" type IDENTIFIER "(" [ parameter_list ] ")" block ;
+function_declaration = "fn" return_type IDENTIFIER "(" [ parameter_list ] ")" block ;
 ```
 
 ![function_declaration](images/grammar/function_declaration.svg)
@@ -179,10 +257,12 @@ parameter = type IDENTIFIER ;
 <a id="return_statement"></a>
 ### `return_statement`
 
-**AST:** `Return`
+"return;" only in a void function, "return expression;" only in the others (SEM#021).
+
+**AST:** `Return (expression may be NULL)`
 
 ```ebnf
-return_statement = "return" expression ";" ;
+return_statement = "return" [ expression ] ";" ;
 ```
 
 ![return_statement](images/grammar/return_statement.svg)
@@ -192,15 +272,52 @@ return_statement = "return" expression ";" ;
 <a id="expression"></a>
 ### `expression`
 
-At most ONE relational operator per expression (no && / ||).
+**AST:** `Expression`
+
+```ebnf
+expression = or_expr ;
+```
+
+![expression](images/grammar/expression.svg)
+
+<a id="or_expr"></a>
+### `or_expr`
+
+Left-associative; the right side is evaluated only when the left side is 0. Operands must be int, the result is 0 or 1 (SEM#020).
+
+**AST:** `Expression.logical (LogicalExpression, operator LOGICAL_OR)`
+
+```ebnf
+or_expr = and_expr { "||" and_expr } ;
+```
+
+![or_expr](images/grammar/or_expr.svg)
+
+<a id="and_expr"></a>
+### `and_expr`
+
+Binds tighter than "||"; the right side is evaluated only when the left side is not 0.
+
+**AST:** `Expression.logical (LogicalExpression, operator LOGICAL_AND)`
+
+```ebnf
+and_expr = comparison { "&&" comparison } ;
+```
+
+![and_expr](images/grammar/and_expr.svg)
+
+<a id="comparison"></a>
+### `comparison`
+
+At most ONE relational operator per comparison: "a < b < c" is an error.
 
 **AST:** `Expression (arithmetic_expression + operator_relational?)`
 
 ```ebnf
-expression = arithmetic_expression [ relational_operator arithmetic_expression ] ;
+comparison = arithmetic_expression [ relational_operator arithmetic_expression ] ;
 ```
 
-![expression](images/grammar/expression.svg)
+![comparison](images/grammar/comparison.svg)
 
 <a id="arithmetic_expression"></a>
 ### `arithmetic_expression`
@@ -249,7 +366,7 @@ factor = NUMBER
 <a id="function_call"></a>
 ### `function_call`
 
-Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value).
+Function call inside expressions (x = f(1); print(f(2)); if (f(3) > 0) ...). Empty argument lists use lookahead: ParserFunctionCall peeks at the token after "(". Semantics: SEM#012-#015 (function exists, arity, argument types, a function is not a value). The builtins read_int(), read_all(), exit(int), fmt_fixed, sqrt, len, char_at, substr and chr are called with this rule too: they are names, not keywords, and cannot be redeclared (SEM#023).
 
 **AST:** `FunctionCall`
 
@@ -333,3 +450,16 @@ type = "int" | "double" | "string" ;
 ```
 
 ![type](images/grammar/type.svg)
+
+<a id="return_type"></a>
+### `return_type`
+
+"void" only as the return type of a function: "var void x;" and a void parameter are syntax errors. A void call is a statement, never a value (SEM#022).
+
+**AST:** `FunctionDeclarationStatement.type`
+
+```ebnf
+return_type = type | "void" ;
+```
+
+![return_type](images/grammar/return_type.svg)

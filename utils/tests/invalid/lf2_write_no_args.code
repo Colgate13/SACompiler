@@ -1,0 +1,2 @@
+// expect: Expected number, identifier or string
+write();

@@ -1,0 +1,35 @@
+print((+((127 + 0.0000001) == 0.0)));
+print(3);
+{
+  var double v1;
+  var double v2;
+}
+print((-((10 > (-7)) - (10))));
+var double v3;
+print((((v3 / 1) * (+(100 / 10.5))) - (((v3 * 2.0) > (!1)) > ((v3 >= 7) == (v3 < v3)))));
+{
+  v3 = ((((v3 * v3) >= (v3 <= 123456789.125)) % 2) - ((2.0) - (v3 >= (+v3))));
+  print((((v3 <= v3) <= 127) != v3));
+  v3 = v3;
+  var int v2;
+  var double v5;
+}
+v3 = ((v3 != (v3 - v3)) + 127);
+var int v6;
+{
+  var double v2;
+}
+{
+  v6 = (!((-(126 >= 0.5)) % (-1)));
+}
+v3 = v3;
+var int v8;
+// QA10 differential case (random program over int/double globals, nested block locals and
+// sibling name reuse, seed 42); expected output produced by an equivalent C program compiled
+// by clang (-fwrapv, intN_t wrapping, IEEE float), doubles formatted with the documented shortest-digit format.
+// compile-flags: -C int.bits=8 -C double.bits=32 -C opt.level=2 -g
+// expect-output: 0
+// expect-output: 3
+// expect-output: 9
+// expect-output: 0.0
+// expect-output: 1

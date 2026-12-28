@@ -1,0 +1,54 @@
+// The variable and double parts of utils/examples/example.code.
+// expect-output: 5
+// expect-output: 11
+// expect-output: 3.14
+// expect-output: 2.5
+// expect-output: 5.640000000000001
+// expect-output: 7.8500000000000005
+// expect-output: 3.3333333333333335
+// expect-output: 4.140000000000001
+// expect-output: -5
+// expect-output: -3.14
+// expect-output: -7
+// expect-output: 13
+var int num1;
+var int num2;
+var int num3;
+var int points;
+points = 5;
+print(points);
+num1 = 1;
+num2 = 2;
+num3 = num1 + num2 * points;
+print(num3);
+var double decimalA;
+var double decimalB;
+var double decimalResult;
+decimalA = 3.14;
+decimalB = 2.5;
+print(decimalA);
+print(decimalB);
+decimalResult = decimalA + decimalB;
+print(decimalResult);
+decimalResult = decimalA * decimalB;
+print(decimalResult);
+decimalResult = 10.0 / 3.0;
+print(decimalResult);
+decimalResult = decimalA + num1;
+print(decimalResult);
+var int negInt;
+var double negDouble;
+negInt = -5;
+print(negInt);
+negDouble = -3.14;
+print(negDouble);
+var int positive;
+positive = 7;
+print(-positive);
+var int parenResult;
+var int a;
+var int b;
+a = 5;
+b = 3;
+parenResult = ((a + b) * 2) - 3;
+print(parenResult);

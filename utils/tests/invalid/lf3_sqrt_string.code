@@ -1,0 +1,2 @@
+// expect: Argument 1 of 'sqrt' expects 'double', got 'string'
+print(sqrt("4"));

@@ -1,0 +1,5 @@
+// Every key at a non-default value: an empty program still builds and runs.
+// compile-flags: -C int.bits=8 -C double.bits=32 -C checks.div_zero=false -C opt.level=1 -g
+// expect-exit: 0
+// check-ir: @sa_main()
+// check-ir: isOptimized: true

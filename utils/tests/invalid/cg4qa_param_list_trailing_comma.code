@@ -1,0 +1,6 @@
+// expect: <SACompiler::Parser>
+// QA: a trailing comma in a parameter list is not in the grammar
+// (parameter_list = parameter { "," parameter }) and is rejected in an
+// argument list, so it must be a syntax error here too.
+fn int f(int a,) { return a; }
+print(f(3));

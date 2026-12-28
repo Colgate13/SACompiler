@@ -1,0 +1,14 @@
+// A top-level declaration after a block is a global; a block's variables are
+// gone after its closing brace, so a later global may reuse the name.
+// expect-output: 5
+// expect-output: 6
+// check-ir: @g.t = internal global i32 0
+// check-ir: %t = alloca i32
+{
+  var int t;
+  t = 5;
+  print(t);
+}
+var int t;
+t = 6;
+print(t);

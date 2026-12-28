@@ -1,0 +1,7 @@
+// A negative digits value panics
+// expect-output: before
+// expect-exit: 101
+// expect-stderr: lf3_fmt_fixed_negative_digits.code:7: panic: fmt_fixed: digits -1 out of range
+print("before");
+var int d; d = -1;
+print(fmt_fixed(1.0, d));

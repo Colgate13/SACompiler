@@ -1,0 +1,4 @@
+// Unterminated string after a tab: column of the opening quote (the tab is one column).
+// expect-compile-error: Unterminated string
+// expect-compile-error: Line 4, Column 8
+	print("abc

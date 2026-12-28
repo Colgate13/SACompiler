@@ -1,0 +1,3 @@
+// expect: Unexpected ';'
+var int x;
+if (x);

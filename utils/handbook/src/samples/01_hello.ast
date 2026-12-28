@@ -1,0 +1,206 @@
+{
+	"StatementTail":	{
+		"Statement":	{
+			"VariableDeclaration":	{
+				"Type":	0,
+				"Identifier":	{
+					"Name":	"a",
+					"Location":	{
+						"FileName":	"01_hello.code",
+						"line":	1,
+						"column":	9
+					}
+				},
+				"Location":	{
+					"FileName":	"01_hello.code",
+					"line":	1,
+					"column":	9
+				}
+			},
+			"Location":	{
+				"FileName":	"01_hello.code",
+				"line":	1,
+				"column":	1
+			}
+		},
+		"StatementTail":	{
+			"Statement":	{
+				"Assignment":	{
+					"Identifier":	{
+						"Name":	"a",
+						"Location":	{
+							"FileName":	"01_hello.code",
+							"line":	2,
+							"column":	1
+						}
+					},
+					"Expression":	{
+						"ArithmeticExpression":	{
+							"Term":	{
+								"Factor":	{
+									"Number":	7,
+									"InferredType":	"unknown",
+									"Location":	{
+										"FileName":	"01_hello.code",
+										"line":	2,
+										"column":	6
+									}
+								},
+								"InferredType":	"unknown",
+								"Location":	{
+									"FileName":	"01_hello.code",
+									"line":	2,
+									"column":	5
+								}
+							},
+							"InferredType":	"unknown",
+							"Location":	{
+								"FileName":	"01_hello.code",
+								"line":	2,
+								"column":	5
+							}
+						},
+						"InferredType":	"unknown",
+						"Location":	{
+							"FileName":	"01_hello.code",
+							"line":	2,
+							"column":	5
+						}
+					},
+					"TargetType":	"unknown",
+					"Location":	{
+						"FileName":	"01_hello.code",
+						"line":	2,
+						"column":	6
+					}
+				},
+				"Location":	{
+					"FileName":	"01_hello.code",
+					"line":	2,
+					"column":	1
+				}
+			},
+			"StatementTail":	{
+				"Statement":	{
+					"PrintStatement":	{
+						"Keyword":	"print",
+						"Expression":	{
+							"ArithmeticExpression":	{
+								"Term":	{
+									"Factor":	{
+										"Identifier":	{
+											"Name":	"a",
+											"Location":	{
+												"FileName":	"01_hello.code",
+												"line":	3,
+												"column":	7
+											}
+										},
+										"InferredType":	"unknown",
+										"Location":	{
+											"FileName":	"01_hello.code",
+											"line":	3,
+											"column":	9
+										}
+									},
+									"TermTail":	{
+										"MultOperator":	0,
+										"Factor":	{
+											"Number":	3,
+											"InferredType":	"unknown",
+											"Location":	{
+												"FileName":	"01_hello.code",
+												"line":	3,
+												"column":	13
+											}
+										},
+										"InferredType":	"unknown",
+										"Location":	{
+											"FileName":	"01_hello.code",
+											"line":	3,
+											"column":	11
+										}
+									},
+									"InferredType":	"unknown",
+									"Location":	{
+										"FileName":	"01_hello.code",
+										"line":	3,
+										"column":	7
+									}
+								},
+								"ArithmeticExpressionTail":	{
+									"AddOperator":	1,
+									"Term":	{
+										"Factor":	{
+											"Number":	1,
+											"InferredType":	"unknown",
+											"Location":	{
+												"FileName":	"01_hello.code",
+												"line":	3,
+												"column":	16
+											}
+										},
+										"InferredType":	"unknown",
+										"Location":	{
+											"FileName":	"01_hello.code",
+											"line":	3,
+											"column":	15
+										}
+									},
+									"InferredType":	"unknown",
+									"Location":	{
+										"FileName":	"01_hello.code",
+										"line":	3,
+										"column":	15
+									}
+								},
+								"InferredType":	"unknown",
+								"Location":	{
+									"FileName":	"01_hello.code",
+									"line":	3,
+									"column":	7
+								}
+							},
+							"InferredType":	"unknown",
+							"Location":	{
+								"FileName":	"01_hello.code",
+								"line":	3,
+								"column":	7
+							}
+						},
+						"Location":	{
+							"FileName":	"01_hello.code",
+							"line":	3,
+							"column":	6
+						}
+					},
+					"Location":	{
+						"FileName":	"01_hello.code",
+						"line":	3,
+						"column":	1
+					}
+				},
+				"Location":	{
+					"FileName":	"01_hello.code",
+					"line":	2,
+					"column":	6
+				}
+			},
+			"Location":	{
+				"FileName":	"01_hello.code",
+				"line":	1,
+				"column":	10
+			}
+		},
+		"Location":	{
+			"FileName":	"01_hello.code",
+			"line":	1,
+			"column":	1
+		}
+	},
+	"Location":	{
+		"FileName":	"01_hello.code",
+		"line":	1,
+		"column":	1
+	}
+}

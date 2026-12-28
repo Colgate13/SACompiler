@@ -1,0 +1,32 @@
+// QA9: the int part is computed (and wraps) in int.bits before promotion: -(-128), (-128 - 1) / 2.0, -128 * 2.
+// compile-flags: -C int.bits=8
+var int i;
+var double d;
+i = -128;
+d = -i;
+print(d);
+d = (i);
+print(d);
+d = +i;
+print(d);
+d = !i;
+print(d);
+d = i * 2;
+print(d);
+d = i * 2.0;
+print(d);
+d = (i - 1) / 2.0;
+print(d);
+d = i % 3;
+print(d);
+d = (i == -128);
+print(d);
+// expect-output: -128.0
+// expect-output: -128.0
+// expect-output: -128.0
+// expect-output: 0.0
+// expect-output: 0.0
+// expect-output: -256.0
+// expect-output: 63.5
+// expect-output: -2.0
+// expect-output: 1.0

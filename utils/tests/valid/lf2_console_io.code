@@ -1,0 +1,8 @@
+write(1);
+eprint("x");
+var int n;
+n = read_int();
+var string s;
+s = read_all();
+fn void f() { exit(n); }
+if (n < 0) f();

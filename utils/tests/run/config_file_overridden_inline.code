@@ -1,0 +1,3 @@
+// -C overrides a key from --config; the result still builds and runs.
+// compile-flags: --config utils/tests/run/configs/narrow.cfg -C opt.level=3 -C int.bits=64
+// expect-exit: 0

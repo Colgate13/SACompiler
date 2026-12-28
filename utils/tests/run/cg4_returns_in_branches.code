@@ -1,0 +1,41 @@
+// Returns inside branches: both branches of an if, else-if chains, nested
+// blocks, and dead code after a return (lowered into an unreachable block).
+// expect-output: 20
+// expect-output: 10
+// expect-output: neg
+// expect-output: zero
+// expect-output: pos
+// expect-output: 3.0
+// expect-output: 1
+fn int max(int a, int b) {
+  if (a > b) {
+    return a;
+  } else {
+    return b;
+  }
+}
+fn string sign(int n) {
+  if (n < 0) return "neg";
+  else if (n == 0) return "zero";
+  else return "pos";
+}
+fn double inner(int n) {
+  { { return n; } }
+}
+fn int dead(int n) {
+  if (n > 0) {
+    return 1;
+    print(99);
+  } else {
+    return 2;
+  }
+  print(100);
+  return 3;
+}
+print(max(10, 20));
+print(max(10, 5));
+print(sign(-4));
+print(sign(0));
+print(sign(9));
+print(inner(3));
+print(dead(1));

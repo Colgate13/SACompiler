@@ -1,0 +1,27 @@
+// print(double): shortest round-trip digits, fixed notation for decimal
+// exponents in [-5, 16] with at least one fractional digit, scientific
+// otherwise (docs/codegen.md).
+// expect-output: 2.0
+// expect-output: 0.1
+// expect-output: -3.25
+// expect-output: 0.00001
+// expect-output: 1e-06
+// expect-output: 1.5e-07
+// expect-output: 1e+20
+// expect-output: 12345678901234568.0
+// expect-output: 123.456789
+// expect-output: 0.001
+// expect-output: -0.0
+// expect-output: 0.0
+print(2.0);
+print(0.1);
+print(-3.25);
+print(0.00001);
+print(0.000001);
+print(0.00000015);
+print(100000000000000000000.0);
+print(12345678901234567.0);
+print(123.456789);
+print(0.001);
+print(-0.0);
+print(0.0);

@@ -1,0 +1,16 @@
+// QA: double call results in comparisons with int and double operands.
+// expect-output: half
+// expect-output: mixed cmp
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+fn double half(double x) { return x / 2; }
+fn int one() { return 1; }
+if (half(1) == 0.5) { print("half"); }
+if (one() < half(3)) { print("mixed cmp"); }
+print(half(1) > one());
+print(one() >= half(2));
+fn int cmp(double a, double b) { return a < b; }
+print(cmp(1, 2));
+print(cmp(half(1), 0.25));

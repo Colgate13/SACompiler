@@ -1,0 +1,4 @@
+// expect: expected a statement after else
+var int x;
+if (x) print(1);
+else

@@ -1,0 +1,11 @@
+// double.bits = 32: a literal is the source text rounded once to a float
+// (Number.float_value). Just below FLT_MAX + half an ulp it is FLT_MAX; via a
+// double it would round twice, to infinity.
+// compile-flags: -C double.bits=32
+// expect-output: 3.4028235e+38
+// expect-output: 1.0000001
+var double d;
+d = 340282356779733661637539395458142568447.0;
+print(d);
+d = 1.00000011920928955078125;
+print(d);

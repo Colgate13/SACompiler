@@ -1,0 +1,11 @@
+// QA: a function declared in a loop body captures the body variable and the counter
+// expect-output: 0
+// expect-output: 3
+// expect-output: 6
+var int i;
+for (i = 0; i < 3; i = i + 1) {
+  var int t;
+  t = i * 2;
+  fn int g() { return t + i; }
+  print(g());
+}

@@ -1,0 +1,11 @@
+// CG6 QA2: when the division is the left operand it panics before the call on
+// the right prints anything
+// expect-exit: 101
+// expect-stderr: cg6qa2_panic_before_print_right.code:10: panic: division by zero
+fn int t() {
+  print("after");
+  return 1;
+}
+var int z;
+print(10 / z + t());
+print("not reached");

@@ -1,0 +1,9 @@
+// A nested if without else as the then-branch: the inner if has already
+// peeked at the next token, the outer one must not peek again.
+if (1) if (0) print(1);
+print(3);
+if (1) if (1) print(2); else print(4);
+if (0) print(4); else if (1) if (1) print(5);
+{ if (1) if (1) if (1) print(6); }
+fn int f(int a) { if (a) if (a > 1) return 2; return 1; }
+print(f(2));

@@ -1,0 +1,37 @@
+// Concatenation follows the partial result type left to right; each number is
+// converted when it meets a string. Parentheses group arithmetic first.
+// expect-output: a3
+// expect-output: a2
+// expect-output: a-1
+// expect-output: a-0.5
+// expect-output:
+// expect-output: a1
+// expect-output: 0b
+// expect-output: r=42
+// expect-output: a1b2
+// expect-output: 1
+// expect-output: 0
+// expect-output: x1.5y
+// expect-output: 3.5z
+// expect-output: z12.5
+// expect-output: d=2.0
+// expect-output: big=1e+20
+fn int answer() { return 42; }
+var double d;
+d = 2;
+print("a" + (1 + 2));
+print("a" + 1 * 2);
+print("a" + -1);
+print("a" + -0.5);
+print("" + "");
+print("a" + (2 < 3));
+print((3 < 2) + "b");
+print("r=" + answer());
+print(("a" + 1) + ("b" + 2));
+print("a" + 1 == "a1");
+print("a" + 1 == "a01");
+print("x" + 1.5 + "y");
+print(1 + 2.5 + "z");
+print("z" + 1 + 2.5);
+print("d=" + d);
+print("big=" + 100000000000000000000.0);

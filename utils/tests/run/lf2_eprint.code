@@ -1,0 +1,14 @@
+// eprint writes to stderr with a newline; stdout written before it is
+// flushed first. exit(1) ends the program with status 1.
+// expect-output-file: ../run_data/lf2_eprint.out
+// expect-exit: 1
+// expect-stderr: e
+// expect-stderr: 2.5
+// expect-stderr: 7
+print("out");
+write("before");
+eprint("e");
+eprint(2.5);
+eprint(7);
+exit(1);
+print("not reached");

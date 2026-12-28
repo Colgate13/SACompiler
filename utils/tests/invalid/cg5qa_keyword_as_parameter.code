@@ -1,0 +1,2 @@
+// expect: Keyword 'var' cannot be used as a name
+fn int f(string var) { return 0; }

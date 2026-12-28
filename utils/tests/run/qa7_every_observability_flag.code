@@ -1,0 +1,5 @@
+// Every observability flag at once still produces a working executable.
+// compile-flags: -v --time-phases -g -C opt.level=2 --dump=tokens,ast,typed-ast,llvm,asm
+// expect-exit: 0
+// check-ir: i32 @sa_main()
+// check-ir: isOptimized: true

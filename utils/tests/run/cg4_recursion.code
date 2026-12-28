@@ -1,0 +1,33 @@
+// Recursion: fibonacci (two recursive calls per level), factorial, and a
+// linear recursion 10000 calls deep.
+// expect-output: 0
+// expect-output: 1
+// expect-output: 55
+// expect-output: 6765
+// expect-output: 3628800
+// expect-output: 50005000
+fn int fibonacci(int n) {
+  if (n == 0) {
+    return 0;
+  } else if (n == 1) {
+    return 1;
+  } else {
+    var int result;
+    result = fibonacci(n - 1) + fibonacci(n - 2);
+    return result;
+  }
+}
+fn int factorial(int n) {
+  if (n <= 1) { return 1; }
+  return n * factorial(n - 1);
+}
+fn int sumTo(int n) {
+  if (n == 0) { return 0; }
+  return n + sumTo(n - 1);
+}
+print(fibonacci(0));
+print(fibonacci(1));
+print(fibonacci(10));
+print(fibonacci(20));
+print(factorial(10));
+print(sumTo(10000));

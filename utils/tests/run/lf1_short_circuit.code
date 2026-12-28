@@ -1,0 +1,17 @@
+// The right side of && / || is not evaluated when the left side decides the
+// result: each 1/zero below would panic
+// expect-output: and ok
+// expect-output: or ok
+// expect-output: 0
+// expect-output: 1
+// expect-output: calls 1
+var int zero;
+var int calls;
+fn int touch(int v) { calls = calls + 1; return v; }
+if (0 && 1/0) print(1);
+if (zero && 1 / zero) { print("bad"); } else { print("and ok"); }
+if (1 || 1 / zero) print("or ok");
+print(zero > 0 && 10 / zero > 1);
+print(zero == 0 || 10 / zero > 1);
+if (touch(0) && touch(1)) { }
+print("calls " + calls);

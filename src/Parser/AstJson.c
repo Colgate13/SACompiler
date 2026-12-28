@@ -1,4 +1,5 @@
 #include "./includes/AstJson.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,8 @@ static const char *typeName(Type type) {
     return "double";
   case TYPE_STRING:
     return "string";
+  case TYPE_VOID:
+    return "void";
   default:
     return "unknown";
   }
@@ -46,8 +49,10 @@ cJSON *checkLocation(Location *Location) {
   cJSON *jsonLocation = cJSON_CreateObject();
   cJSON_AddItemToObject(jsonLocation, "FileName",
                         cJSON_CreateString(Location->fileName));
+  // Location.line counts from 0 (like the lexer); the JSON counts from 1, like
+  // the diagnostics and --dump=tokens
   cJSON_AddItemToObject(jsonLocation, "line",
-                        cJSON_CreateNumber(Location->line));
+                        cJSON_CreateNumber((double)Location->line + 1));
   cJSON_AddItemToObject(jsonLocation, "column",
                         cJSON_CreateNumber(Location->column));
 
@@ -121,6 +126,27 @@ cJSON *AstConsumerArgumentTail(ArgumentTail *at) {
   return jsonAt;
 }
 
+// Return type of a builtin function (the table lives in Semantic.c)
+static Type builtinReturnType(BuiltinFunction builtin) {
+  switch (builtin) {
+  case BUILTIN_READ_INT:
+  case BUILTIN_LEN:
+  case BUILTIN_CHAR_AT:
+    return TYPE_INT;
+  case BUILTIN_SQRT:
+    return TYPE_DOUBLE;
+  case BUILTIN_READ_ALL:
+  case BUILTIN_FMT_FIXED:
+  case BUILTIN_SUBSTR:
+  case BUILTIN_CHR:
+    return TYPE_STRING;
+  case BUILTIN_EXIT:
+  case BUILTIN_NONE:
+  default:
+    return TYPE_VOID;
+  }
+}
+
 cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
   if (fc == NULL) {
     printf("FunctionCall without function_call\n");
@@ -137,6 +163,9 @@ cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
   }
   if (fc->declaration != NULL) {
     addType(jsonFc, "ReturnType", fc->declaration->type);
+  } else if (fc->builtin != BUILTIN_NONE) {
+    cJSON_AddBoolToObject(jsonFc, "Builtin", 1);
+    addType(jsonFc, "ReturnType", builtinReturnType(fc->builtin));
   }
   cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
 
@@ -176,8 +205,6 @@ cJSON *AstConsumerTerm(Term *term) {
   }
 
   cJSON *jsonTerm = cJSON_CreateObject();
-
-  checkLocation(term->location);
 
   cJSON_AddItemToObject(jsonTerm, "Factor", AstConsumerFactor(term->factor));
   if (term->term_tail != NULL)
@@ -270,6 +297,24 @@ cJSON *AstConsumerExpression(Expression *expr) {
   }
 
   cJSON *jsonExpr = cJSON_CreateObject();
+  if (expr->logical != NULL) {
+    LogicalExpression *logical = expr->logical;
+    cJSON *jsonLogical = cJSON_CreateObject();
+    cJSON_AddItemToObject(
+        jsonLogical, "Operator",
+        cJSON_CreateString(logical->logical_operator == LOGICAL_AND ? "&&"
+                                                                    : "||"));
+    cJSON_AddItemToObject(jsonLogical, "Left",
+                          AstConsumerExpression(logical->left));
+    cJSON_AddItemToObject(jsonLogical, "Right",
+                          AstConsumerExpression(logical->right));
+    cJSON_AddItemToObject(jsonLogical, "Location",
+                          checkLocation(logical->location));
+    cJSON_AddItemToObject(jsonExpr, "LogicalExpression", jsonLogical);
+    addType(jsonExpr, "InferredType", expr->inferred_type);
+    cJSON_AddItemToObject(jsonExpr, "Location", checkLocation(expr->location));
+    return jsonExpr;
+  }
   cJSON_AddItemToObject(
       jsonExpr, "ArithmeticExpression",
       AstConsumerArithmeticExpression(expr->arithmetic_expression));
@@ -290,6 +335,10 @@ cJSON *AstConsumerPrintStatement(PrintStatement *ps) {
   }
 
   cJSON *jsonPs = cJSON_CreateObject();
+  cJSON_AddStringToObject(jsonPs, "Keyword",
+                          ps->kind == PRINT_KIND_WRITE    ? "write"
+                          : ps->kind == PRINT_KIND_EPRINT ? "eprint"
+                                                          : "print");
   cJSON_AddItemToObject(jsonPs, "Expression",
                         AstConsumerExpression(ps->expression));
   cJSON_AddItemToObject(jsonPs, "Location", checkLocation(ps->location));
@@ -354,12 +403,41 @@ cJSON *AstConsumerReturnStatement(Return *rn) {
   }
 
   cJSON *jsonRn = cJSON_CreateObject();
-  cJSON_AddItemToObject(jsonRn, "Expression",
-                        AstConsumerExpression(rn->expression));
+  if (rn->expression != NULL) {
+    cJSON_AddItemToObject(jsonRn, "Expression",
+                          AstConsumerExpression(rn->expression));
+  }
   addType(jsonRn, "TargetType", rn->target_type);
   cJSON_AddItemToObject(jsonRn, "Location", checkLocation(rn->location));
 
   return jsonRn;
+}
+
+static cJSON *AstConsumerAssignmentOrNull(Assignment *ag) {
+  return ag != NULL ? AstConsumerAssignmentStatement(ag) : cJSON_CreateNull();
+}
+
+cJSON *AstConsumerWhileStatement(WhileStatement *ws) {
+  cJSON *jsonWs = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonWs, "Expression",
+                        AstConsumerExpression(ws->expression));
+  cJSON_AddItemToObject(jsonWs, "Body", AstConsumerStatement(ws->body));
+  cJSON_AddItemToObject(jsonWs, "Location", checkLocation(ws->location));
+  return jsonWs;
+}
+
+// A missing part is null (a for without a condition loops until a break)
+cJSON *AstConsumerForStatement(ForStatement *fs) {
+  cJSON *jsonFs = cJSON_CreateObject();
+  cJSON_AddItemToObject(jsonFs, "Init", AstConsumerAssignmentOrNull(fs->init));
+  cJSON_AddItemToObject(jsonFs, "Condition",
+                        fs->condition != NULL
+                            ? AstConsumerExpression(fs->condition)
+                            : cJSON_CreateNull());
+  cJSON_AddItemToObject(jsonFs, "Step", AstConsumerAssignmentOrNull(fs->step));
+  cJSON_AddItemToObject(jsonFs, "Body", AstConsumerStatement(fs->body));
+  cJSON_AddItemToObject(jsonFs, "Location", checkLocation(fs->location));
+  return jsonFs;
 }
 
 cJSON *
@@ -468,6 +546,24 @@ cJSON *AstConsumerStatement(Statement *st) {
     cJSON_AddItemToObject(jsonSt, "CallStatement",
                           AstConsumerFunctionCall(st->function_call));
     break;
+  case WHILE_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "WhileStatement",
+                          AstConsumerWhileStatement(st->while_statement));
+    break;
+  case FOR_STATEMENT:
+    cJSON_AddItemToObject(jsonSt, "ForStatement",
+                          AstConsumerForStatement(st->for_statement));
+    break;
+  case BREAK_STATEMENT:
+  case CONTINUE_STATEMENT: {
+    cJSON *jump = cJSON_CreateObject();
+    cJSON_AddItemToObject(jump, "Location", checkLocation(st->location));
+    cJSON_AddItemToObject(jsonSt,
+                          st->type == BREAK_STATEMENT ? "BreakStatement"
+                                                      : "ContinueStatement",
+                          jump);
+    break;
+  }
   default:
     printf("Statement type unknow: %d\n", st->type);
     exit(1);
@@ -485,13 +581,13 @@ cJSON *AstConsumerStatementTail(StatementTail *st) {
     exit(1);
   }
 
-  cJSON *jsonSt = cJSON_CreateObject();
-
   cJSON *jsonStatement = AstConsumerStatement(st->statement);
 
   if (jsonStatement == NULL) {
     return NULL;
   }
+
+  cJSON *jsonSt = cJSON_CreateObject();
 
   cJSON_AddItemToObject(jsonSt, "Statement", jsonStatement);
   if (st->next != NULL && st->next->statement != NULL) {
@@ -552,23 +648,7 @@ cJSON *AstConsumerBlock(Block *block) {
   return jsonBlock;
 }
 
-void createOutputFile(cJSON *json, char *fileOutputAst) {
-  FILE *file = fopen(fileOutputAst, "w");
-  if (file == NULL) {
-    printf("Error opening file!\n");
-    exit(1);
-  }
-
-  char *text = cJSON_Print(json);
-  fprintf(file, "%s", text);
-  cJSON_free(text);
-  fclose(file);
-  if (LOGS == 1) {
-    printf("File output: %s\n", fileOutputAst);
-  }
-}
-
-void AstJsonConsumer(Program program, char *fileOutputAst) {
+static cJSON *programToJson(Program program) {
   cJSON *jsonProgram = cJSON_CreateObject();
   cJSON *jsonStatementTail = AstConsumerStatementTail(program.statement_tail);
 
@@ -578,6 +658,39 @@ void AstJsonConsumer(Program program, char *fileOutputAst) {
   }
   cJSON *jsonLocation = checkLocation(program.location);
   cJSON_AddItemToObject(jsonProgram, "Location", jsonLocation);
-  createOutputFile(jsonProgram, fileOutputAst);
+  return jsonProgram;
+}
+
+void AstJsonWrite(Program program, FILE *out) {
+  cJSON *jsonProgram = programToJson(program);
+  char *text = cJSON_Print(jsonProgram);
+  fprintf(out, "%s\n", text);
+  cJSON_free(text);
   cJSON_Delete(jsonProgram);
+}
+
+void AstJsonConsumer(Program program, char *fileOutputAst) {
+  FILE *file = fopen(fileOutputAst, "w");
+  if (file == NULL) {
+    fprintf(stderr, "<SACompiler> Error: cannot open '%s' for writing\n",
+            fileOutputAst);
+    exit(1);
+  }
+  errno = 0;
+  AstJsonWrite(program, file);
+  int failed = fflush(file) != 0 || ferror(file);
+  int savedErrno = errno;
+  if (fclose(file) != 0 && !failed) {
+    failed = 1;
+    savedErrno = errno;
+  }
+  if (failed) {
+    fprintf(stderr, "<SACompiler> Error: cannot write '%s': %s\n",
+            fileOutputAst,
+            savedErrno != 0 ? strerror(savedErrno) : "write error");
+    exit(1);
+  }
+  if (LOGS == 1) {
+    printf("File output: %s\n", fileOutputAst);
+  }
 }

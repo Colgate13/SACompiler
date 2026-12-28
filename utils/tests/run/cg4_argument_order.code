@@ -1,0 +1,11 @@
+// Arguments are evaluated left to right, and the operands of an operator too,
+// so side effects through calls happen in source order.
+// expect-output: 123
+// expect-output: 4
+// expect-output: 5
+var int n;
+fn int next() { n = n + 1; return n; }
+fn int digits(int a, int b, int c) { return a * 100 + b * 10 + c; }
+print(digits(next(), next(), next()));
+print(next());
+print(next() * 0 + n);

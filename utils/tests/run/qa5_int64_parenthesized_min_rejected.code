@@ -1,0 +1,5 @@
+// The int64 minimum magnitude is only accepted directly after a unary '-'.
+// compile-flags: -C int.bits=64
+// expect-compile-error: integer literal does not fit in a 64-bit int (int.bits = 64, maximum 9223372036854775807)
+var int x;
+x = -(9223372036854775808);

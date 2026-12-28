@@ -1,0 +1,23 @@
+# LeakSanitizer suppressions for the sanitizer suites (make test-asan).
+#
+# The front-end (lexer, parser, AST, semantic analysis) never frees the AST
+# or the symbol tables: the process exits right after compiling. Those leaks
+# are suppressed by the front-end entry points, which are on the allocation
+# stack of every AST node, token and symbol. A leak whose stack goes through
+# the driver, the configuration, the back-end or the runtime (even when the
+# back-end calls AST helpers while lowering) does not pass through these
+# functions, so it is still reported and fails the suite. The stacks must be
+# deep enough to reach these frames: utils/tests/lib.sh sets
+# malloc_context_size=255 (a truncated stack reports the leak, never hides
+# it). Remove a line once that layer frees its memory: tracked as debt C5 in
+# docs/codegen.md (parser ownership of tokens, freeing the AST).
+leak:ParserProgram
+leak:SemanticAnalysis
+leak:createSemantic
+# The file name copy outlives the lexer: every AST Location points to it.
+leak:createLexicalAnalyzer
+# Token values: the parser does not free the tokens it consumes. Matched at
+# the allocation site, since in deeply nested source (up to PARSER_MAX_DEPTH
+# levels) the allocation stack is longer than malloc_context_size and no
+# longer reaches ParserProgram. Only the lexer calls emitToken.
+leak:^emitToken$

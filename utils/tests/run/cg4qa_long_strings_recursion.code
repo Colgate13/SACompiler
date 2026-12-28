@@ -1,0 +1,16 @@
+// QA: a 900-byte string literal returned by a function and doubled 12 times by
+// recursion (3.6 MB string); comparisons of the results.
+// expect-output: eq
+// expect-output: ne
+// expect-output: 0
+// expect-output: 1
+// expect-output: xxxxxxxxxxxxxxxx
+fn string big() { return "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"; }
+fn string dbl(string x, int n) { if (n == 0) { return x; } return dbl(x + x, n - 1); }
+var string r;
+r = dbl(big(), 12);
+if (r == dbl(big(), 12)) { print("eq"); }
+if (r != big()) { print("ne"); }
+print(big() == "");
+print("" + big() == big());
+print(dbl("x", 4));

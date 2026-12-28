@@ -1,0 +1,17 @@
+// String comparison is byte-wise on unsigned bytes (like strcmp): a prefix
+// is smaller, the empty string is the smallest, and a non-ASCII byte (0xC3)
+// sorts after every ASCII byte.
+// expect-output: 1
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+// expect-output: café
+print("ab" < "abc");
+print("" < "a");
+print("" == "");
+print("abc" == "abd");
+print("é" > "z");
+print("Z" < "a");
+print("café");

@@ -1,0 +1,18 @@
+// Assignments store, later reads load the latest value; a variable may read
+// itself on the right-hand side.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 4
+// expect-output: 16
+// expect-output: 15
+var int x;
+x = 1;
+print(x);
+x = x + 1;
+print(x);
+x = x * x;
+print(x);
+x = x * x;
+print(x);
+x = x - 1;
+print(x);

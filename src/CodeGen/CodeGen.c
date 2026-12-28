@@ -1,25 +1,37 @@
-#include "./includes/CodeGen.h"
+#include "../Error/includes/Error.h"
+#include "./LLVM/includes/LLVMBackend.h"
+#include "./includes/Backend.h"
 
-void CodeGen(Ast *ast, const char *outputFileName,
-             unsigned short int strategy) {
-  (void)ast; // placeholder: the generator does not walk the AST yet
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
 
-  if (strategy == CODE_GEN_STRATEGY_C) {
-    FILE *outputFile = fopen(outputFileName, "w");
-    if (outputFile == NULL) {
-      fprintf(stderr, "Error opening file %s\n", outputFileName);
-      exit(1);
+static const Backend *const backends[] = {&llvmBackend};
+
+#define BACKEND_COUNT (sizeof backends / sizeof backends[0])
+
+const Backend *backendDefault(void) { return backends[0]; }
+
+const Backend *backendFind(const char *name) {
+  for (size_t i = 0; i < BACKEND_COUNT; i++) {
+    if (strcmp(backends[i]->name, name) == 0) {
+      return backends[i];
     }
-    fprintf(outputFile, "#include <stdio.h>\n");
-    fprintf(outputFile, "#include <stdlib.h>\n");
-    fprintf(outputFile, "int main() {\n");
-    fprintf(outputFile, "printf(\"Hello, World!\\n\");\n");
-    fprintf(outputFile, "return 0;\n");
-    fprintf(outputFile, "}\n");
-    fclose(outputFile);
+  }
+  return NULL;
+}
 
-    printf("Code generation completed successfully.\n");
-    printf("Output file: %s\n", outputFileName);
-    printf("Generated code:\n");
+void codegenError(const Location *location, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  fprintf(stderr, "%s<SACompiler::CodeGen> Error: ", errorColorStart());
+  vfprintf(stderr, format, args);
+  fprintf(stderr, "%s\n", errorColorEnd());
+  va_end(args);
+
+  if (location != NULL) {
+    fprintf(stderr, "Position: %s, Line %zu, Column %zu\n",
+            location->fileName ? location->fileName : "?", location->line + 1,
+            location->column);
   }
 }

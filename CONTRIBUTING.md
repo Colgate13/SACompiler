@@ -4,7 +4,7 @@ Thanks for taking the time to contribute. This guide covers how to build, test a
 
 ## Getting started
 
-Requirements: `clang`, `make`, `bash` and `python3`. Graphviz and ImageMagick are only needed to regenerate the documentation images.
+Requirements: `clang`, `make`, LLVM 19 development files (`llvm-19-dev`), `bash` and `python3`. Graphviz and ImageMagick are only needed to regenerate the documentation images.
 
 ```sh
 git clone https://github.com/Colgate13/SACompiler.git
@@ -20,6 +20,7 @@ make test       # runs the test suite
 3. Make the change, with tests (see below).
 4. Run the checks:
    ```sh
+   make check      # all of the following
    make CFLAGS="-g -Wall -Wextra -Werror"
    make test
    make test-asan
@@ -37,6 +38,9 @@ Every bug fix and every feature comes with test cases in [`utils/tests/`](utils/
 | `valid/` | — | the compiler exits with 0 and every AST node has a type |
 | `invalid/` | `// expect: <part of the error message>` | the compiler exits with 1 and prints that text |
 | `types/` | `// expect-types: int double string` | the `print(...)` expressions have those types, in order |
+| `run/` | `// expect-output: ...` lines (anywhere) | the compiled program prints those lines (see [`docs/codegen.md`](docs/codegen.md#quality-gate)) |
+
+Command line and configuration behavior is tested in `utils/tests/cli.sh`, the runtime in `utils/tests/runtime/`.
 
 Name the file after what it covers, for example `semicolon_after_print.code`.
 More details in [`utils/README.md`](utils/README.md#tests).
@@ -44,9 +48,11 @@ More details in [`utils/README.md`](utils/README.md#tests).
 ## Code style
 
 - C11, formatted with `clang-format` (LLVM style, see [`.clang-format`](.clang-format)). Run `make format` before committing.
+- Generated code calls only `sa_*` runtime symbols, never libc directly.
 - The build must not produce warnings with `-Wall -Wextra`.
 - Code, comments, messages and documentation are written in English.
-- Compiler errors go through the error helpers (`throwLexicalError`, `throwParserError`, `semanticError`), so every message has a position.
+- Compiler errors go through the error helpers (`throwLexicalError`, `throwParserError`, `semanticError`, `codegenError`,
+  `reportError`), so every message names its component and, when there is one, its position.
 - `libs/` is third-party code and is not modified.
 
 ## Documentation

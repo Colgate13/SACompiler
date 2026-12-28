@@ -1,0 +1,2 @@
+// expect: expected a statement after while (...)
+while (1)

@@ -1,0 +1,9 @@
+// QA: int.bits = 8 boundary values through parameters and string conversion.
+// compile-flags: -C int.bits=8
+// expect-output: [-128]
+// expect-output: [127]
+// expect-output: [-128]
+// expect-output: -128
+// expect-output: [-128][-127]3.5
+fn string t(int x) { return "[" + x + "]"; }
+print(t(-128)); print(t(127)); print(t(127 + 1)); fn int m(int a) { return a / -1; } print(m(-128)); print(t(-128) + t(-127) + 3.5);

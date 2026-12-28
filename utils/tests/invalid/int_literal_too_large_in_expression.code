@@ -1,0 +1,2 @@
+// expect: integer literal does not fit
+print(1 + 4294967296);

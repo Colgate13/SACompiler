@@ -1,0 +1,9 @@
+// Unary minus on a double is fneg: -0.0 keeps its sign, and -0.0 == 0.0.
+// expect-output: -0.0
+// expect-output: 1
+// check-ir: fneg double
+var double z;
+var double n;
+n = -z;
+print(n);
+print(n == z);

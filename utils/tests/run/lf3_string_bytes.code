@@ -1,0 +1,23 @@
+// len, char_at and substr work on UTF-8 bytes
+// expect-output: 9
+// expect-output: 226
+// expect-output: 148
+// expect-output: 65
+// expect-output: file:///
+// expect-output: └
+// expect-output: ──
+// expect-output: 0
+// expect-output: AB
+// expect-output: 
+var string s;
+s = "└──";
+print(len(s));
+print(char_at(s, 0));
+print(char_at(s, 1));
+print(char_at("A", 0));
+print(substr("file:///x", 0, 8));
+print(substr(s, 0, 3));
+print(substr(s, 3, 6));
+print(len(""));
+print(chr(65) + chr(char_at("B", 0)));
+print(substr("abc", 3, 0));

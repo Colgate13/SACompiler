@@ -1,0 +1,29 @@
+// Comparisons of doubles and mixed int / double operands as conditions,
+// including NaN: ordered predicates are false, != is true.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+// expect-output: 7
+// expect-output: 8
+// expect-output: 9
+// expect-output: 10
+var double d;
+var double zero;
+var double nan;
+var int i;
+d = 2.5;
+i = 2;
+nan = zero / zero;
+if (d > i) print(1); else print(-1);
+if (i < d) print(2); else print(-2);
+if (d == 2.5) print(3); else print(-3);
+if (i == 2.0) print(4); else print(-4);
+if (d != d) print(-5); else print(5);
+if (nan == nan) print(-6); else print(6);
+if (nan != nan) print(7); else print(-7);
+if (nan < 1) print(-8); else if (nan >= 1) print(-8); else print(8);
+if (-0.0 == 0.0) print(9); else print(-9);
+if (1 / 2 < 0.5) print(10); else print(-10);

@@ -1,0 +1,6 @@
+// CG6: from -O1 the parameter slots are promoted to registers (mem2reg / SROA)
+// compile-flags: -O1 -C int.bits=64
+// check-ir: define internal fastcc i64 @fn.f(i64
+// expect-output: 15
+fn int f(int n) { if (n == 0) { return 0; } return n + f(n - 1); }
+print(f(5));

@@ -1,0 +1,8 @@
+// int.bits = 64: values are 64-bit.
+// compile-flags: -C int.bits=64
+// expect-output: 9223372036854775807
+// expect-output: 8589934592
+// expect-output: -9223372036854775808
+print(9223372036854775807);
+print(4294967296 * 2);
+print(-9223372036854775807 - 1);

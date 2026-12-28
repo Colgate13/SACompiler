@@ -1,0 +1,2 @@
+// expect: 'read_all' is a builtin function and cannot be redeclared as a variable
+var string read_all;

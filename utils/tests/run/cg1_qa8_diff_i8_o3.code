@@ -1,0 +1,55 @@
+// Differential case (QA round 8): random constant int expressions at int.bits = 8,
+// opt.level = 3. Expected values come from a reference model of the documented
+// semantics (wrapping + - * and unary -, / truncating toward zero, % with the sign of
+// the dividend, INT_MIN / -1 == INT_MIN, comparisons and ! give 0 / 1). Seed 802.
+// compile-flags: -C int.bits=8 -C opt.level=3
+// expect-output: 7
+// expect-output: 0
+// expect-output: 10
+// expect-output: 1
+// expect-output: 0
+// expect-output: -128
+// expect-output: 96
+// expect-output: 0
+// expect-output: 0
+// expect-output: 126
+// expect-output: 41
+// expect-output: 5
+// expect-output: 70
+// expect-output: 2
+// expect-output: 1
+// expect-output: 0
+// expect-output: 12
+// expect-output: 7
+// expect-output: 0
+// expect-output: 116
+// expect-output: 126
+// expect-output: 4
+// expect-output: 3
+// expect-output: 1
+// expect-output: 0
+print(7);
+print((((127 / 7) / (2 * 52)) * ((+10) * (+2))));
+print(10);
+print(1);
+print(((8 + 1) / (1 - 19)));
+print((-128));
+print((+(126 * (- 48))));
+print(((((((1) > (10)) % 10) * (-128)) * (!(+126))) % (-128)));
+print(((!10) / (127 + 127)));
+print((+126));
+print(41);
+print(((- 1) + (2 * 3)));
+print(70);
+print((+2));
+print((+((126 / (87 - 1)) % 7)));
+print(((1 / (-128)) / ((-128) * 127)));
+print((((126) == (0)) + (2 + 10)));
+print(((7 / 1) + ((126) <= ((-128)))));
+print(((+10) % (0 - 10)));
+print((126 - (10 % (87 + 7))));
+print(126);
+print(((92 % 11) / ((0) != (126))));
+print((10 / 3));
+print((((((16 - 3)) >= ((!(-128))))) == (((- 127) - (- (-128))))));
+print(((72 * 0) % 10));

@@ -1,0 +1,18 @@
+// A parameter of a nested function may have the name of an enclosing local
+// (parameters are not checked against enclosing scopes): it hides it inside
+// that function, while a call to a sibling still passes the enclosing local.
+// expect-output: 7
+// expect-output: 1
+// expect-output: 11
+fn int outer() {
+  var int x;
+  x = 1;
+  fn int readX() { return x; }
+  fn int shadow(int x) {
+    print(x);
+    print(readX());
+    return x + 4;
+  }
+  return shadow(7);
+}
+print(outer());

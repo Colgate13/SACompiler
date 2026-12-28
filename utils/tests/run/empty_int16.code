@@ -1,0 +1,3 @@
+// int.bits=16 does not change the sa_main ABI (always i32).
+// compile-flags: -C int.bits=16
+// check-ir: define i32 @sa_main()

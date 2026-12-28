@@ -1,0 +1,33 @@
+// QA9: unary minus/plus on doubles, int vs double comparisons, int division and modulo signs.
+var double d;
+var int i;
+d = 0.0;
+d = -0.0;
+d = 0.5;
+print(!i);
+print(-d);
+print(+d);
+print(d == 0.5);
+print(i < d);
+print(1 == 1.0);
+print(--i);
+print(-(-d));
+i = 3;
+print(i % 2);
+print(-i % 2);
+print(-7 / 2);
+print(-7 % -2);
+print(7 / -2);
+// expect-output: 1
+// expect-output: -0.5
+// expect-output: 0.5
+// expect-output: 1
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: 0.5
+// expect-output: 1
+// expect-output: -1
+// expect-output: -3
+// expect-output: -1
+// expect-output: -3

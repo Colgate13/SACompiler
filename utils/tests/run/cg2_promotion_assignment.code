@@ -1,0 +1,17 @@
+// int -> double promotion in assignments: sitofp after the int expression.
+// expect-output: 3.0
+// expect-output: -7.0
+// expect-output: 2.0
+// check-ir: add i32
+// check-ir: sitofp i32
+// check-ir: store double
+var double d;
+var int i;
+i = 1;
+d = i + 2;
+print(d);
+i = -7;
+d = i;
+print(d);
+d = 7 / 3;
+print(d);

@@ -1,0 +1,5 @@
+// A double literal above FLT_MAX (4e38 written out: the lexer has no exponent
+// syntax) is rejected when double.bits = 32 (SEM#018).
+// compile-flags: -C double.bits=32
+// expect-compile-error: double literal is out of range for a 32-bit double (double.bits = 32)
+print(400000000000000000000000000000000000000.0);

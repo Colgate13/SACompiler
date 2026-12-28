@@ -1,0 +1,8 @@
+// CG6 QA2: -O1 chosen by the case (runs once) with int.bits = 64: the wrap of
+// INT64_MAX + 1 through a parameter is not folded away
+// compile-flags: -C int.bits=64 -O1
+// expect-output: -9223372036854775808
+// expect-output: 1
+fn int inc(int x) { return x + 1; }
+print(inc(9223372036854775807));
+print(inc(9223372036854775807) < 0);

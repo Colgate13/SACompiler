@@ -1,0 +1,13 @@
+// An if without else runs its statement only when the condition is not 0,
+// then continues after the if either way.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 4
+var int t;
+var int f;
+t = 1;
+f = 0;
+if (t) print(1);
+print(2);
+if (f) print(3);
+print(4);

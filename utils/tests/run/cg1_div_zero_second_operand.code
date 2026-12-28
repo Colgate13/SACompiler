@@ -1,0 +1,4 @@
+// The first operation is fine, the second one divides by zero.
+// expect-exit: 101
+// expect-stderr: panic: division by zero
+print(10 / 2 / 0);

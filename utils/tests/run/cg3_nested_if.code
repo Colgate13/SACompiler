@@ -1,0 +1,34 @@
+// Ifs nested in then and else branches, with and without blocks, and the
+// dangling else (it belongs to the nearest if).
+// expect-output: 1
+// expect-output: 4
+// expect-output: 6
+// expect-output: 7
+// expect-output: 9
+// expect-output: 12
+var int a;
+var int b;
+a = 1;
+b = 0;
+if (a) {
+  if (b) print(0); else print(1);
+} else {
+  print(2);
+}
+if (b) {
+  print(3);
+} else {
+  if (a) {
+    if (b) { print(5); } else { print(4); }
+  }
+}
+// dangling else: `else` pairs with `if (b)`
+if (a) if (b) print(5); else print(6);
+if (b) if (a) print(8); else print(80);
+print(7);
+if (a) if (a) if (a) if (b) print(10); else print(9);
+if (a)
+  if (b)
+    print(11);
+  else if (a)
+    if (b) print(13); else print(12);

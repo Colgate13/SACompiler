@@ -1,0 +1,14 @@
+// QA: same as cg4qa_int64_bounds_in_functions at opt.level = 3.
+// compile-flags: -C int.bits=64 -C opt.level=3
+// expect-output: [-9223372036854775808]
+// expect-output: [-9223372036854775808]
+// expect-output: [9223372036854775807]
+// expect-output: -9223372036854775808
+// expect-output: 0
+fn string t(int x) { return "[" + x + "]"; }
+fn int mn() { return -9223372036854775807 - 1; }
+print(t(mn()));
+print(t(-9223372036854775808));
+print(t(9223372036854775807));
+print("" + mn() / -1);
+print(mn() % -1);

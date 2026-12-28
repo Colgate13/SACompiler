@@ -1,0 +1,3 @@
+// An explicit --runtime (relative to the repository root) is linked.
+// compile-flags: --runtime=bin/libsa_rt.a -C int.bits=64
+// expect-exit: 0

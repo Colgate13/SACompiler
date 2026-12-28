@@ -1,0 +1,13 @@
+// The condition is tested in int.bits: with int.bits = 8, 100 * 2 + 56 wraps
+// to 0 (false) and 127 + 1 wraps to -128 (true).
+// compile-flags: -C int.bits=8
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// check-ir: icmp ne i8
+var int x;
+x = 100;
+if (x * 2 + 56) print(-1); else print(1);
+x = 127;
+if (x + 1) print(2); else print(-2);
+if (x + 1 < 0) print(3); else print(-3);

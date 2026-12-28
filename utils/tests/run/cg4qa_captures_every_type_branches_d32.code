@@ -1,0 +1,28 @@
+// QA: same program as cg4qa_captures_every_type_branches with double.bits = 32.
+// compile-flags: -C double.bits=32 -C opt.level=3
+// expect-output: a1.25
+// expect-output: a!3.5
+// expect-output: a!!9.0a!!9.0
+// expect-output: a2.752.752.75
+fn string o(double d, string s, int n) {
+  var double acc;
+  acc = d;
+  if (n == 0) {
+    fn string z() { return s + acc; }
+    return z();
+  } else if (n == 1) {
+    fn string one(int k) { acc = acc * 2 + k; s = s + "!"; return s + acc; }
+    print(one(1));
+    return one(2) + o(acc, s, 0);
+  } else {
+    fn string many(int k) {
+      if (k == 0) { return s; }
+      acc = acc + 0.5;
+      return many(k - 1) + acc;
+    }
+    return many(n);
+  }
+}
+print(o(1.25, "a", 0));
+print(o(1.25, "a", 1));
+print(o(1.25, "a", 3));

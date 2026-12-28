@@ -1,0 +1,5 @@
+// Divisors that fold to zero: unary plus and minus of 0, a comparison that is
+// false, ! of a non-zero value, a parenthesized difference.
+// expect-exit: 101
+// expect-stderr: cg1_qa8_panic_every_shape.code:5: panic: division by zero
+print(5 / !7);

@@ -1,0 +1,46 @@
+// QA: random differential program (seed 7, int.bits = 8): functions, locals,
+// early returns and wrapping arithmetic; expected output produced by an
+// equivalent C program (wrapping in 8 bits, division guarded like the runtime).
+// compile-flags: -C int.bits=8 -C opt.level=3
+// expect-output: 7
+// expect-output: 1
+// expect-output: 1
+// expect-output: 1
+// expect-output: 1
+// expect-output: -126
+// expect-output: 0
+// expect-output: 0
+fn int dv(int a, int b) { if (b == 0) { return 0; } return a / b; }
+fn int md(int a, int b) { if (b == 0) { return 0; } return a % b; }
+fn int f0(int p0) {
+  var int t;
+  t = (-7);
+  if (p0) { return (t >= t); }
+  return t;
+}
+fn int f1() {
+  var int t;
+  t = (0 == (f0(2) * 7));
+  if ((((-1) < t) >= t)) { return 3; }
+  return t;
+}
+fn int f2(int p0, int p1) {
+  var int t;
+  t = md((p1 - p0), ((p1 < p0) - (p1 != (-1))));
+  if ((f0(127) >= (p0 == 3))) { return (p0 < (3 != (-p0))); }
+  return t;
+}
+fn int f3(int p0) {
+  var int t;
+  t = f0(p0);
+  if ((p0 >= t)) { return (((p0 >= p0) + p0) >= 0); }
+  return t;
+}
+print(7);
+print((124 != md(7, ((7 * (-1)) != (7 - 3)))));
+print((f1() >= dv((dv(7, (-1)) == dv(88, 7)), 3)));
+print((0 < (((51 - 7) - 101) < (-(0 * 2)))));
+print(((0 < 2) != dv(dv((-1), (2 < 90)), ((0 >= 0) >= (1 * 83)))));
+print(((0 + ((16 + (-1)) >= ((-1) >= 51))) - 127));
+print(((1 == ((35 < 127) * (2 * 7))) - (f2(117, (1 == 1)) < 0)));
+print((f1() * md((-(1 >= 127)), md((3 - 31), (-1)))));

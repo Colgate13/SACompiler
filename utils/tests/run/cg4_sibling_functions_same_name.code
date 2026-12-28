@@ -1,0 +1,14 @@
+// Sibling blocks may declare functions with the same name and different
+// signatures; each block calls its own (LLVM numbers the repeated symbol).
+// check-ir: define internal i32 @fn.f()
+// check-ir: define internal double @fn.f.1(i32 %x)
+// expect-output: 1
+// expect-output: 2.5
+{
+  fn int f() { return 1; }
+  print(f());
+}
+{
+  fn double f(int x) { return x + 0.5; }
+  print(f(2));
+}

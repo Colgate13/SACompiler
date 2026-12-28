@@ -1,0 +1,45 @@
+// QA9: same as cg2_qa9_scope_name_reuse with debug info and the optimizer.
+// compile-flags: -g -C opt.level=3
+{
+  var double t;
+  t = 1.5;
+  {
+    var int u;
+    u = 2;
+    t = t + u;
+  }
+  {
+    var double u;
+    u = 0.25;
+    t = t + u;
+  }
+  print(t);
+}
+{
+  var int t;
+  t = 7;
+  {
+    var string u;
+    var double v;
+    v = t;
+    print(v);
+  }
+  print(t);
+}
+var string t;
+var double u;
+u = 3;
+print(u);
+{
+  var int v;
+  v = u > 2;
+  print(v);
+}
+var int v;
+print(v);
+// expect-output: 3.75
+// expect-output: 7.0
+// expect-output: 7
+// expect-output: 3.0
+// expect-output: 1
+// expect-output: 0

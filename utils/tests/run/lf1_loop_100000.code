@@ -1,0 +1,12 @@
+// 100000 iterations of while and for
+// expect-output: 100000
+// expect-output: 100000
+// expect-output: 704982704
+var int i;
+var int n;
+var int sum;
+while (i < 100000) { i = i + 1; }
+print(i);
+for (i = 0; i < 100000; i = i + 1) { n = n + 1; sum = sum + i; }
+print(n);
+print(sum);

@@ -1,0 +1,7 @@
+// read_int leaves the newline after the number unread; read_all returns it
+// with the rest, and a second read_all returns ""
+// stdin-file: ../run_data/lf2qa_int_then_rest.in
+// expect-output-file: ../run_data/lf2qa_read_all_twice.out
+write(read_int());
+write("[" + read_all() + "]");
+write("[" + read_all() + "]");

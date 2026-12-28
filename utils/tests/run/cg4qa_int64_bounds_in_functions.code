@@ -1,0 +1,15 @@
+// QA: int.bits = 64 boundary values through parameters, returns and string
+// conversion; INT_MIN / -1 and INT_MIN % -1 inside functions.
+// compile-flags: -C int.bits=64
+// expect-output: [-9223372036854775808]
+// expect-output: [-9223372036854775808]
+// expect-output: [9223372036854775807]
+// expect-output: -9223372036854775808
+// expect-output: 0
+fn string t(int x) { return "[" + x + "]"; }
+fn int mn() { return -9223372036854775807 - 1; }
+print(t(mn()));
+print(t(-9223372036854775808));
+print(t(9223372036854775807));
+print("" + mn() / -1);
+print(mn() % -1);

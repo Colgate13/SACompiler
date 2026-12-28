@@ -1,0 +1,5 @@
+// double.bits = 32: sqrt maps to sqrtf
+// compile-flags: -C double.bits=32
+// expect-output: 1.4142135
+// check-ir: call float @sa_sqrtf(float
+print(sqrt(2.0));

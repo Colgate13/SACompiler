@@ -1,0 +1,37 @@
+// Strings in globals, parameters, locals and returns: a function writes a
+// global another one reads; assigning a parameter never changes the caller's
+// variable; a returned concatenation is an ordinary string value.
+// expect-output: start
+// expect-output: log=start;a
+// expect-output: log=start;a;b
+// expect-output: caller still x
+// expect-output: x!
+// expect-output: [x]
+// expect-output: [[x]]
+// expect-output: 1
+var string log;
+log = "start";
+print(log);
+fn int append(string item) {
+  log = log + ";" + item;
+  return 0;
+}
+fn int show() { print("log=" + log); return 0; }
+append("a");
+show();
+append("b");
+show();
+fn string shout(string text) {
+  text = text + "!";
+  return text;
+}
+var string x;
+var string y;
+x = "x";
+y = shout(x);
+print("caller still " + x);
+print(y);
+fn string wrap(string text) { return "[" + text + "]"; }
+print(wrap(x));
+print(wrap(wrap(x)));
+print(wrap(wrap(x)) == "[[x]]");

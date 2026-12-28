@@ -1,0 +1,13 @@
+// A division by zero in a branch that does not run never panics, and the
+// conditions of an else-if chain after the first true one are not evaluated.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+var int z;
+var int x;
+x = 1;
+if (z) print(x / z); else print(1);
+if (x) print(2); else print(x % z);
+if (x) print(3); else if (x / z) print(-3); else if (x % z == 0) print(-3);
+if (!x) print(-4); else if (x == 1) print(4); else if (1 / z) print(-4);

@@ -1,0 +1,7 @@
+// The panic with debug info at opt.level = 3.
+// compile-flags: -g -C opt.level=3
+// expect-output: 9
+// expect-exit: 101
+// expect-stderr: cg1_div_zero_panic_g_o3.code:7: panic: division by zero
+print(9);
+print(1 % 0);

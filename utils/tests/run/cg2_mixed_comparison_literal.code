@@ -1,0 +1,13 @@
+// A double operand of a comparison promotes the int side; the result is int.
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+// check-ir: %promote = sitofp i32 %i to double
+// check-ir: fcmp olt double %promote,
+print(1 < 2.5);
+print(2.5 < 1);
+print(2.0 == 2);
+var int i;
+i = 1;
+print(i < 2.5);

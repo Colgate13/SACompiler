@@ -1,0 +1,27 @@
+// "a" + n converts the number directly: int in decimal (sa_int_to_str),
+// double in the runtime's shortest round-trip format (sa_double_to_str).
+// The partial result type decides: 1 + 2 + "a" adds first, "a" + 1 + 2 does not.
+// check-ir: call ptr @sa_int_to_str(i64
+// check-ir: call ptr @sa_double_to_str(double
+// expect-output: a1
+// expect-output: 1a
+// expect-output: x2.5
+// expect-output: 3a
+// expect-output: a12
+// expect-output: n=-7
+// expect-output: 0.1+0.2=0.30000000000000004
+// expect-output: -0.0
+// expect-output: big 2147483647
+var int n;
+var double d;
+n = -7;
+d = 0.1;
+print("a" + 1);
+print(1 + "a");
+print("x" + 2.5);
+print(1 + 2 + "a");
+print("a" + 1 + 2);
+print("n=" + n);
+print("0.1+0.2=" + (d + 0.2));
+print(-0.0 + "");
+print("big " + 2147483647);

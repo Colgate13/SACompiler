@@ -1,0 +1,4 @@
+// 128 does not fit an 8-bit int unless it is directly under a unary minus (sub).
+// compile-flags: -C int.bits=8
+// expect-compile-error: integer literal does not fit in an 8-bit int
+print(0 - 128);

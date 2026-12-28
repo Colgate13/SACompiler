@@ -6,28 +6,73 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+
+    env:
+      LLVM_CONFIG: llvm-config-19
+      # Build the compiler, the runtime and the tests with clang 19 (the
+      # runner's plain 'clang' is older); executables are linked with it too
+      CC: clang-19
+      CLANG_FORMAT: clang-format-19
+      # Same flags as 'make check': warnings are errors in every build,
+      # including the sanitizer compiler and the runtime unit tests
+      CFLAGS: -g -Wall -Wextra -Werror
+      ASAN_CFLAGS: -g -Wall -Wextra -Werror
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install clang
-        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install clang and LLVM 19
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm-19.list
+          sudo apt-get update
+          sudo apt-get install -y clang-19 llvm-19-dev clang-format-19
+          llvm-config-19 --version
+          clang-19 --version
 
       - name: Build (warnings are errors)
-        run: make CFLAGS="-g -Wall -Wextra -Werror"
+        run: make
 
-      - name: Compile the main example
-        run: ./bin/SACompiler utils/examples/example.code ./ast.json
+      - name: Compile the main example to a typed AST
+        run: ./bin/SACompiler --stop-after=sema --time-phases utils/examples/example.code ./ast.json
 
-      - name: Test suite
-        run: make test
+      - name: Compile and run the main example, check its output
+        run: |
+          ./bin/SACompiler --time-phases -o example utils/examples/example.code
+          ./example | diff -u utils/examples/example.expected -
 
-      - name: Test suite with AddressSanitizer and UBSan
+      - name: Front-end suite
+        run: make test-frontend
+
+      - name: Command line suite
+        run: make test-cli
+
+      - name: Runtime unit tests (ASan + UBSan)
+        run: make test-runtime
+
+      - name: Execution suite at opt.level 0 and 3 (compile, run, compare)
+        run: make test-run
+
+      - name: Execution suite at every opt.level (0 1 2 3)
+        run: make test-run-levels
+
+      - name: Every suite with AddressSanitizer and UBSan
         run: make test-asan
+
+      - name: Formatting
+        run: make format-check
 
       - name: Validate the grammar
         run: make docs-check
+
+      # C leaves the evaluation order of call arguments unspecified: clang and
+      # gcc differ. A gcc build catches code that relies on one of them.
+      - name: Build and test with gcc (warnings are errors)
+        run: |
+          make clean
+          make CC=gcc
+          make CC=gcc test-frontend test-cli test-run
 
       - name: Upload the AST of the main example
         uses: actions/upload-artifact@v4

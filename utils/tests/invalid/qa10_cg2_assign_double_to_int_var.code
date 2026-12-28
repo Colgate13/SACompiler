@@ -1,0 +1,6 @@
+// expect: Type mismatch in assignment to 'i'. Expected 'int', got 'double'
+var int i;
+var double d;
+{
+  i = d + 1;
+}

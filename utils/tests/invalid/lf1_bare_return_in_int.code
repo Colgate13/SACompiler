@@ -1,0 +1,2 @@
+// expect: Return statement without expression in function 'f'
+fn int f() { return; }

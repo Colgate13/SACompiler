@@ -1,0 +1,113 @@
+// QA9 differential case (random program over int/double globals and block locals, seed 11); expected output computed by a Python model of the semantics (wrapping int.bits arithmetic, IEEE double/float, shortest-digit format).
+// compile-flags: -C int.bits=8 -C double.bits=64 -C opt.level=0
+{
+  print((((3 / 127) > 0) + ((0.5 + 127) + (1 / 3))));
+  print(127);
+  print((-(0 % (1 - 15))));
+  var int v1;
+}
+print((((-0.5) + 1.25) / (2.0 > (-7))));
+var double v2;
+print(v2);
+v2 = (1 < (v2 != v2));
+var double v3;
+{
+  print(1);
+  v3 = 7;
+  {
+    var int v4;
+  }
+  print(((7 / (1 + v2)) * ((1 + 0.0) / (v2 * 1))));
+  v3 = (79 + 3);
+  v2 = (1000000.5 < ((0.1 - 7) != v2));
+}
+print(28);
+v2 = (((v2 * 0.5) + (34 - -1)) + (0.1 >= v2));
+var double v5;
+print(((127 / v2) + ((v5 - -1) + (v3 * 0.5))));
+v5 = (((2 / v5) == (112 - 0.001)) + (0.1 / (v2 < v5)));
+{
+}
+{
+  {
+    var int v6;
+    print(v3);
+    print(2);
+  }
+  print(107);
+  print(0.5);
+}
+var double v7;
+print((((1 - 2) + 3) > ((-83) != (0 * 46))));
+v3 = (-(v3 / (v2 * 7)));
+print((v2 - 0.5));
+v5 = (((0 / 3) * (-1)) + v7);
+print((-(2 * (127 * v5))));
+v5 = ((127 / (0.5 / v3)) - 11);
+print((v3 * (v7 + (v3 / 0.1))));
+print((-1 - ((3 < v2) - v2)));
+print((v3 / (-3)));
+print((((1 + 1.25) / (v2 * 1)) - (7 * (v5 >= v5))));
+v3 = v7;
+{
+  var double v8;
+  print((((0.1 / 0) > 1.25) - 0));
+  var double v9;
+  v3 = (((1000000.5 + v9) * (100.75 + 96)) + ((127 / 127) / (1 + 3.0)));
+  {
+    var int v10;
+    var double v11;
+    v7 = (((0.001 / 1000000.5) * (v10 / v3)) - (-(1000000.5 * 2)));
+    v5 = (v10 % 3);
+    print(1.25);
+    print((((0 * v3) / (1.25 + v3)) * ((v7 < v8) % (-127))));
+  }
+  print((1 + ((v7 - 1) - (0 + v2))));
+}
+var int v12;
+v2 = ((7 > (100.75 - 7)) - (1.25 == v12));
+{
+}
+print(v12);
+{
+  v2 = (((v12 < 1) <= v5) - v12);
+  print((0.5 / v3));
+  var double v13;
+  var int v14;
+}
+v2 = (-((1.25 - v12) + (v12 - v12)));
+print((((v2 < v12) / (v3 + v3)) * ((v12 * 2.0) * (0.1 - 0.5))));
+print(v12);
+var int v15;
+print((((1000000.5 * v3) * v12) * (3 / 1)));
+v5 = (-((v7 * v15) != (v3 - v15)));
+v5 = (v7 / v12);
+// expect-output: 127.5
+// expect-output: 127
+// expect-output: 0
+// expect-output: 0.75
+// expect-output: 0.0
+// expect-output: 1
+// expect-output: inf
+// expect-output: 28
+// expect-output: 45.52777777777778
+// expect-output: 82.0
+// expect-output: 2
+// expect-output: 107
+// expect-output: 0.5
+// expect-output: 1
+// expect-output: 35.5
+// expect-output: -0.0
+// expect-output: 1.0588309397833207
+// expect-output: 34.0
+// expect-output: 0.10846560846560847
+// expect-output: -6.9375
+// expect-output: 1
+// expect-output: 1.25
+// expect-output: 0.0
+// expect-output: 1999965.0
+// expect-output: 0
+// expect-output: 2.5412947871146208e-09
+// expect-output: -0.0
+// expect-output: 0
+// expect-output: 0.0

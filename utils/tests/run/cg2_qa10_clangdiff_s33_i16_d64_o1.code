@@ -1,0 +1,64 @@
+{
+  {
+    {
+      {
+      }
+      {
+        var double v1;
+        v1 = (-(-((+v1))));
+        var int v2;
+        v2 = (+v2);
+        print((v2 < (v1 > ((32767 >= 10) != v2))));
+      }
+    }
+  }
+}
+print((10 - 0.0));
+{
+  {
+    {
+      print((-123456789.125));
+    }
+    {
+      print((0.3 < (((0.0000001 < 0.3) * (127)) % (-1))));
+      var int v1;
+    }
+    var int v1;
+  }
+  var int v5;
+  print((((v5 > (!v5))) != (((!7) < (!0)) / ((v5 < v5) % (-7)))));
+}
+print(((10 * (32767 / 1)) * ((-(!32767)) == 7.0)));
+var int v6;
+print((v6 < ((!(3 == 0.0000001)) * (-(-v6)))));
+print(65504.0);
+v6 = (((v6) * (+v6)) < v6);
+{
+  v6 = (+((32765 == 3) <= ((v6) + (+v6))));
+  v6 = (((+(-v6)) > ((10 % 3) / 7.5)) / 1);
+  v6 = (v6 < ((v6 != v6) <= ((-v6) > (!v6))));
+  print(((10 % 2) != (100.75 > (+0.0))));
+}
+print(((-((!32765) == 0)) * (!1)));
+print((-0.0000001));
+v6 = v6;
+{
+  print(((((1000000.5 >= v6) < v6) < (v6 * (v6 <= v6))) % (-1)));
+}
+print(v6);
+var double v7;
+v6 = ((-v7) >= ((+(v7 >= v6))));
+var double v8;
+var int v9;
+print((!((!(v9 - v9)) > (+(7 * v8)))));
+v7 = (!(((v6 / 3.5) > (0.0 / 2.5)) % (v9 < (1.25 == v7))));
+// QA10 differential case (random program over int/double globals, nested block locals and
+// sibling name reuse, seed 33); expected output produced by an equivalent C program compiled
+// by clang (-fwrapv, intN_t wrapping, IEEE double), doubles formatted with the documented shortest-digit format.
+// compile-flags: -C int.bits=16 -C double.bits=64 -C opt.level=1
+// expect-output: 0
+// expect-output: 10.0
+// expect-output: -123456789.125
+// expect-output: 0
+// expect-exit: 101
+// expect-stderr: :29: panic: division by zero

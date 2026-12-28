@@ -1,0 +1,55 @@
+// Differential case (QA round 8): random constant int expressions at int.bits = 16,
+// opt.level = 0. Expected values come from a reference model of the documented
+// semantics (wrapping + - * and unary -, / truncating toward zero, % with the sign of
+// the dividend, INT_MIN / -1 == INT_MIN, comparisons and ! give 0 / 1). Seed 803.
+// compile-flags: -C int.bits=16 -C opt.level=0
+// expect-output: 3
+// expect-output: 0
+// expect-output: 94
+// expect-output: -2
+// expect-output: 0
+// expect-output: 0
+// expect-output: 1
+// expect-output: 2
+// expect-output: 7
+// expect-output: -10441
+// expect-output: 0
+// expect-output: 2
+// expect-output: 0
+// expect-output: 0
+// expect-output: 10
+// expect-output: 1
+// expect-output: 0
+// expect-output: -4
+// expect-output: 1
+// expect-output: 36
+// expect-output: 32765
+// expect-output: 0
+// expect-output: 17
+// expect-output: -9
+// expect-output: 98
+print(3);
+print(0);
+print((94 * (((3 * 0)) != ((- 32767)))));
+print((32767 + 32767));
+print((((- (+10))) > ((((!(- 2))) != ((!(-32768)))))));
+print((+(10 * (32767 % (((19247 % 79)) != ((3 - 32766)))))));
+print(((+1) + (!2)));
+print((((32766) <= (32767)) + 1));
+print(7);
+print((+(22329 + 32766)));
+print(((((((!2) % (10 - (-32768)))) > ((+(+39))))) == (1)));
+print(2);
+print(((7 / 10) / (3 - 2)));
+print((!(+(-32768))));
+print(10);
+print(((((38 / 7) / 32766)) == ((- (!3)))));
+print((!10));
+print(((((32767 - 2)) == ((3 - 3))) - ((+2) * 2)));
+print(((+((78) < (32767))) % ((((10 + 32767) % (7 + (-32768))) * (42 * 1)) % 10)));
+print(((35 + 2) - ((88) > ((-32768)))));
+print(((2 % 1) - (((!2) - (32767 - 3)) + ((32767 % (-32768)) - (7 * (-32768))))));
+print((((32767 / 1) / 1) / (- (-32768))));
+print(((1 * 17) + ((((- 3) - (59 - 20070))) <= (((32767 % 6889) + (3 * 1))))));
+print((((((7 * (3 / 32766))) <= (10)) - (32766 % 32766)) - (- (((+28201) / (32766 + 18912)) - 8))));
+print(((7 * ((3003 / 32767) + 7)) * 2));

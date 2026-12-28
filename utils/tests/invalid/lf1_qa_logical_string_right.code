@@ -1,0 +1,3 @@
+// expect: operator '||' requires 'int' operands, got 'string'
+var int x;
+x = 1 || "b";

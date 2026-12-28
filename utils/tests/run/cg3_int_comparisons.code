@@ -1,0 +1,30 @@
+// The six integer comparisons as conditions, on both sides of each boundary.
+// expect-output: 111
+// expect-output: 222
+// expect-output: 333
+// expect-output: 444
+// expect-output: 555
+// expect-output: 666
+var int a;
+var int b;
+var int r;
+a = -2;
+b = 3;
+r = 0;
+if (a == -2) r = r + 100; if (a == b) r = r + 1000; if (b == 3) r = r + 10; if (b == a) r = r + 1000; if (0 == 0) r = r + 1;
+print(r);
+r = 0;
+if (a != b) r = r + 200; if (a != -2) r = r + 2000; if (b != a) r = r + 20; if (b != 3) r = r + 2000; if (1 != 0) r = r + 2;
+print(r);
+r = 0;
+if (a < b) r = r + 300; if (b < a) r = r + 3000; if (a < a) r = r + 3000; if (-3 < a) r = r + 30; if (a < -1) r = r + 3;
+print(r);
+r = 0;
+if (a <= b) r = r + 400; if (b <= a) r = r + 4000; if (a <= a) r = r + 40; if (a <= -3) r = r + 4000; if (a <= -2) r = r + 4;
+print(r);
+r = 0;
+if (b > a) r = r + 500; if (a > b) r = r + 5000; if (a > a) r = r + 5000; if (a > -3) r = r + 50; if (b > 2) r = r + 5;
+print(r);
+r = 0;
+if (b >= a) r = r + 600; if (a >= b) r = r + 6000; if (a >= a) r = r + 60; if (a >= -1) r = r + 6000; if (b >= 3) r = r + 6;
+print(r);

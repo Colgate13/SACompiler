@@ -7,6 +7,8 @@
 #define TOKEN_TYPE_END_LINE 1002
 #define TOKEN_TYPE_IDENTIFIER 0
 #define TOKEN_TYPE_NUMBER 1
+// One of = < > ! + - * / %, or one of the pairs == != <= >= && ||
+// (a lone & or | is a lexical error)
 #define TOKEN_TYPE_OPERATOR 2
 #define TOKEN_TYPE_SEMICOLON 3
 #define TOKEN_TYPE_ASSIGN 4
@@ -21,6 +23,10 @@
 typedef struct {
   unsigned short int type;
   char *value;
+  // Start of the token: line counted from 0 (like the lexer), column counted
+  // from 1. For TOKEN_TYPE_END, the end of the last line.
+  unsigned int line;
+  unsigned int column;
 } Token;
 
 Token constructToken(unsigned short int type, char *value);

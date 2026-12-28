@@ -1,0 +1,32 @@
+// Operands of a concatenation and of a string comparison are evaluated left to
+// right, each side effect exactly once, also at O3.
+// compile-flags: -C opt.level=3
+// expect-output: st <a>
+// expect-output: tick1
+// expect-output: st <b>
+// expect-output: tick2
+// expect-output: a1b2
+// expect-output: st <x>
+// expect-output: st <y>
+// expect-output: 1
+// expect-output: tick3
+// expect-output: st <q>
+// expect-output: 3q
+// expect-output: tick1
+// expect-output: tick2
+// expect-output: st <z>
+// expect-output: 3z
+// expect-output: st <>
+// expect-output: tick5
+// expect-output: tick6
+// expect-output: 11
+// expect-output: counter=7
+var int counter;
+fn int tick(int v) { print("tick" + v); counter = counter + 1; return v; }
+fn string st(string v) { print("st <" + v + ">"); return v; }
+print(st("a") + tick(1) + st("b") + tick(2));
+print(st("x") < st("y"));
+print(tick(3) + st("q"));
+print(tick(1) + tick(2) + st("z"));
+print(st("") + (tick(5) + tick(6)));
+print("counter=" + counter);

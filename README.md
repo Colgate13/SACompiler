@@ -1,7 +1,7 @@
 <h1 align="center">SACompiler</h1>
 
 <p align="center">
-  A compiler front-end for a small statically typed language, written in C.
+  A compiler for a small statically typed language, written in C, with an LLVM back-end.
 </p>
 
 <p align="center">
@@ -40,7 +40,14 @@ SACompiler implements the front-end of a compiler from scratch, with no parser g
 - a **semantic analyzer** with nested scopes, type inference and type checking, which annotates the AST with the type of every expression.
 
 Every error, lexical, syntactic or semantic, is reported with its position, and the compiler exits with `1`.
-Code generation is the next phase. The project is meant as a readable, tested reference for how a compiler front-end works.
+
+Code generation goes through **LLVM** (LLVM-C API) behind a small back-end interface, and executables link against
+`libsa_rt.a`, the project's own runtime (`sa_*` symbols). The infrastructure is in place (driver, `-C` configuration,
+dumps of every layer, IR verification, emission of `.ll` / `.s` / `.o`, linking). Lowering is in progress: global and
+local variables, assignments, blocks, `if` / `else`, loops, `int`, `double` and string expressions, logical operators,
+functions (nested, recursive, `void`) and console I/O (`print`, `write`, `eprint`, `read_int`, `read_all`, `exit`) and string / number builtins (`fmt_fixed`, `sqrt`, `len`, `char_at`, `substr`, `chr`) compile to a working executable. See
+[`docs/codegen.md`](docs/codegen.md).
+The project is meant as a readable, tested reference for how a compiler works.
 
 <p align="center">
   <img src="docs/images/pipeline.svg" alt="SACompiler pipeline" width="900"/>
@@ -71,14 +78,31 @@ area = square(a) * pi;  // function call; int is promoted to double
 print(area);
 
 square(2);              /* a call can also stand alone; the value is discarded */
+
+fn void countdown(int from) {   // void: no value, may fall off its end
+  var int i;
+  for (i = from; i > 0; i = i - 1) {
+    if (i == 2) continue;
+    print(i);
+  }
+}
+countdown(3);
+
+while (a > 0 && 10 / a > 1) a = a - 1;   // && short-circuits
+
+write("sum: ");                          // no newline
+print(read_int() + read_int());          // reads two ints from stdin
+eprint("done");                          // stderr
+exit(0);
 ```
 
 | Area | Supported |
 |---|---|
 | Types | `int`, `double`, `string`; static checking, `int` → `double` promotion, string concatenation with `+` |
-| Statements | `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
-| Expressions | `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses, function calls |
-| Functions | typed parameters, nested and recursive calls, a return required on every path |
+| Statements | `var`, assignment, `print`, `write` (no newline), `eprint` (stderr), `if` / `else` (block or inline, `else if`), `while`, `for`, `break`, `continue`, `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
+| Expressions | `+ - * / %`, relational `== != < <= > >=`, short-circuit `&&` and `\|\|`, unary `+ - !`, parentheses, function calls |
+| Functions | typed parameters, `void` functions, nested and recursive calls, a return required on every path of a non-void function |
+| Builtins | `read_int()` and `read_all()` read stdin, `exit(n)` ends the program; `fmt_fixed(x, digits)` (C `%.*f`), `sqrt(x)`, `len(s)`, `char_at(s, i)`, `substr(s, start, count)` and `chr(b)` work on numbers and string bytes (out-of-range indexes panic); their names cannot be redeclared |
 | Lexical | identifiers `[a-zA-Z_][a-zA-Z0-9_]*`, `//` and multi-line `/* */` comments |
 
 The full grammar, with a syntax diagram for every rule, is in [`docs/grammar.md`](docs/grammar.md).
@@ -98,7 +122,7 @@ s = greet(42);
 ```
 $ ./bin/SACompiler greet.code
 <SACompiler::Semantic> Error: Argument 1 of 'greet' ('name') expects 'string', got 'int'
-Position: greet.code, Line 6, Column 12
+Position: greet.code, Line 6, Column 11
 ```
 
 ## Getting started
@@ -106,6 +130,7 @@ Position: greet.code, Line 6, Column 12
 ### Requirements
 
 - `clang` and `make`
+- LLVM 19 development files (`llvm-19-dev`, providing `llvm-config-19`); set `LLVM_CONFIG` to use another path
 - `bash` and `python3` for the test suite
 - optional: `graphviz` and `imagemagick` to regenerate the documentation images
 
@@ -116,32 +141,56 @@ git clone https://github.com/Colgate13/SACompiler.git
 cd SACompiler
 make
 
-./bin/SACompiler utils/examples/example.code ast.json
+# check a program and write its typed AST
+./bin/SACompiler --stop-after=sema utils/examples/example.code ast.json
+
+# compile to a native executable (bin/libsa_rt.a is the runtime)
+./bin/SACompiler -o prog prog.code && ./prog
+
+# the example program compiles and runs; its expected output is checked by the tests
+./bin/SACompiler -o example utils/examples/example.code && ./example
 ```
 
-| Argument | Meaning |
+| Option | Meaning |
 |---|---|
-| 1st | source file |
-| 2nd (optional) | path where the typed AST is written as JSON |
+| `-o <path>` | output file (default: input name without extension) |
+| `--emit=llvm\|asm\|obj\|exe` | artifact to produce (default `exe`) |
+| `--stop-after=lex\|parse\|sema\|codegen` | stop after a phase |
+| `--dump=tokens,ast,typed-ast,llvm,asm` | print intermediate representations to stdout |
+| `-v`, `--time-phases` | phase log and phase timing table (stderr) |
+| `-g` | DWARF 5 debug info (`gdb ./prog`, `llvm-dwarfdump`) |
+| `--config <file>`, `-C key=value` | configuration: `int.bits`, `double.bits`, `checks.div_zero`, `opt.level` (`-C help`) |
+| `-O0` .. `-O3` | optimization level (shortcut for `-C opt.level=<n>`, LLVM `default<On>` pipeline) |
+| 2nd positional (optional) | path where the AST is written as JSON (typed when semantic analysis ran) |
 
-A valid program prints nothing and exits with `0`. An invalid program prints the error with its position and exits with `1`.
-Set `LOGS` to `1` in `src/Parser/includes/Parser.h` to print every token while debugging.
+Every layer can be inspected: `--stop-after=lex --dump=tokens`, `--stop-after=parse --dump=ast` (JSON),
+`--stop-after=sema --dump=typed-ast` (JSON), `--stop-after=codegen --dump=llvm` (IR) and `--dump=asm`.
+
+`SACompiler --help` lists every option; [`docs/codegen.md`](docs/codegen.md) describes them.
+A successful compilation prints nothing on stdout. An invalid program prints the error with its position and exits with `1`.
 
 ### Tests
 
 ```sh
-make test         # valid, invalid and type-inference cases
-make test-asan    # the same suite with AddressSanitizer and UBSan
+make test         # front-end, command line, runtime and execution suites
+make test-asan    # the same suites with an AddressSanitizer + UBSan compiler, and the
+                  # execution suite linked with an ASan + UBSan runtime
+make check        # the full quality gate (-Werror, every suite, sanitizers, formatting, grammar)
 ```
 
-The suite checks exit codes, error messages and the inferred type of expressions. See [`utils/README.md`](utils/README.md#tests) to add a case.
+The suites check exit codes, error messages, the inferred type of expressions, the command line and configuration,
+and the output of compiled programs. See [`utils/README.md`](utils/README.md#tests) to add a case.
 
 ### Make targets
 
 | Target | Description |
 |---|---|
-| `make` | build `bin/SACompiler` |
-| `make test` / `make test-asan` | run the test suite |
+| `make` | build `bin/SACompiler` and the runtime `bin/libsa_rt.a` |
+| `make test` / `make test-asan` | run every suite / with sanitizers |
+| `make test-frontend`, `test-cli`, `test-runtime`, `test-run` | run one suite (`test-run` runs every program at `-O0` and `-O3` and compares the runs) |
+| `make test-run-levels` | execution suite at every optimization level (`-O0` .. `-O3`) |
+| `make test-run-sanitized` | execution suite linked with the runtime built with ASan + UBSan |
+| `make check` | full quality gate, as in CI |
 | `make docs` / `make docs-check` | regenerate the documentation / validate the grammar |
 | `make format` / `make format-check` | format `src/` with `clang-format` / check the formatting |
 | `make clean` | remove the build output |
@@ -154,6 +203,7 @@ The suite checks exit codes, error messages and the inferred type of expressions
 | Grammar / parser | [`docs/grammar.md`](docs/grammar.md) | [all rules](docs/images/grammar.png) |
 | AST | [`docs/grammar.md`](docs/grammar.md) | [AST structs](docs/images/ast.svg) |
 | Semantic analysis | [`docs/semantic.md`](docs/semantic.md) | [rules and types](docs/images/semantic.svg) |
+| Code generation, runtime, CLI, configuration | [`docs/codegen.md`](docs/codegen.md) | [pipeline](docs/images/pipeline.svg) |
 
 Everything on one page: [`docs/images/overview.png`](docs/images/overview.png).
 The documentation is generated from [`utils/docgen/`](utils/docgen/) and kept in sync with the code in every change.
@@ -165,13 +215,15 @@ src/
   Lexical/      state-machine lexer
   Parser/       recursive-descent parser, AST, AST-to-JSON
   Semantic/     scopes, type inference and checks
-  CodeGen/      code generation (in progress)
+  CodeGen/      back-end interface and the LLVM back-end
+  Driver/       command line, configuration, phase log, linking
   Error/        error reporting
+runtime/        runtime library (libsa_rt.a): the sa_* symbols generated code calls
 libs/           cJSON (third-party, MIT)
 docs/           rendered documentation
 utils/
   docgen/       documentation sources and generator
-  tests/        test suite
+  tests/        test suites (front-end, CLI, runtime, execution)
   examples/     sample programs
   proposals/    design notes for future features
 ```
@@ -183,11 +235,14 @@ utils/
 - [x] Functions: declarations, calls, recursion, return-path checking
 - [x] Typed AST, ready for code generation
 - [x] Test suite in CI, with sanitizers
-- [ ] Code generation
-- [ ] Loops: `while` and `for`
+- [x] Code generation infrastructure: LLVM back-end, runtime, configuration, observability
+- [x] Code generation: every statement and expression compiles to a native executable (`print`, variables, blocks,
+  `if` / `else`, `int` / `double` arithmetic, strings, functions with recursion and nested functions)
+- [x] Control flow and logic: `while`, `for`, `break` / `continue`, short-circuit `&&` / `||`, `void` functions
+- [x] Console I/O: `write`, `eprint`, `read_int()`, `read_all()`, `exit(n)`
+- [x] String and number builtins: `fmt_fixed`, `sqrt`, `len`, `char_at`, `substr`, `chr`
 - [ ] Variable declaration with an initializer: `var int x = 1;`
 - [ ] Arrays
-- [ ] Logical operators `&&` and `||`
 - [ ] Source line and caret in semantic error messages
 - [ ] Constant folding and other AST optimizations
 

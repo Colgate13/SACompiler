@@ -1,0 +1,89 @@
+// CG6 QA: randomly generated program (recursion, wrapping arithmetic,
+// comparisons, '!', string concatenation, division checks). Its output was
+// checked to be identical at opt.level 0, 1, 2 and 3 when the case was added.
+// compile-flags: -C int.bits=32
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 205
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: 100
+// expect-output: -104
+// expect-output: s0
+// expect-output: 2147483647
+// expect-output: 0
+// expect-output: -1
+// expect-output: 3
+// expect-output: s700000
+// expect-output: 0
+// expect-exit: 101
+// expect-stderr: panic: division by zero
+fn int f0(int p0, int p1) {
+  if (p0 <= 0) { return -(((p1) + (2))); }
+  if (p0 > 12) { return p0; }
+  var int t;
+  t = p1;
+  if (t > p0) { print(t); } else { t = t + f0(p0 - 1, 100); }
+  return t;
+}
+fn int f1(int p0) {
+  if (p0 <= 0) { return ((((p0) <= (p0))) - (f0(p0, p0))); }
+  if (p0 > 12) { return p0; }
+  var int t;
+  t = f0(p0, ((f0(p0, 0)) < (f0(p0, p0))));
+  t = t - f1(p0 - 1);
+  return t;
+}
+fn int f2(int p0, int p1, int p2) {
+  if (p0 <= 0) { return p0; }
+  if (p0 > 12) { return p0; }
+  var int t;
+  t = !(((f0(0, p2)) * (f0(0, p2))));
+  t = t - f2(p0 - 1, f0(p1, 2147483647), 3);
+  return t;
+}
+fn int f3(int p0) {
+  if (p0 <= 0) { return -(((3) + (p0))); }
+  if (p0 > 12) { return p0; }
+  var int t;
+  t = !(((((p0) != (p0))) * (((p0) <= (1)))));
+  if (t > p0) { print(t); } else { t = t + f3(p0 - 1); }
+  return t;
+}
+var int a;
+var int b;
+var int c;
+a = ((((9) == (1))) % (-(1)));
+b = -(((100) * (1000)));
+c = 32767;
+print(f1(6));
+print(f1(5));
+print("s" + ((-(a)) / (((a) - (c)))));
+print(f2(5, 1, -(b)));
+if (((b) == (((c) > (3))))) { print(((((a) + (b))) + (((c) / (b))))); } else { print(0 - 1); }
+print(f3(6));
+print("s" + -(((7) * (b))));
+print(f2(0, !(((2) * (127))), ((((b) == (a))) + (2))));
+if (((!(a)) / (((5) == (0))))) { print(((((5) + (100))) + (((b) / (a))))); } else { print(0 - 1); }

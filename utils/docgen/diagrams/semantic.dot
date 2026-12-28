@@ -12,12 +12,14 @@ digraph semantic {
 
   // ---- rules per statement ----
   node [fillcolor="#C6F6D5"];
-  vd  [label=<<b>SEM#001 var</b><br/><font point-size="9">❌ name exists in ANY visible scope<br/>➕ inserts symbol (VARIABLE, type)</font>>];
+  vd  [label=<<b>SEM#001 var</b><br/><font point-size="9">❌ name exists in ANY visible scope<br/>SEM#023 ❌ name of a builtin<br/>➕ inserts symbol (VARIABLE, type)</font>>];
   asg [label=<<b>SEM#002 assignment</b><br/><font point-size="9">❌ variable not declared<br/>❌ type does not fit the variable (int → double ok)<br/>❌ target is a function<br/>✔ marks isUsed · sets target_type</font>>];
   ifs [label=<<b>SEM#003 if</b><br/><font point-size="9">❌ condition is not int<br/>📥 new scope for then and for else</font>>];
-  prt [label=<<b>SEM#007 print</b><br/><font point-size="9">infers the expression type<br/>(any type is accepted)</font>>];
-  fn  [label=<<b>SEM#008–010, 016 fn</b><br/><font point-size="9">❌ name exists · ➕ FUNCTION symbol<br/>SEM#009 ❌ duplicate parameter<br/>📥 function scope with the parameters<br/>SEM#016 ❌ a path without return</font>>];
-  ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ outside a function<br/>❌ without an expression<br/>❌ type does not fit the return type (int → double ok)<br/>sets target_type</font>>];
+  lop [label=<<b>SEM#003 while / for</b><br/><font point-size="9">❌ condition is not int (for: optional)<br/>for init / step: SEM#002 assignments<br/>📥 new scope for the body · loop depth + 1</font>>];
+  jmp [label=<<b>SEM#019 break / continue</b><br/><font point-size="9">❌ not inside a loop of the same function<br/>(a function body starts at loop depth 0)</font>>];
+  prt [label=<<b>SEM#007 print / write / eprint</b><br/><font point-size="9">infers the expression type<br/>(int, double or string)</font>>];
+  fn  [label=<<b>SEM#008–010, 016 fn</b><br/><font point-size="9">❌ name exists · ➕ FUNCTION symbol<br/>SEM#009 ❌ duplicate parameter<br/>SEM#023 ❌ function or parameter named like a builtin<br/>📥 function scope with the parameters<br/>SEM#016 ❌ a path without return (not for void;<br/>a loop never counts as returning)</font>>];
+  ret [label=<<b>SEM#011 return</b><br/><font point-size="9">❌ outside a function<br/>SEM#021 ❌ value in a void function · ❌ bare return otherwise<br/>❌ type does not fit the return type (int → double ok)<br/>sets target_type</font>>];
   blk [label=<<b>BLOCK</b><br/><font point-size="9">📥 pushScope · analyzes every statement · popScope</font>>];
   cst [label=<<b>CALL f(...);</b><br/><font point-size="9">SEM#012–014 · value discarded</font>>];
 
@@ -25,6 +27,9 @@ digraph semantic {
   dispatch -> asg [label="ASSIGNMENT"];
   dispatch -> ifs [label="IF"];
   dispatch -> prt [label="PRINT"];
+  dispatch -> lop [label="WHILE / FOR"];
+  dispatch -> jmp [label="BREAK / CONTINUE"];
+  lop -> dispatch [style=dashed color="#718096" constraint=false label="body"];
   dispatch -> fn  [label="FUNCTION_DECLARATION"];
   dispatch -> ret [label="RETURN"];
   dispatch -> blk [label="BLOCK"];
@@ -37,18 +42,18 @@ digraph semantic {
     label=<<b>Type inference</b> (recursive, follows the grammar; every node stores its inferred_type)>; fontname="DejaVu Sans"; fontsize=11;
     style="rounded,filled"; fillcolor="#F0FFF4"; color="#9AE6B4"; margin=12;
     node [fillcolor="white"];
-    iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#003: arithmetic [ relop arithmetic ]<br/>SEM#004: ❌ string vs non-string · relational → int</font>>];
+    iexp  [label=<<b>inferExpressionType</b><br/><font point-size="9">SEM#020: a &amp;&amp; b · a || b: ❌ operand not int · → int<br/>SEM#003: arithmetic [ relop arithmetic ]<br/>SEM#004: ❌ string vs non-string · relational → int</font>>];
     iarit [label=<<b>inferArithmeticExpressionType</b><br/><font point-size="9">SEM#005: term { +|- term } (whole list)</font>>];
     iterm [label=<<b>inferTermType</b><br/><font point-size="9">SEM#005: factor { *|/|% factor }</font>>];
-    ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)<br/>( expr ) → recursion<br/>SEM#017: -x +x need a number · !x needs int → int</font>>];
-    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">SEM#012 ❌ not declared / not a function<br/>SEM#013 ❌ argument count ≠ parameter count<br/>SEM#014 ❌ argument does not fit its parameter<br/>type = return type · sets declaration</font>>];
+    ifac  [label=<<b>inferFactorType</b><br/><font point-size="9">SEM#006: NUMBER→int/double · STRING→string<br/>IDENTIFIER→symbol type (❌ not declared · SEM#015 ❌ is a function)<br/>( expr ) → recursion · SEM#022 ❌ call to a void function<br/>SEM#017: -x +x need a number · !x needs int → int<br/>SEM#018: literal fits int.bits / double.bits (-N may reach the minimum)</font>>];
+    icall [label=<<b>inferFunctionCallType</b><br/><font point-size="9">builtins read_int · read_all · exit · fmt_fixed<br/>sqrt · len · char_at · substr · chr: sets builtin<br/>SEM#012 ❌ not declared / not a function<br/>SEM#013 ❌ argument count ≠ parameter count<br/>SEM#014 ❌ argument does not fit its parameter<br/>type = return type · sets declaration</font>>];
     iexp -> iarit [label=" left / right"];
     iarit -> iterm -> ifac;
     ifac -> iexp [style=dashed constraint=false label="( expr )"];
     ifac -> icall [label=" f(...)"];
     icall -> iexp [style=dashed constraint=false label="each argument"];
   }
-  asg -> iexp; prt -> iexp; ret -> iexp; ifs -> iexp; cst -> icall;
+  asg -> iexp; prt -> iexp; ret -> iexp; ifs -> iexp; lop -> iexp; cst -> icall;
 
   // ---- type tables ----
   types [shape=plaintext style="" label=<
@@ -67,6 +72,9 @@ digraph semantic {
       <tr><td colspan="4" border="0"> </td></tr>
       <tr><td colspan="4" bgcolor="#EDF2F7"><b>relational  (== != &lt; &lt;= &gt; &gt;=)</b></td></tr>
       <tr><td colspan="4" align="left">int/double mixed ✔ · string only with string · result = <b>int</b></td></tr>
+      <tr><td colspan="4" border="0"> </td></tr>
+      <tr><td colspan="4" bgcolor="#EDF2F7"><b>logical  (&amp;&amp; ||)</b></td></tr>
+      <tr><td colspan="4" align="left">int operands only · result = <b>int</b> (0 / 1)</td></tr>
       <tr><td colspan="4" border="0"> </td></tr>
       <tr><td colspan="4" bgcolor="#EDF2F7"><b>unary  (- + !)</b></td></tr>
       <tr><td colspan="4" align="left">- + on int/double keep the type · ! on int → int · anything else ❌</td></tr>

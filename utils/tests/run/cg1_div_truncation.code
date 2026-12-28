@@ -1,0 +1,27 @@
+// int / truncates toward zero; % takes the sign of the dividend (sdiv / srem).
+// expect-output: 3
+// expect-output: -3
+// expect-output: -3
+// expect-output: 3
+// expect-output: 1
+// expect-output: -1
+// expect-output: 1
+// expect-output: -1
+// expect-output: 0
+// expect-output: 0
+// expect-output: 0
+// expect-output: 2
+// expect-output: 0
+print(7 / 2);
+print(-7 / 2);
+print(7 / -2);
+print(-7 / -2);
+print(7 % 2);
+print(-7 % 2);
+print(7 % -2);
+print(-7 % -2);
+print(0 / 5);
+print(1 / 2);
+print(-1 / 2);
+print(6 / 3);
+print(5 % 5);

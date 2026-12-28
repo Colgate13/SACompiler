@@ -1,0 +1,3 @@
+// An invalid -C value stops compilation before anything is produced.
+// compile-flags: -C int.bits=12
+// expect-compile-error: invalid value '12' for 'int.bits'

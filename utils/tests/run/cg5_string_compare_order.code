@@ -1,0 +1,29 @@
+// String comparisons order the contents byte by byte (unsigned): a prefix is
+// smaller, upper case sorts before lower case, digits compare as text. The
+// result is an int 0 / 1 usable in arithmetic, concatenation and conditions.
+// expect-output: 1 1 1 1 1 1
+// expect-output: 0 0 0 0 0 0
+// expect-output: 1 0 1 0 1 1
+// expect-output: banana is between
+// expect-output: sum=3
+// expect-output: lt
+// expect-output: eq
+// expect-output: gt
+var string a;
+var string b;
+a = "apple";
+b = "apples";
+print(("a" < "b") + " " + ("abc" < "abd") + " " + ("ab" < "abc") + " " + ("B" < "a") + " " + ("" < "a") + " " + ("10" < "9"));
+print(("b" < "a") + " " + ("abd" <= "abc") + " " + ("abc" > "abcd") + " " + ("a" >= "b") + " " + ("x" == "y") + " " + ("x" != "x"));
+print((a < b) + " " + (a > b) + " " + (a != b) + " " + (a == b) + " " + (a <= a) + " " + (b >= a));
+if ("banana" > a) {
+  if ("banana" < "cherry") { print("banana is between"); }
+}
+print("sum=" + (("a" < "b") + ("b" < "c") + (a + "s" == b)));
+fn string order(string x, string y) {
+  if (x < y) { return "lt"; } else if (x == y) { return "eq"; }
+  return "gt";
+}
+print(order("abc", "abd"));
+print(order(a + "s", b));
+print(order("é", "e"));

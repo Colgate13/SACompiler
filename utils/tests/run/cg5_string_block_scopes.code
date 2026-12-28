@@ -1,0 +1,35 @@
+// String variables local to blocks and branches (shadowing is forbidden, but
+// sibling scopes may reuse a name): each one starts at "" and is popped with
+// its scope, even when it was assigned a run-time string.
+// expect-output: outer
+// expect-output: [inner]
+// expect-output: [] fresh
+// expect-output: [] fresh again
+// expect-output: then outer
+// expect-output: outer
+var string s;
+s = "outer";
+print(s);
+{
+  var string t;
+  t = "inner";
+  print("[" + t + "]");
+  {
+    var string u;
+    print("[" + u + "] fresh");
+    u = "set" + 1;
+  }
+  {
+    var string u;
+    print("[" + u + "] fresh again");
+  }
+}
+if (s == "outer") {
+  var string t;
+  t = "then " + s;
+  print(t);
+} else {
+  var string t;
+  print("else" + t);
+}
+print(s);

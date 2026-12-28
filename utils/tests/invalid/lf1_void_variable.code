@@ -1,0 +1,2 @@
+// expect: Type 'void' is only allowed as a function return type
+var void x;

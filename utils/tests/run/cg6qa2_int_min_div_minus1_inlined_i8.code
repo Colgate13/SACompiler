@@ -1,0 +1,13 @@
+// CG6 QA2: INT_MIN / -1 and INT_MIN % -1 through parameters, after inlining
+// and constant propagation, follow the wrapping rule at every level
+// compile-flags: -C int.bits=8
+// expect-output: -128
+// expect-output: 0
+// expect-output: 127
+// expect-output: -1
+fn int d(int a, int b) { return a / b; }
+fn int m(int a, int b) { return a % b; }
+print(d(-128, -1));
+print(m(-128, -1));
+print(d(127, 1));
+print(m(-127, 2));

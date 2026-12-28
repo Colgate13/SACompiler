@@ -1,0 +1,8 @@
+// QA: the position of a block is its opening brace (its DWARF lexical block).
+// compile-flags: -g
+// expect-output: 1
+// check-ir: !DILexicalBlock(
+// check-ir: line: 6, column: 5)
+    {
+  print(1);
+}

@@ -1,0 +1,4 @@
+// write prints without a newline: stdout is exactly "X = 1|" (no final
+// newline), checked byte for byte
+// expect-output-file: ../run_data/lf2_write_no_newline.out
+write("X = " + 1); write("|");

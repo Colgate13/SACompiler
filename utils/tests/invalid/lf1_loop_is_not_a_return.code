@@ -1,0 +1,2 @@
+// expect: Function 'f' must return a 'int' on every path (missing return)
+fn int f() { while (1) { return 1; } }

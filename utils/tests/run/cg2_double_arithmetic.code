@@ -1,0 +1,23 @@
+// double + - * / follow IEEE 754 in double precision.
+// expect-output: 5.640000000000001
+// expect-output: 0.6400000000000001
+// expect-output: 7.8500000000000005
+// expect-output: 1.256
+// expect-output: 3.3333333333333335
+// expect-output: 0.30000000000000004
+// expect-output: -2.5
+// expect-output: 2.5
+// expect-output: 6.000000000000001
+var double a;
+var double b;
+a = 3.14;
+b = 2.5;
+print(a + b);
+print(a - b);
+print(a * b);
+print(a / b);
+print(10.0 / 3.0);
+print(0.1 + 0.2);
+print(-b);
+print(+b);
+print(-(-a - b) + 0.36);

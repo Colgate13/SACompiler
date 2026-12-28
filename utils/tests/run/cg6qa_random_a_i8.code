@@ -1,0 +1,29 @@
+// CG6 QA: randomly generated program (recursion, wrapping arithmetic,
+// comparisons, '!', string concatenation, division checks). Its output was
+// checked to be identical at opt.level 0, 1, 2 and 3 when the case was added.
+// compile-flags: -C int.bits=8
+// expect-output: 1
+// expect-output: 4
+// expect-output: 1
+// expect-output: 5
+// expect-output: 5
+fn int f0(int p0) {
+  if (p0 <= 0) { return ((-(p0)) >= (((p0) > (127)))); }
+  if (p0 > 12) { return p0; }
+  var int t;
+  t = ((!(p0)) <= (((p0) + (p0))));
+  if (t > p0) { print(t); } else { t = t + f0(p0 - 1); }
+  return t;
+}
+var int a;
+var int b;
+var int c;
+a = ((1) > (127));
+b = 100;
+c = ((127) >= (-(1)));
+b = ((((c) - (((3) * (c))))) < (-(((b) + (b)))));
+print(f0(0));
+print(f0(3));
+print(f0(0));
+print(f0(4));
+print(f0(4));

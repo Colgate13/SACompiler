@@ -1,0 +1,21 @@
+// Calls as arguments of calls, in operators, in conditions and in comparisons.
+// expect-output: 15
+// expect-output: 25
+// expect-output: 36
+// expect-output: yes
+// expect-output: 1
+// expect-output: 16
+fn int triple(int x) { return x * 3; }
+fn int add(int x, int y) { return x + y; }
+fn int square(int n) { return n * n; }
+fn int sumOfSquares(int x, int y) {
+  var int sqX;
+  sqX = square(x);
+  return sqX + square(y);
+}
+print(add(triple(2), triple(3)));
+print(sumOfSquares(3, 4));
+print(square(add(triple(1), triple(add(0, 1)))));
+if (square(2) == add(2, 2)) print("yes");
+print(triple(2) < square(3));
+print(square(square(2)));

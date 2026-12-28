@@ -1,0 +1,9 @@
+// Literal limits for the default int.bits = 32
+var int a;
+a = 2147483647;
+a = -2147483648;
+a = 0;
+var double d;
+d = 2147483648.0;
+d = 1.7976931348623157;
+d = -2147483648;

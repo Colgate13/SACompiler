@@ -1,0 +1,4 @@
+// An empty program compiles to an executable that prints nothing and exits 0.
+// expect-exit: 0
+// check-ir: define i32 @sa_main()
+// check-ir: ret i32 0

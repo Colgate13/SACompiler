@@ -1,0 +1,4 @@
+// expect: 'read_int' is a builtin function and cannot be redeclared as a variable
+fn void f() {
+  var int read_int;
+}

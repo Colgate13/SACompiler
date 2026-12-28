@@ -1,0 +1,3 @@
+// write accepts int, double and string, like print
+// expect-output-file: ../run_data/lf2_write_types.out
+write(1); write(-2); write(2.5); write("|"); write("s");

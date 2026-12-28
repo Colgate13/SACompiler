@@ -1,0 +1,11 @@
+// CG6 QA2: a call statement whose value is discarded is not removed when the
+// callee is otherwise pure: its division check panics after inlining
+// expect-output: start
+// expect-exit: 101
+// expect-stderr: cg6qa2_unused_call_statement_panics.code:6: panic: division by zero
+fn int ten_over(int a) { return 10 / a; }
+var int z;
+print("start");
+ten_over(5);
+ten_over(z);
+print("not reached");

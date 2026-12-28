@@ -1,0 +1,12 @@
+// Top-level variables are internal LLVM globals, zero-initialized.
+// expect-output: 0
+// expect-output: 0.0
+// check-ir: @g.i = internal global i32 0
+// check-ir: @g.d = internal global double 0.000000e+00
+// check-ir: @g.s = internal global ptr @.str.empty
+// check-ir: @.str.empty = private unnamed_addr constant [1 x i8] zeroinitializer
+var int i;
+var double d;
+var string s;
+print(i);
+print(d);

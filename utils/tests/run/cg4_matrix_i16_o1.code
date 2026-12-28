@@ -1,0 +1,17 @@
+// Functions with int.bits = 16 and opt.level = 1: parameters, captures and
+// returns wrap in 16 bits.
+// compile-flags: -C int.bits=16 -C opt.level=1
+// expect-output: -32768
+// expect-output: 32767
+// expect-output: 1000
+fn int inc(int x) { return x + 1; }
+fn int outer(int start) {
+  var int acc;
+  acc = start;
+  fn int addTo(int v) { acc = acc + v; return acc; }
+  addTo(500);
+  return addTo(500);
+}
+print(inc(32767));
+print(inc(32766));
+print(outer(0));

@@ -1,0 +1,4 @@
+// expect-types: int double int
+print(1.5 > 1 && 2);
+print((1 || 0) + 0.5);
+print(-(0 || 3));

@@ -1,0 +1,4 @@
+// exit(0) as the very last statement: status 0, output kept
+// expect-output: x
+print("x");
+exit(0);

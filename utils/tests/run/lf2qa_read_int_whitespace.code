@@ -1,0 +1,8 @@
+// Every isspace character is skipped (space, tab, newline, \v, \f), a '+'
+// sign and leading zeros are accepted; input without a final newline ends
+// the number, then end of input gives 0
+// stdin-file: ../run_data/lf2qa_spaces.in
+// expect-output: 12
+// expect-output: 0
+print(read_int());
+print(read_int());

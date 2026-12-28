@@ -1,0 +1,14 @@
+// Concatenation of string variables builds a new string (sa_str_concat); the
+// operands are unchanged.
+// check-ir: call ptr @sa_str_concat(
+// expect-output: abab
+// expect-output: ab
+// expect-output: ababab
+var string s;
+var string t;
+s = "ab";
+t = s + s;
+print(t);
+print(s);
+t = t + s;
+print(t);

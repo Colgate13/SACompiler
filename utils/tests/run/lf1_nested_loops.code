@@ -1,0 +1,24 @@
+// break and continue apply to the innermost loop only
+// expect-output: 0 0
+// expect-output: 0 2
+// expect-output: 1 0
+// expect-output: 1 2
+// expect-output: 3 0
+// expect-output: 3 2
+// expect-output: rows 3
+var int i;
+var int j;
+var int rows;
+for (i = 0; i < 10; i = i + 1) {
+  if (i == 2) continue;
+  if (i == 4) break;
+  j = 0;
+  while (1) {
+    if (j > 2) break;
+    if (j == 1) { j = j + 1; continue; }
+    print("" + i + " " + j);
+    j = j + 1;
+  }
+  rows = rows + 1;
+}
+print("rows " + rows);

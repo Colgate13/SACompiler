@@ -1,0 +1,42 @@
+// Every branch of an else-if chain is taken by some value, and only the first
+// true condition runs.
+// expect-output: -1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 3
+// expect-output: 100
+var int v;
+var int r;
+v = -5;
+if (v < 0) r = -1; else if (v == 0) r = 0; else if (v < 10) r = 1; else if (v < 100) r = 2; else r = 3;
+print(r);
+v = 0;
+if (v < 0) r = -1; else if (v == 0) r = 0; else if (v < 10) r = 1; else if (v < 100) r = 2; else r = 3;
+print(r);
+v = 9;
+if (v < 0) r = -1; else if (v == 0) r = 0; else if (v < 10) r = 1; else if (v < 100) r = 2; else r = 3;
+print(r);
+v = 10;
+if (v < 0) r = -1; else if (v == 0) r = 0; else if (v < 10) r = 1; else if (v < 100) r = 2; else r = 3;
+print(r);
+v = 100;
+if (v < 0) r = -1; else if (v == 0) r = 0; else if (v < 10) r = 1; else if (v < 100) r = 2; else r = 3;
+print(r);
+v = 2147483647;
+if (v < 0) {
+  r = -1;
+} else if (v == 0) {
+  r = 0;
+} else if (v < 10) {
+  r = 1;
+} else if (v < 100) {
+  r = 2;
+} else {
+  r = 3;
+}
+print(r);
+// Several true conditions: only the first branch runs
+v = 1;
+if (v) print(100); else if (v == 1) print(101); else if (v > 0) print(102);

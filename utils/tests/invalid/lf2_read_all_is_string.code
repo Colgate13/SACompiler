@@ -1,0 +1,3 @@
+// expect: Type mismatch in assignment to 'n'. Expected 'int', got 'string'
+var int n;
+n = read_all();

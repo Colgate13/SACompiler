@@ -1,0 +1,4 @@
+// expect: Line 3, Column 5
+var int a;
+
+a = 4294967296;

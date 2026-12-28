@@ -1,0 +1,22 @@
+// Variables named like runtime symbols, the entry point or C functions do not
+// clash with them: globals are called g.<name> in the module.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// check-ir: @g.sa_print_int = internal global i32 0
+// check-ir: @g.sa_main = internal global i32 0
+// check-ir: define i32 @sa_main()
+// check-ir: declare void @sa_print_int(i64)
+var int sa_print_int;
+var int sa_main;
+var int main;
+var double printf;
+sa_print_int = 1;
+sa_main = 2;
+main = 3;
+printf = 4;
+print(sa_print_int);
+print(sa_main);
+print(main);
+print(sa_main * 2);

@@ -1,0 +1,2 @@
+// expect: 'exit' is a builtin function and cannot be redeclared as a function
+fn void exit(int code) { print(code); }

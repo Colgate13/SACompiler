@@ -1,0 +1,22 @@
+// read_int in a loop condition and in string concatenation, until a 0
+// sentinel; eprint of a call result
+// stdin-file: ../run_data/lf2qa_numbers.in
+// expect-output: sum=15
+// expect-output: next=99
+// expect-stderr: 15
+fn int sum() {
+  var int total;
+  var int n;
+  total = 0;
+  n = read_int();
+  while (n != 0) {
+    total = total + n;
+    n = read_int();
+  }
+  return total;
+}
+var int s;
+s = sum();
+print("sum=" + s);
+print("next=" + read_int());
+eprint(s);

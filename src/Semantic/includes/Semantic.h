@@ -48,6 +48,8 @@ typedef struct FunctionContext {
 typedef struct {
   Parser *parser;
   FunctionContext *currentFunction; // current function context during analysis
+  int intBits;    // int.bits: literal range check (SEM#018), default 32
+  int doubleBits; // double.bits: 32 or 64, default 64
 } Semantic;
 
 void logSemantic(const char *messageKey, const char *messageValue);
@@ -56,6 +58,8 @@ void analyzeStatement(SymbolTable *stack, Statement *stmt);
 void analyzeVariableDeclaration(SymbolTable *stack, VariableDeclaration *vd);
 void analyzeAssignment(SymbolTable *stack, Assignment *assignment);
 void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement);
+void analyzeWhileStatement(SymbolTable *stack, WhileStatement *whileStatement);
+void analyzeForStatement(SymbolTable *stack, ForStatement *forStatement);
 void analyzePrintStatement(SymbolTable *stack, PrintStatement *printStatement);
 void analyzeFunctionDeclarationStatement(
     SymbolTable *stack, FunctionDeclarationStatement *function);

@@ -1,0 +1,9 @@
+// exit as the last statement of the program, of a void function and of a
+// loop body; code after it in the same block is dead
+// expect-output: 1
+// expect-exit: 7
+fn void end(int code) { exit(code); }
+var int i;
+for (i = 0; i < 3; i = i + 1) { print(i + 1); exit(7); print(0); }
+end(9);
+exit(8);

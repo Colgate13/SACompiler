@@ -1,0 +1,36 @@
+// Every shape of condition: an int is true when it is not 0 (negative values
+// included), comparisons, '!', arithmetic and parenthesized comparisons.
+// expect-output: 1
+// expect-output: 2
+// expect-output: 3
+// expect-output: 4
+// expect-output: 5
+// expect-output: 6
+// expect-output: 7
+// expect-output: 8
+// expect-output: 9
+// expect-output: 10
+// expect-output: 11
+// expect-output: 12
+// expect-output: 13
+// expect-output: 14
+var int z;
+var int n;
+var int p;
+z = 0;
+n = -3;
+p = 4;
+if (n) print(1); else print(-1);
+if (p) print(2); else print(-2);
+if (z) print(-3); else print(3);
+if (!z) print(4); else print(-4);
+if (!n) print(-5); else print(5);
+if (!!p) print(6); else print(-6);
+if (p + n - 1) print(-7); else print(7);
+if (p * n) print(8); else print(-8);
+if ((p > n) + (n > p)) print(9); else print(-9);
+if ((p < n) * 5) print(-10); else print(10);
+if (-n) print(11); else print(-11);
+if (p / 5) print(-12); else print(12);
+if (p % 2) print(-13); else print(13);
+if ((((p)))) print(14); else print(-14);
