@@ -1,0 +1,14 @@
+// exit from a nested function whose status is a captured variable; stdout
+// written without a newline before it is flushed
+// expect-output-file: ../run_data/lf2qa_in_g.out
+// expect-exit: 5
+fn void g() {
+  var int k;
+  k = 5;
+  fn void h() { exit(k); }
+  write("in g");
+  h();
+  print("not reached");
+}
+g();
+print("not reached");

@@ -1,0 +1,8 @@
+// A panic flushes stdout written by write (no newline) before its message
+// expect-output-file: ../run_data/lf2qa_a.out
+// expect-exit: 101
+// expect-stderr: division by zero
+var int z;
+z = read_int();
+write("a");
+print(1 / z);

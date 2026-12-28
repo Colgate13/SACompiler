@@ -1,0 +1,4 @@
+// The exit status may come from run-time input
+// stdin-file: ../run_data/lf2qa_42.in
+// expect-exit: 42
+exit(read_int());

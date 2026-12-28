@@ -1,0 +1,5 @@
+// write("") writes nothing: stdout is exactly an empty file; eprint("")
+// still writes its newline to stderr
+// expect-output-file: ../run_data/lf2qa_empty.out
+write("");
+eprint("");

@@ -1,0 +1,8 @@
+// The int64_t of the runtime is truncated to int.bits (documented in
+// codegen.md): with int.bits=8, 300 reads as 44 and -129 as 127
+// compile-flags: -C int.bits=8
+// stdin-file: ../run_data/lf2qa_wide.in
+// expect-output: 44
+// expect-output: 127
+print(read_int());
+print(read_int());

@@ -1,0 +1,12 @@
+// With int.bits=64, read_int saturates out-of-range input to the int64_t
+// limits and reads the limits themselves exactly
+// compile-flags: -C int.bits=64
+// stdin-file: ../run_data/lf2qa_int64_edges.in
+// expect-output: 9223372036854775807
+// expect-output: -9223372036854775808
+// expect-output: 9223372036854775807
+// expect-output: -9223372036854775808
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());

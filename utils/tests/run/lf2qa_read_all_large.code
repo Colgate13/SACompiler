@@ -1,0 +1,7 @@
+// read_all of an input much larger than its first buffer (about 11 KB, grown
+// several times), echoed byte for byte; no final newline in the input
+// stdin-file: ../run_data/lf2qa_large.in
+// expect-output-file: ../run_data/lf2qa_large.in
+var string s;
+s = read_all();
+write(s);

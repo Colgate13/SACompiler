@@ -1,0 +1,2 @@
+// expect: Argument 1 of 'exit' expects 'int', got 'double'
+exit(1.5);

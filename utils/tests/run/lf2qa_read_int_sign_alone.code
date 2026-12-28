@@ -1,0 +1,17 @@
+// A sign without a digit after it is not a number: read_int returns 0, the
+// sign stays consumed and the next character is left unread ("- 5": 0 then
+// 5; "-x": 0, then 0 again without consuming 'x')
+// stdin-file: ../run_data/lf2qa_signs.in
+// expect-output: 0
+// expect-output: 5
+// expect-output: 7
+// expect-output: 0
+// expect-output: 0
+// expect-output: [x 3
+// expect-output: ]
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());
+print(read_int());
+print("[" + read_all() + "]");

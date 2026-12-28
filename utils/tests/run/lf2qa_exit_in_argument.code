@@ -1,0 +1,10 @@
+// exit called by a function that is evaluated as an argument of print: the
+// print never happens, the write before it is flushed
+// expect-output-file: ../run_data/lf2qa_in_g.out
+// expect-exit: 6
+fn int f(int n) {
+  if (n > 0) { exit(n); }
+  return n;
+}
+write("in g");
+print(f(6) + 1);

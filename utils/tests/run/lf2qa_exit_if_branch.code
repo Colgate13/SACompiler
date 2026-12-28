@@ -1,0 +1,11 @@
+// exit in one branch of an if/else at top level: the other branch and the
+// code after the if stay reachable in the IR
+// stdin-file: ../run_data/lf2qa_42.in
+// expect-output: 1
+// expect-exit: 4
+var int x;
+x = 0;
+if (read_int() == 7) { exit(9); } else { x = 1; }
+print(x);
+if (x == 1) { exit(4); }
+print("not reached");
