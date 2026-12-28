@@ -1,0 +1,2 @@
+// expect: Function 'f' returns 'void' and cannot be used as a value
+fn void f() { } while (1 && f()) { }

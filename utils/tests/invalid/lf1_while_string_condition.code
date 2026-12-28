@@ -1,0 +1,2 @@
+// expect: Invalid type for while statement condition: expected 'int', got 'string'
+while ("a") { }

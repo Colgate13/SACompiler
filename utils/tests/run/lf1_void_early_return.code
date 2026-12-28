@@ -1,0 +1,19 @@
+// A void function with an early return, and one that falls off its end
+// expect-output: small
+// expect-output: big
+// expect-output: 3
+fn void classify(int n) {
+  if (n > 10) {
+    print("big");
+    return;
+  }
+  print("small");
+}
+var int count;
+fn void bump() { count = count + 1; }
+fn void f() { return; }
+classify(1);
+classify(50);
+f();
+bump(); bump(); bump();
+print(count);

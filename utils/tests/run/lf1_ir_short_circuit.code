@@ -1,0 +1,14 @@
+// && is a branch and a phi, not an eager 'and'; loops get cond/body/step/end
+// check-ir: for.cond:
+// check-ir: for.body:
+// check-ir: logic.rhs:
+// check-ir: logic.end:
+// check-ir: phi i1 [ false,
+// check-ir: for.step:
+// check-ir: for.end:
+// check-ir: define internal void @fn.f()
+// check-ir: ret void
+var int i;
+var int z;
+for (i = 0; i < 3; i = i + 1) { if (i && z) print(i); }
+fn void f() { }

@@ -1,0 +1,15 @@
+// && and || yield 0 or 1; && binds tighter than ||; chains are left to right
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+// expect-output: 0
+// expect-output: 1
+// expect-output: 1
+print(5 && 7);
+print(5 && 0);
+print(0 || -3);
+print(1 || 0 && 0);
+print((1 || 0) && 0);
+print(0 || 0 || 0 || 2);
+print(2.5 > 1 && "b" > "a");

@@ -1,0 +1,2 @@
+// expect: 'continue' outside of a loop
+var int i; if (i == 0) { continue; }

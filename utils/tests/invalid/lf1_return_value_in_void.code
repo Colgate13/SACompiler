@@ -1,0 +1,2 @@
+// expect: Function 'f' returns 'void': 'return' cannot have a value
+fn void f() { return 1; }

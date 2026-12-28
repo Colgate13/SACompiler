@@ -1,0 +1,2 @@
+// expect: operator '&&' requires 'int' operands, got 'string'
+print("a" && 1);

@@ -495,10 +495,16 @@ WhileStatement *ParserWhileStatement(Parser *parser) {
 // <simple_assignment> --> IDENTIFIER "=" <expression>, with the identifier as
 // the current token. Leaves the current token after the expression.
 static Assignment *ParserSimpleAssignment(Parser *parser, const char *part) {
-  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0) {
+  // A keyword is not a variable: `for (var int i = 0; ...)` declares nothing
+  int isKeyword = 0;
+  for (size_t i = 0; i < sizeof keywords / sizeof *keywords; i++) {
+    isKeyword |= tokenValueIs(parser, keywords[i]) ? 1 : 0;
+  }
+  if (checkToken(parser, "TOKEN_TYPE_IDENTIFIER") != 0 || isKeyword) {
     static char message[160];
     snprintf(message, sizeof(message),
-             "Unexpected '%s': expected an assignment in the for %s\n",
+             "Unexpected '%s': expected an assignment in the for %s "
+             "(variables are declared before the loop)\n",
              parser->token.value ? parser->token.value : "end of file", part);
     parserError(parser, message);
   }

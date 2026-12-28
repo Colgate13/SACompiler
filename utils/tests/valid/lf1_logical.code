@@ -1,0 +1,10 @@
+// && and || in every expression position; && binds tighter than ||
+fn int both(int a, int b) { return a && b; }
+var int a;
+var int b;
+a = 1 && 0 || 1;
+b = (a || 0) && !(a && 0);
+if (a > 0 && b > 0 || a == b) print("yes");
+while (a && b) { a = 0; }
+print(both(1, 2 > 1 || 0));
+print(1.5 < 2.5 && "x" == "x");

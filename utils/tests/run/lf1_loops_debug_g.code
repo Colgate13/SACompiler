@@ -1,0 +1,11 @@
+// Loops, logical operators and void functions with debug information
+// compile-flags: -g
+// expect-output: 3
+// expect-output: 1
+var int i;
+var int n;
+fn void add(int k) { n = n + k; if (n > 100) return; }
+for (i = 0; i < 3; i = i + 1) { var int one; one = 1; add(one); }
+print(n);
+while (n > 0 || 0) { n = n - 1; if (n == 1) break; }
+print(n);

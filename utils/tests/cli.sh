@@ -1649,6 +1649,50 @@ run -v --emit=llvm -o cg7r.ll cg7r.code; expect "cg7 QA2: -v --emit=llvm" 0 "[SA
 check "cg7 QA2: -v --emit=llvm logs no link phase" bash -c "! grep -q 'link: start' '$TMP/stderr.txt'"
 run -v --stop-after=sema cg7q_perr.code; expect "cg7 QA2: -v with a parse error" 1 "[SACompiler] parse: start" "Expected number"
 check "cg7 QA2: -v with a parse error never logs parse done or sema" bash -c "! grep -qE 'parse: done|sema: start' '$TMP/stderr.txt'"
+echo "• LF1: loops, logical operators and void functions"
+cat >"$W/lf1.code" <<'EOF2'
+var int i;
+fn void f(int n) {
+  if (n > 1 || n < 0) return;
+  print(n);
+}
+for (i = 0; i < 3; i = i + 1) {
+  if (i == 1) continue;
+  while (i && 1) { break; }
+  f(i);
+}
+for (;;) break;
+EOF2
+run --stop-after=lex --dump=tokens lf1.code
+expect "lf1: && and || are operator tokens" 0 "TOKEN_TYPE_OPERATOR	||" "TOKEN_TYPE_OPERATOR	&&"
+cp "$STDOUT" "$W/lf1.tok"
+run --stop-after=parse --dump=ast lf1.code; cp "$STDOUT" "$W/lf1.json"
+check "lf1: the AST has every new node, each with a Location at a token" python3 -c '
+import json, sys
+toks = {tuple(map(int, l.split("\t")[0].split(":"))) for l in open(sys.argv[2]) if l.strip()}
+seen, bad = set(), []
+def walk(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("WhileStatement", "ForStatement", "BreakStatement", "ContinueStatement", "LogicalExpression"):
+                seen.add(k)
+                loc = v.get("Location")
+                if not loc or (loc["line"], loc["column"]) not in toks: bad.append(k)
+            walk(v)
+    elif isinstance(o, list):
+        for v in o: walk(v)
+walk(json.load(open(sys.argv[1])))
+sys.exit(0 if len(seen) == 5 and not bad else 1)' "$W/lf1.json" "$W/lf1.tok"
+check "lf1: a bare return and a for without parts are written without them" python3 -c '
+import json, sys
+text = open(sys.argv[1]).read()
+sys.exit(0 if "\"Condition\":\tnull" in text and "\"Init\":\tnull" in text else 1)' "$W/lf1.json"
+run --stop-after=sema --dump=typed-ast lf1.code
+expect "lf1: the typed AST types logical expressions and void returns" 0 '"Operator":	"||"' '"TargetType":	"void"'
+check "lf1: no unknown type in the typed AST" bash -c "! grep -q unknown '$STDOUT'"
+run lf1.code -o lf1_exe; expect "lf1: the program compiles" 0
+check "lf1: the program prints 0" bash -c "test \"\$('$TMP/work/lf1_exe')\" = 0"
+
 echo
 if [[ $fail -eq 0 ]]; then
   printf '\033[32m✔ %d CLI cases passed\033[0m\n' "$pass"

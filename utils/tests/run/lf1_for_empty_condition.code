@@ -1,0 +1,8 @@
+// a for loop with no condition (and no init / step) runs until a break
+// expect-output: 7
+// expect-output: 7
+var int n;
+for (;;) { n = n + 1; if (n == 7) break; }
+print(n);
+for (n = 0; ; n = n + 1) if (n >= 7) break;
+print(n);

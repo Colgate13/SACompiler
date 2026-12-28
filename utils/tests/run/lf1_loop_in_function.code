@@ -1,0 +1,21 @@
+// Loops inside functions, with captures and a return from inside a loop
+// expect-output: 14
+// expect-output: 5
+fn int outer(int n) {
+  var int total;
+  var int i;
+  fn void bump(int k) {
+    var int j;
+    for (j = 0; j < k; j = j + 1) { if (j == 2) continue; total = total + j; }
+  }
+  i = 0;
+  while (i < n && total < 1000) { bump(i); i = i + 1; }
+  return total;
+}
+fn int firstSquareOver(int limit) {
+  var int k;
+  for (k = 1; ; k = k + 1) { if (k * k > limit) return k; }
+  return 0;
+}
+print(outer(6));
+print(firstSquareOver(20));

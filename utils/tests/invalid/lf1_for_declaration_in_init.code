@@ -1,0 +1,2 @@
+// expect: expected an assignment in the for initializer
+for (var int i = 0; i < 3; i = i + 1) { }
