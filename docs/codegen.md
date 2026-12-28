@@ -19,7 +19,7 @@ file.code ─► lex ─► parse ─► sema ─► typed AST ─► Backend (L
 | Back-end interface | `src/CodeGen/includes/Backend.h`, `src/CodeGen/CodeGen.c` | ✅ | `create` / `lower` / `optimize` / `emit` / `destroy` |
 | LLVM back-end: module, target, `sa_main`, verify, optimize, emit | `src/CodeGen/LLVM/LLVMBackend.c` | ✅ | `.ll`, `.s`, `.o`; `LLVMVerifyModule` after lowering and after optimization |
 | LLVM back-end: debug info (`-g`) | `src/CodeGen/LLVM/LLVMBackend.c`, `src/CodeGen/LLVM/LLVMLower.c` | ✅ | compile unit, file, `sa_main` subprogram (line 1), a `DISubprogram` per user function (source name, line, return and parameter types), a `DILocation` with the statement's line and column on every lowered instruction, `DIGlobalVariable`s for globals, `DILocalVariable`s (`#dbg_declare`) for locals, parameters (with their argument number) and captured variables, a `DILexicalBlock` per `{}` block and per `if` branch that is not a block |
-| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | ✅ | every statement and expression of the language: `print` of every type (CG1, CG2, CG4); variable declarations, assignments and blocks (CG2); `if` / `else` and else-if chains (CG3); function declarations (nested ones lambda lifted), `return`, calls as expressions and statements (CG4); literals of every type, variable reads, `+ - * / %`, string concatenation, the six comparisons (strings by contents), unary `- + !`, int → double promotion, division-by-zero panic. The only `CodeGen` errors left are internal compiler errors |
+| LLVM back-end: statement and expression lowering | `src/CodeGen/LLVM/LLVMLower.c` | ✅ | every statement and expression of the language: `print` of every type (CG1, CG2, CG4); variable declarations, assignments and blocks (CG2); `if` / `else` and else-if chains (CG3); `while`, `for`, `break`, `continue`, short-circuit `&&` / `\|\|` and `void` functions (LF1); function declarations (nested ones lambda lifted), `return`, calls as expressions and statements (CG4); literals of every type, variable reads, `+ - * / %`, string concatenation, the six comparisons (strings by contents), unary `- + !`, int → double promotion, division-by-zero panic. The only `CodeGen` errors left are internal compiler errors |
 | Linking | `src/Driver/Link.c` | ✅ | `<linker words> obj libsa_rt.a -o out`, linker = the C compiler the Makefile built SACompiler with (`$(CC)`, `clang` by default); the command is split into words on blanks and run without a shell |
 | Runtime library | `runtime/` | ✅ | `sa_print_*`, conversions, `sa_str_concat`, `sa_str_compare`, `sa_panic`, C `main` |
 
@@ -87,11 +87,13 @@ entry:
 
 A call lowers each argument, converts it to its parameter type (`convertValue`, int → double), appends the callee's
 captures and emits `call`. Arguments and the operands of every operator are evaluated left to right. A call statement
-discards the value. `return e;` converts the value to the function's return type (`target_type`) and emits `ret`. A
+discards the value. `return e;` converts the value to the function's return type (`target_type`) and emits `ret`.
+A `void` function has LLVM return type `void`; `return;` is `ret void`, a call to it has no name (`call void
+@fn.f()`), and with `-g` its `DISubprogram` has no return type. A
 statement that follows a terminator in the same block (code after a `return`) is lowered into a new block
 `after.return` without predecessors, which is valid IR. When the body ends without a terminator (an `if.end` that no
 branch reaches, or dead code after a return; SEM#016 guarantees no live path gets there) the block ends in
-`unreachable`.
+`unreachable`, except in a `void` function, which may fall off its end: there it ends in `ret void`.
 
 **Nested functions** are lambda lifted. A function's captures are the variables of enclosing functions (locals and
 parameters, never globals, which every function reaches directly) that it reads or writes, directly, from a function
@@ -164,6 +166,37 @@ Branches never produce `phi` nodes themselves: variables live in memory and `mem
 (`opt.level ≥ 1`). `LLVMVerifyModule` checks every module after lowering and after optimization, so a block without
 terminator or a branch to a missing block is an internal compiler error, never a silent miscompilation.
 
+**Loops.** `while` and `for` are lowered to basic blocks in the order of the source:
+
+```
+  br label %while.cond                     <init>  br label %for.cond
+while.cond: <cond>                       for.cond: <cond>   ; no condition: br label %for.body
+  br i1 %c, %while.body, %while.end        br i1 %c, %for.body, %for.end
+while.body: <body>  br %while.cond       for.body: <body>   br label %for.step
+while.end:                               for.step: <step>   br label %for.cond
+                                         for.end:
+```
+
+The condition is an `i1`, exactly like an `if` condition. The body is a scope of its own, like an `if` branch (a
+declaration in it is one `alloca` in the entry block, reset to its zero value on every iteration). `break` and
+`continue` branch to the innermost loop's targets, kept on a stack (`LoopTarget` in `LLVMInternal.h`): `break` to
+`while.end` / `for.end`, `continue` to `while.cond` / `for.step` (so a `for` runs its step). The statements after a
+`break` or `continue` in the same block are dead code in an `after.return` block without predecessors. A function
+declared inside a loop body never sees the enclosing loop's entries (SEM#019 rejects a `break` there). A loop with no
+exit (`while (1) {}` without `break`) leaves `while.end` without predecessors, which is valid IR.
+
+**Logical operators.** `a && b` and `a || b` short-circuit through branches and a `phi`, so the right side (and its
+calls, division-by-zero checks, ...) runs only when the left side does not decide the result:
+
+```
+  <left as i1>   br i1 %l, label %logic.rhs, label %logic.end   ; || swaps the two targets
+logic.rhs:  <right as i1>   br label %logic.end
+logic.end:  %logic = phi i1 [ false, <left block> ], [ %r, <right block> ]   ; true for ||
+```
+
+Each side is converted to `i1` like a condition (a comparison directly, any other `int` as `icmp ne x, 0`). As a
+condition the `phi` is branched on directly; as a value it is `zext` to an `int` 0 / 1.
+
 The per-function state (function, entry block, last `alloca`, block depth, whether depth 0 declares globals, the
 height of the variable stack and the enclosing DWARF scope) is one `FunctionContext` (`LLVMInternal.h`). Only
 `llvmEnterFunction` / `llvmLeaveFunction` change it: entering saves the enclosing context and starts a fresh one,
@@ -206,6 +239,9 @@ These rules are the contract for the lowering. Each one is covered by execution 
 | `!x` | same as `x == 0` |
 | `if (x)` | the condition (`int`, SEM#003) is true when `x != 0` in `int.bits`; a comparison is branched on directly. Exactly one branch runs; the conditions of an else-if chain are evaluated in order and stop at the first true one, so a division by zero in a later condition or in a branch that does not run never panics. Each branch is a scope: a declaration that is the whole then or else statement is a local, even at the top level |
 | Calls | call statements discard the value; nested and recursive calls are ordinary LLVM calls |
+| `while (x)`, `for (i; x; s)` | the condition is tested like an `if` condition before every iteration; a `for` without a condition loops until a `break` (or a `return`). `continue` in a `for` runs the step, then the condition. `break` / `continue` act on the innermost loop |
+| `&&`, `\|\|` | short-circuit, left to right: the right side is not evaluated when the left side is 0 (`&&`) or not 0 (`\|\|`), so `0 && 1/0` never panics. The result is `int` 0 / 1 |
+| `void` functions | return nothing (`ret void`); `return;` returns early and the end of the body returns too. A void call is only a statement (SEM#022) |
 
 ### Runtime library (`runtime/`)
 

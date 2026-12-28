@@ -48,7 +48,7 @@ Then **open the generated PNGs** (`docs/images/*.png`) and check that the layout
 - **grammar.ebnf**: EBNF with `{}` repetition, `[]` optional, `"x"` terminal, `UPPERCASE` lexer token.
   Lines `## Section`, `# description`, `# @ast Struct`, `# @planned` (rule not implemented: drawn gray / dashed).
   `build.py --check` fails on undefined rules and warns about rules unreachable from `program`.
-- **Semantic IDs**: never renumber. A new rule takes the next free number (the last one is SEM#018),
+- **Semantic IDs**: never renumber. A new rule takes the next free number (the last one is SEM#022),
   and the same ID goes into the `logSemantic()` call in the code.
 - **Status**: ✅ implemented · 🟠 partial · ⬜ not implemented. In the `.dot` files: green = working, orange = partial,
   dashed gray = not implemented (palette in `utils/README.md` and `docs/README.md`).

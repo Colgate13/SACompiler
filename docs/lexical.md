@@ -23,7 +23,7 @@
 |---|---|---|---|
 | `TOKEN_TYPE_IDENTIFIER` | 0 | `[a-zA-Z_][a-zA-Z0-9_]*`, **keywords included** | `num1`, `my_var`, `print` |
 | `TOKEN_TYPE_NUMBER` | 1 | `[0-9]+` or `[0-9]+.[0-9]+` (at most one dot, followed by a digit) | `42`, `3.14` |
-| `TOKEN_TYPE_OPERATOR` | 2 | one of `= < > ! + - * / %`, or one of the pairs `==` `!=` `<=` `>=` | `+`, `==`, `-` |
+| `TOKEN_TYPE_OPERATOR` | 2 | one of `= < > ! + - * / %`, or one of the pairs `==` `!=` `<=` `>=` `&&` `\|\|` | `+`, `==`, `&&` |
 | `TOKEN_TYPE_SEMICOLON` | 3 | `;` | |
 | `TOKEN_TYPE_STRING` | 6 | `"` … `"` (the value **includes** the quotes) | `"Hello"` |
 | `TOKEN_TYPE_RIGHT_PARENTHESIS` | 7 | `)` | |
@@ -43,6 +43,7 @@ file is dropped and does not count as a column.
 | Message | When |
 |---|---|
 | `Invalid character 'c'` | a character outside the alphabet (a lone `.`, `[`, `:`, `'`, `@`…). `1.2.3` and `1.` stop here at the `.`. A control or non-ASCII byte is shown as `'\xHH'` |
+| `Invalid character '&' (did you mean '&&'?)` | a lone `&` or `\|` (state 18): only `&&` and `\|\|` are operators; reported at the character |
 | `Unterminated string` | the line ends before the closing `"`; reported at the opening `"` |
 | `Unterminated block comment (missing */)` | the file ends inside `/* ... */`; reported at the `/*`, with its line as the excerpt |
 | `NUL byte in source` | a NUL byte in a line (reported at its position; otherwise it would hide the rest of the line). Reading stops at the first NUL byte, so a NUL stream such as `/dev/zero` fails at once |
@@ -53,7 +54,8 @@ file is dropped and does not count as a column.
 The lexer does **not** tell keywords from identifiers. The parser compares the token text with
 `keywords[]` in `src/Parser/Parser.c`:
 
-`var` · `print` · `if` · `int` · `double` · `string` · `else` · `fn` · `return`
+`var` · `print` · `if` · `int` · `double` · `string` · `else` · `fn` · `return` · `while` · `for` · `break` ·
+`continue` · `void`
 
 A keyword cannot name a variable, a function or a parameter: `var int if;` is the parser error
 `Keyword 'if' cannot be used as a name` (such a name could never be used). Identifiers that only contain a

@@ -8,6 +8,16 @@ The project has no tagged releases yet; changes accumulate under `Unreleased`.
 
 ### Added
 
+- Control flow and logic (LF1): `while (cond) S`, `for ([i = e]; [cond]; [i = e]) S` (no condition means always true;
+  `continue` runs the step), `break;` and `continue;`, short-circuit `&&` and `||` (new precedence levels above the
+  relational operators; a chained relational stays an error) and `void` functions (`fn void f()`, `return;`, a void
+  body may fall off its end). New keywords `while`, `for`, `break`, `continue`, `void`; a lone `&` or `|` is a lexical
+  error; `void` is only a function return type. Loop conditions follow the `if` rule (SEM#003); new semantic rules
+  SEM#019 (break / continue outside a loop), SEM#020 (`&&` / `||` operands must be `int`), SEM#021 (return value vs
+  void function) and SEM#022 (a void call used as a value); SEM#016 does not apply to void functions. Loops are
+  lowered to cond / body / step / end blocks with a break / continue target stack, `&&` / `||` through branches and
+  a `phi`. The AST JSON has `WhileStatement`, `ForStatement`, `BreakStatement`, `ContinueStatement` and
+  `LogicalExpression` nodes.
 - Observability (CG7): the CLI suite checks every dump with a real consumer (`--dump=tokens` format, `--dump=ast` and
   `--dump=typed-ast` as JSON, `--dump=llvm` through `llvm-as` at every level with and without `-g`, `--dump=asm`
   through `llvm-mc`), combined dumps, `--stop-after`, the phase order of `-v`, the rows of `--time-phases`, and the

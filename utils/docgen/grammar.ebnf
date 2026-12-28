@@ -28,8 +28,9 @@
 # @ast Program -> StatementTail (linked list)
 program = { statement } EOF ;
 
-# The parser decides on the first token: a keyword ("fn", "if", "print",
-# "var", "return"), IDENTIFIER or "{" (block). After an IDENTIFIER, "=" means
+# The parser decides on the first token: a keyword ("fn", "if", "while",
+# "for", "break", "continue", "print", "var", "return"), IDENTIFIER or "{"
+# (block). After an IDENTIFIER, "=" means
 # assignment and "(" means a call. Comments are removed by the lexer.
 # Statements ending in ";" require it ("Expected ; after ...").
 # @ast Statement (field type = EStatementsType)
@@ -38,6 +39,10 @@ statement = variable_declaration
           | call_statement
           | print_statement
           | if_statement
+          | while_statement
+          | for_statement
+          | break_statement
+          | continue_statement
           | block
           | function_declaration
           | return_statement ;
@@ -66,10 +71,32 @@ print_statement = "print" "(" expression ")" ";" ;
 # @ast IfStatement (then_statement / else_statement)
 if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
 
+# The condition must be an int (SEM#003); the body is a scope of its own.
+# @ast WhileStatement (expression / body)
+while_statement = "while" "(" expression ")" statement ;
+
+# Every part is optional: no condition means always true. init and step are
+# assignments without ";" (no declarations: declare the variable before the
+# loop). continue runs the step.
+# @ast ForStatement (init / condition / step / body)
+for_statement = "for" "(" [ simple_assignment ] ";" [ expression ] ";" [ simple_assignment ] ")" statement ;
+
+# @ast Assignment
+simple_assignment = IDENTIFIER "=" expression ;
+
+# Leaves the innermost loop; only inside a loop of the same function (SEM#019).
+# @ast Statement (type = BREAK_STATEMENT)
+break_statement = "break" ";" ;
+
+# Goes to the next iteration (the step of a for); only inside a loop (SEM#019).
+# @ast Statement (type = CONTINUE_STATEMENT)
+continue_statement = "continue" ";" ;
+
 # Must be declared before it is called (recursion works).
-# Every path through the body must end in a return (SEM#016).
+# Every path through the body must end in a return (SEM#016), except in a
+# void function, which may fall off its end.
 # @ast FunctionDeclarationStatement
-function_declaration = "fn" type IDENTIFIER "(" [ parameter_list ] ")" block ;
+function_declaration = "fn" return_type IDENTIFIER "(" [ parameter_list ] ")" block ;
 
 # @ast ParameterTail (linked list)
 parameter_list = parameter { "," parameter } ;
@@ -77,14 +104,29 @@ parameter_list = parameter { "," parameter } ;
 # @ast Parameter
 parameter = type IDENTIFIER ;
 
-# @ast Return
-return_statement = "return" expression ";" ;
+# "return;" only in a void function, "return expression;" only in the
+# others (SEM#021).
+# @ast Return (expression may be NULL)
+return_statement = "return" [ expression ] ";" ;
 
 ## Expressions
 
-# At most ONE relational operator per expression (no && / ||).
+# @ast Expression
+expression = or_expr ;
+
+# Left-associative; the right side is evaluated only when the left side is 0.
+# Operands must be int, the result is 0 or 1 (SEM#020).
+# @ast Expression.logical (LogicalExpression, operator LOGICAL_OR)
+or_expr = and_expr { "||" and_expr } ;
+
+# Binds tighter than "||"; the right side is evaluated only when the left
+# side is not 0.
+# @ast Expression.logical (LogicalExpression, operator LOGICAL_AND)
+and_expr = comparison { "&&" comparison } ;
+
+# At most ONE relational operator per comparison: "a < b < c" is an error.
 # @ast Expression (arithmetic_expression + operator_relational?)
-expression = arithmetic_expression [ relational_operator arithmetic_expression ] ;
+comparison = arithmetic_expression [ relational_operator arithmetic_expression ] ;
 
 # + and - (lowest precedence, left-associative).
 # @ast ArithmeticExpression -> ArithmeticExpressionTail (linked list)
@@ -129,3 +171,9 @@ unary_operator = "+" | "-" | "!" ;
 
 # @ast Type (enum)
 type = "int" | "double" | "string" ;
+
+# "void" only as the return type of a function: "var void x;" and a void
+# parameter are syntax errors. A void call is a statement, never a value
+# (SEM#022).
+# @ast FunctionDeclarationStatement.type
+return_type = type | "void" ;

@@ -44,10 +44,9 @@ Every error, lexical, syntactic or semantic, is reported with its position, and 
 Code generation goes through **LLVM** (LLVM-C API) behind a small back-end interface, and executables link against
 `libsa_rt.a`, the project's own runtime (`sa_*` symbols). The infrastructure is in place (driver, `-C` configuration,
 dumps of every layer, IR verification, emission of `.ll` / `.s` / `.o`, linking). Lowering is in progress: global and
-local variables, assignments, blocks, `if` / `else`, `int` and `double` arithmetic (literals, `+ - * / %`, comparisons,
-unary `- + !`, int → double promotion, division-by-zero panic) and `print` of `int` and `double` compile to a working
-executable; the
-other statements are rejected with a positioned error. See [`docs/codegen.md`](docs/codegen.md).
+local variables, assignments, blocks, `if` / `else`, loops, `int`, `double` and string expressions, logical operators,
+functions (nested, recursive, `void`) and `print` compile to a working executable. See
+[`docs/codegen.md`](docs/codegen.md).
 The project is meant as a readable, tested reference for how a compiler works.
 
 <p align="center">
@@ -79,14 +78,25 @@ area = square(a) * pi;  // function call; int is promoted to double
 print(area);
 
 square(2);              /* a call can also stand alone; the value is discarded */
+
+fn void countdown(int from) {   // void: no value, may fall off its end
+  var int i;
+  for (i = from; i > 0; i = i - 1) {
+    if (i == 2) continue;
+    print(i);
+  }
+}
+countdown(3);
+
+while (a > 0 && 10 / a > 1) a = a - 1;   // && short-circuits
 ```
 
 | Area | Supported |
 |---|---|
 | Types | `int`, `double`, `string`; static checking, `int` → `double` promotion, string concatenation with `+` |
-| Statements | `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
-| Expressions | `+ - * / %`, relational `== != < <= > >=`, unary `+ - !`, parentheses, function calls |
-| Functions | typed parameters, nested and recursive calls, a return required on every path |
+| Statements | `var`, assignment, `print`, `if` / `else` (block or inline, `else if`), `while`, `for`, `break`, `continue`, `{ }` blocks, `fn`, `return`, call statements. Simple statements end with `;` |
+| Expressions | `+ - * / %`, relational `== != < <= > >=`, short-circuit `&&` and `\|\|`, unary `+ - !`, parentheses, function calls |
+| Functions | typed parameters, `void` functions, nested and recursive calls, a return required on every path of a non-void function |
 | Lexical | identifiers `[a-zA-Z_][a-zA-Z0-9_]*`, `//` and multi-line `/* */` comments |
 
 The full grammar, with a syntax diagram for every rule, is in [`docs/grammar.md`](docs/grammar.md).
@@ -222,10 +232,9 @@ utils/
 - [x] Code generation infrastructure: LLVM back-end, runtime, configuration, observability
 - [x] Code generation: every statement and expression compiles to a native executable (`print`, variables, blocks,
   `if` / `else`, `int` / `double` arithmetic, strings, functions with recursion and nested functions)
-- [ ] Loops: `while` and `for`
+- [x] Control flow and logic: `while`, `for`, `break` / `continue`, short-circuit `&&` / `||`, `void` functions
 - [ ] Variable declaration with an initializer: `var int x = 1;`
 - [ ] Arrays
-- [ ] Logical operators `&&` and `||`
 - [ ] Source line and caret in semantic error messages
 - [ ] Constant folding and other AST optimizations
 
