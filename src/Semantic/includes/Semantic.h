@@ -58,6 +58,8 @@ void analyzeStatement(SymbolTable *stack, Statement *stmt);
 void analyzeVariableDeclaration(SymbolTable *stack, VariableDeclaration *vd);
 void analyzeAssignment(SymbolTable *stack, Assignment *assignment);
 void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement);
+void analyzeWhileStatement(SymbolTable *stack, WhileStatement *whileStatement);
+void analyzeForStatement(SymbolTable *stack, ForStatement *forStatement);
 void analyzePrintStatement(SymbolTable *stack, PrintStatement *printStatement);
 void analyzeFunctionDeclarationStatement(
     SymbolTable *stack, FunctionDeclarationStatement *function);

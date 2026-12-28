@@ -8,6 +8,10 @@
 // Global context to track current function during analysis
 static FunctionContext *currentFunctionContext = NULL;
 
+// Number of loops around the statement being analyzed, in the current
+// function only: a function body starts again at 0 (SEM#019)
+static int loopDepth = 0;
+
 // Widths of int / double for the literal range check (SEM#018), copied from
 // the Semantic object when the analysis starts
 static int literalIntBits = 32;
@@ -186,8 +190,22 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
     break;
   case CALL_STATEMENT:
     // f(...); : same checks as a call inside an expression; the value is
-    // discarded
+    // discarded (a void call is only allowed here)
     inferFunctionCallType(stack, statement->function_call);
+    break;
+  case WHILE_STATEMENT:
+    analyzeWhileStatement(stack, statement->while_statement);
+    break;
+  case FOR_STATEMENT:
+    analyzeForStatement(stack, statement->for_statement);
+    break;
+  case BREAK_STATEMENT:
+  case CONTINUE_STATEMENT:
+    logSemantic("SEM#019 - break / continue", "inside a loop");
+    if (loopDepth == 0) {
+      semanticError(statement->location, "'%s' outside of a loop",
+                    statement->type == BREAK_STATEMENT ? "break" : "continue");
+    }
     break;
   default:
     semanticError(statement->location, "Unknown statement type %d",
@@ -244,17 +262,54 @@ void analyzeAssignment(SymbolTable *stack, Assignment *assignment) {
   logSemantic("SEM#002 - Assignment: Variable '%s' is used", symbol->name);
 }
 
+// SEM#003 - the condition of an if, while or for must be an int
+static void checkCondition(SymbolTable *stack, Expression *condition,
+                           const char *statementName) {
+  Type conditionType = inferExpressionType(stack, condition);
+
+  if (conditionType != TYPE_INT) {
+    semanticError(condition->location,
+                  "Invalid type for %s statement condition: expected 'int', "
+                  "got '%s'",
+                  statementName, typeToString(conditionType));
+  }
+}
+
+// The body of a loop: a scope of its own (like an if branch), inside the loop
+static void analyzeLoopBody(SymbolTable *stack, Statement *body) {
+  loopDepth++;
+  pushScope(&stack);
+  analyzeStatement(stack, body);
+  popScope(&stack);
+  loopDepth--;
+}
+
+void analyzeWhileStatement(SymbolTable *stack, WhileStatement *whileStatement) {
+  logSemantic("SEM#003 - While statement", "while");
+  checkCondition(stack, whileStatement->expression, "while");
+  analyzeLoopBody(stack, whileStatement->body);
+}
+
+// for (init; condition; step) body: init and step are assignments in the
+// enclosing scope (SEM#002); a missing condition is always true
+void analyzeForStatement(SymbolTable *stack, ForStatement *forStatement) {
+  logSemantic("SEM#003 - For statement", "for");
+  if (forStatement->init != NULL) {
+    analyzeAssignment(stack, forStatement->init);
+  }
+  if (forStatement->condition != NULL) {
+    checkCondition(stack, forStatement->condition, "for");
+  }
+  if (forStatement->step != NULL) {
+    analyzeAssignment(stack, forStatement->step);
+  }
+  analyzeLoopBody(stack, forStatement->body);
+}
+
 void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
   logSemantic("SEM#003 - If statement", "if");
 
-  Type conditionType = inferExpressionType(stack, ifStatement->expression);
-
-  if (conditionType != TYPE_INT) {
-    semanticError(
-        ifStatement->expression->location,
-        "Invalid type for if statement condition: expected 'int', got '%s'",
-        typeToString(conditionType));
-  }
+  checkCondition(stack, ifStatement->expression, "if");
 
   pushScope(&stack);
   analyzeStatement(stack, ifStatement->then_statement);
@@ -272,7 +327,7 @@ void analyzeIfStatement(SymbolTable *stack, IfStatement *ifStatement) {
     popScope(&stack);
   }
 
-  logSemantic("SEM#003 - If statement: type '%s'", typeToString(conditionType));
+  logSemantic("SEM#003 - If statement", "analyzed");
 }
 
 void analyzePrintStatement(SymbolTable *stack, PrintStatement *printStatement) {
@@ -320,10 +375,24 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
     semanticError(returnStmt->location, "Return statement outside of function");
   }
 
+  returnStmt->target_type = currentFunctionContext->returnType; // G7
+
+  // SEM#021: a void function returns with a bare `return;`, any other
+  // function with a value
+  if (currentFunctionContext->returnType == TYPE_VOID) {
+    logSemantic("SEM#021 - Return in a void function", "no value");
+    if (returnStmt->expression != NULL) {
+      semanticError(returnStmt->location,
+                    "Function '%s' returns 'void': 'return' cannot have a "
+                    "value",
+                    currentFunctionContext->functionName);
+    }
+    return;
+  }
+
   // SEM#011: Check if return expression type matches function return type
   if (returnStmt->expression != NULL) {
     Type returnExprType = inferExpressionType(stack, returnStmt->expression);
-    returnStmt->target_type = currentFunctionContext->returnType; // G7
 
     if (!isAssignable(currentFunctionContext->returnType, returnExprType)) {
       semanticError(
@@ -337,11 +406,12 @@ void analyzeReturnStatement(SymbolTable *stack, Return *returnStmt) {
     logSemantic("SEM#011 - Return statement: type matches function return type",
                 typeToString(returnExprType));
   } else {
-    // Return without expression - this would be for void functions if we
-    // support them
+    logSemantic("SEM#021 - Return without a value", "non-void function");
     semanticError(returnStmt->location,
-                  "Return statement without expression in function '%s'",
-                  currentFunctionContext->functionName);
+                  "Return statement without expression in function '%s' "
+                  "(it must return a '%s')",
+                  currentFunctionContext->functionName,
+                  typeToString(currentFunctionContext->returnType));
   }
 
   logSemantic("SEM#011 - Return statement validated",
@@ -450,7 +520,10 @@ void analyzeFunctionDeclarationStatement(
   analyzeFunctionParameters(stack, function->parameter_tail,
                             function->identifier->name);
 
-  // Create function context for return statement analysis
+  // Create function context for return statement analysis. A loop around
+  // the declaration does not reach into the body (SEM#019).
+  int previousLoopDepth = loopDepth;
+  loopDepth = 0;
   FunctionContext *previousContext = currentFunctionContext;
   currentFunctionContext =
       createFunctionContext(function->identifier->name, function->type);
@@ -485,9 +558,9 @@ void analyzeFunctionDeclarationStatement(
     }
   }
 
-  // SEM#016: every path through the body must end in a return (there is no
-  // void)
-  if (!blockAlwaysReturns(function->block)) {
+  // SEM#016: every path through the body must end in a return, except in a
+  // void function, which may fall off its end
+  if (function->type != TYPE_VOID && !blockAlwaysReturns(function->block)) {
     semanticError(
         function->identifier->location,
         "Function '%s' must return a '%s' on every path (missing return)",
@@ -499,6 +572,7 @@ void analyzeFunctionDeclarationStatement(
   // Restore previous function context
   destroyFunctionContext(currentFunctionContext);
   currentFunctionContext = previousContext;
+  loopDepth = previousLoopDepth;
 
   logSemantic("SEM#010 - Function body analyzed", function->identifier->name);
 }
@@ -514,6 +588,23 @@ void analyzeFunctionDeclarationStatement(
  */
 Type inferExpressionType(SymbolTable *stack, Expression *expr) {
   logSemantic("SEM#003 - Expression", "expression");
+  if (expr != NULL && expr->logical != NULL) {
+    // SEM#020 - && and ||: both operands int, result int
+    LogicalExpression *logical = expr->logical;
+    const char *op = logical->logical_operator == LOGICAL_AND ? "&&" : "||";
+    logSemantic("SEM#020 - Logical operator", op);
+    Expression *operands[] = {logical->left, logical->right};
+    for (int i = 0; i < 2; i++) {
+      Type type = inferExpressionType(stack, operands[i]);
+      if (type != TYPE_INT) {
+        semanticError(operands[i]->location,
+                      "operator '%s' requires 'int' operands, got '%s'", op,
+                      typeToString(type));
+      }
+    }
+    expr->inferred_type = TYPE_INT;
+    return TYPE_INT;
+  }
   if (!expr || !expr->arithmetic_expression) {
     semanticError(expr ? expr->location : NULL, "invalid expression");
   }
@@ -700,7 +791,16 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
   }
 
   if (factor->function_call != NULL) {
-    return inferFunctionCallType(stack, factor->function_call);
+    Type type = inferFunctionCallType(stack, factor->function_call);
+    // SEM#022 - a call is a value only when the function returns one
+    logSemantic("SEM#022 - Call used as a value", "not void");
+    if (type == TYPE_VOID) {
+      semanticError(factor->function_call->identifier->location,
+                    "Function '%s' returns 'void' and cannot be used as a "
+                    "value",
+                    factor->function_call->identifier->name);
+    }
+    return type;
   }
 
   semanticError(factor->location, "unable to infer factor type");
@@ -820,6 +920,8 @@ const char *typeToString(Type type) {
     return "double";
   case TYPE_STRING:
     return "string";
+  case TYPE_VOID:
+    return "void";
   default:
     return "unknown";
   }
