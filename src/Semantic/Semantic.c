@@ -17,6 +17,44 @@ static int loopDepth = 0;
 static int literalIntBits = 32;
 static int literalDoubleBits = 64;
 
+// Builtin functions, predeclared in the outermost scope of every program.
+// They are not symbols: a call is resolved by name (no declaration can shadow
+// them, SEM#023) and codegen lowers it to the runtime (sa_read_int, ...).
+typedef struct {
+  const char *name;
+  BuiltinFunction which;
+  Type returnType;
+  int parameterCount; // 0 or 1
+  Type parameterType; // of the only parameter, when there is one
+} BuiltinInfo;
+
+static const BuiltinInfo builtins[] = {
+    {"read_int", BUILTIN_READ_INT, TYPE_INT, 0, TYPE_UNKNOWN},
+    {"read_all", BUILTIN_READ_ALL, TYPE_STRING, 0, TYPE_UNKNOWN},
+    {"exit", BUILTIN_EXIT, TYPE_VOID, 1, TYPE_INT},
+};
+
+static const BuiltinInfo *findBuiltin(const char *name) {
+  for (size_t i = 0; i < sizeof builtins / sizeof *builtins; i++) {
+    if (strcmp(builtins[i].name, name) == 0) {
+      return &builtins[i];
+    }
+  }
+  return NULL;
+}
+
+// SEM#023 - a builtin function name cannot be declared again (variable,
+// function or parameter)
+static void checkNotBuiltin(Identifier *identifier, const char *what) {
+  logSemantic("SEM#023 - Builtin name", identifier->name);
+  if (findBuiltin(identifier->name) != NULL) {
+    semanticError(identifier->location,
+                  "'%s' is a builtin function and cannot be redeclared as a "
+                  "%s",
+                  identifier->name, what);
+  }
+}
+
 /**
  * SEM#018 - A numeric literal must fit its type: an int literal at most
  * 2^(int.bits-1)-1, or 2^(int.bits-1) when it is the operand of a unary '-'
@@ -215,6 +253,7 @@ void analyzeStatement(SymbolTable *stack, Statement *statement) {
 
 void analyzeVariableDeclaration(SymbolTable *stack, VariableDeclaration *vd) {
   logSemantic("SEM#001 - Variable declaration", vd->identifier->name);
+  checkNotBuiltin(vd->identifier, "variable");
 
   if (lookupSymbol(stack, vd->identifier->name) != NULL) {
     semanticError(vd->identifier->location,
@@ -432,6 +471,7 @@ void analyzeFunctionParameters(SymbolTable *stack, ParameterTail *paramTail,
 
   while (current != NULL) {
     if (current->parameter != NULL) {
+      checkNotBuiltin(current->parameter->identifier, "parameter");
       // SEM#009: Check for duplicate parameter names within the same function
       ParameterTail *checker = paramTail;
 
@@ -498,6 +538,7 @@ int blockAlwaysReturns(Block *block) {
 void analyzeFunctionDeclarationStatement(
     SymbolTable *stack, FunctionDeclarationStatement *function) {
   logSemantic("SEM#008 - Function declaration", function->identifier->name);
+  checkNotBuiltin(function->identifier, "function");
 
   // SEM#008: Check if function name is already declared in current scope
   if (lookupSymbol(stack, function->identifier->name) != NULL) {
@@ -742,6 +783,12 @@ static Type inferFactorTypeUncached(SymbolTable *stack, Factor *factor) {
 
   if (factor->identifier != NULL) {
     Symbol *symbol = lookupSymbol(stack, factor->identifier->name);
+    if (!symbol && findBuiltin(factor->identifier->name) != NULL) {
+      // SEM#015 applies to builtins as well
+      semanticError(factor->identifier->location,
+                    "'%s' is a function; call it with '%s(...)'",
+                    factor->identifier->name, factor->identifier->name);
+    }
     if (!symbol) {
       semanticError(factor->identifier->location, "variable '%s' not declared",
                     factor->identifier->name);
@@ -846,6 +893,30 @@ static int countParameters(ParameterTail *parameterTail) {
 Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
   char *name = functionCall->identifier->name;
   logSemantic("SEM#012 - Function call", name);
+
+  // Builtins (SEM#023 keeps their names free of user declarations): same
+  // count (SEM#013) and type (SEM#014) checks as a user function
+  const BuiltinInfo *builtin = findBuiltin(name);
+  if (builtin != NULL) {
+    int received = countArguments(functionCall->argument_tail);
+    if (received != builtin->parameterCount) {
+      semanticError(functionCall->location,
+                    "Function '%s' expects %d argument(s), got %d", name,
+                    builtin->parameterCount, received);
+    }
+    if (builtin->parameterCount == 1) {
+      ArgumentTail *argument = functionCall->argument_tail;
+      Type argumentType = inferExpressionType(stack, argument->expression);
+      if (!isAssignable(builtin->parameterType, argumentType)) {
+        semanticError(argument->location,
+                      "Argument 1 of '%s' expects '%s', got '%s'", name,
+                      typeToString(builtin->parameterType),
+                      typeToString(argumentType));
+      }
+    }
+    functionCall->builtin = builtin->which;
+    return builtin->returnType;
+  }
 
   // SEM#012
   Symbol *symbol = lookupSymbol(stack, name);
