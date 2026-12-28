@@ -212,6 +212,66 @@ static NOINLINE LLVMValueRef runtimeFunction(LLVMBackendState *state,
     noReturn = 1;
     break;
   }
+  case RUNTIME_FMT_FIXED: {
+    // char *sa_fmt_fixed(double value, int64_t digits, const char *file,
+    //                    int64_t line)
+    LLVMTypeRef parameters[] = {LLVMDoubleTypeInContext(state->context),
+                                state->i64Type, state->stringType,
+                                state->i64Type};
+    name = "sa_fmt_fixed";
+    type = LLVMFunctionType(state->stringType, parameters, 4, 0);
+    break;
+  }
+  case RUNTIME_SQRT: {
+    // double sa_sqrt(double value)
+    LLVMTypeRef doubleType = LLVMDoubleTypeInContext(state->context);
+    LLVMTypeRef parameters[] = {doubleType};
+    name = "sa_sqrt";
+    type = LLVMFunctionType(doubleType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_SQRTF: {
+    // float sa_sqrtf(float value), double.bits = 32
+    LLVMTypeRef floatType = LLVMFloatTypeInContext(state->context);
+    LLVMTypeRef parameters[] = {floatType};
+    name = "sa_sqrtf";
+    type = LLVMFunctionType(floatType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_STR_LEN: {
+    // int64_t sa_str_len(const char *value)
+    LLVMTypeRef parameters[] = {state->stringType};
+    name = "sa_str_len";
+    type = LLVMFunctionType(state->i64Type, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_STR_CHAR_AT: {
+    // int64_t sa_str_char_at(const char *value, int64_t index,
+    //                        const char *file, int64_t line)
+    LLVMTypeRef parameters[] = {state->stringType, state->i64Type,
+                                state->stringType, state->i64Type};
+    name = "sa_str_char_at";
+    type = LLVMFunctionType(state->i64Type, parameters, 4, 0);
+    break;
+  }
+  case RUNTIME_SUBSTR: {
+    // char *sa_substr(const char *value, int64_t start, int64_t count,
+    //                 const char *file, int64_t line)
+    LLVMTypeRef parameters[] = {state->stringType, state->i64Type,
+                                state->i64Type, state->stringType,
+                                state->i64Type};
+    name = "sa_substr";
+    type = LLVMFunctionType(state->stringType, parameters, 5, 0);
+    break;
+  }
+  case RUNTIME_CHR: {
+    // char *sa_chr(int64_t byte, const char *file, int64_t line)
+    LLVMTypeRef parameters[] = {state->i64Type, state->stringType,
+                                state->i64Type};
+    name = "sa_chr";
+    type = LLVMFunctionType(state->stringType, parameters, 3, 0);
+    break;
+  }
   case RUNTIME_PANIC:
   default: {
     // _Noreturn void sa_panic(const char *message, const char *file,
@@ -724,16 +784,26 @@ static LLVMValueRef boolToInt(LLVMBackendState *state, LLVMValueRef bit) {
   return LLVMBuildZExt(state->builder, bit, state->intType, "bool");
 }
 
-// sa_panic(message, <source file>, <line of location>); the block ends there
-static NOINLINE void emitPanic(LLVMBackendState *state, LLVMValueRef message,
-                               const Location *location) {
+// The source file name (a global string) and the 1-based line of `location`
+// (0 when unknown): the last two arguments of sa_panic and of the runtime
+// functions that can panic
+static NOINLINE void panicLocation(LLVMBackendState *state,
+                                   const Location *location, LLVMValueRef *file,
+                                   LLVMValueRef *line) {
   if (state->sourceFileString == NULL) {
     state->sourceFileString = LLVMBuildGlobalString(
         state->builder, state->options.sourcePath, ".str.file");
   }
-  long long line = location != NULL ? (long long)location->line + 1 : 0;
-  LLVMValueRef arguments[] = {message, state->sourceFileString,
-                              LLVMConstInt(state->i64Type, (uint64_t)line, 1)};
+  long long number = location != NULL ? (long long)location->line + 1 : 0;
+  *file = state->sourceFileString;
+  *line = LLVMConstInt(state->i64Type, (uint64_t)number, 1);
+}
+
+// sa_panic(message, <source file>, <line of location>); the block ends there
+static NOINLINE void emitPanic(LLVMBackendState *state, LLVMValueRef message,
+                               const Location *location) {
+  LLVMValueRef arguments[3] = {message, NULL, NULL};
+  panicLocation(state, location, &arguments[1], &arguments[2]);
   callRuntime(state, RUNTIME_PANIC, arguments, 3);
   LLVMBuildUnreachable(state->builder);
 }
@@ -1849,18 +1919,94 @@ static NOINLINE LLVMValueRef capturePointer(LLVMBackendState *state,
 // then the callee's captures as seen from the function being lowered
 static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call);
 
+// int64_t from the runtime, truncated to int.bits
+static LLVMValueRef intFromRuntime(LLVMBackendState *state,
+                                   LLVMValueRef value) {
+  return state->intType == state->i64Type
+             ? value
+             : LLVMBuildTrunc(state->builder, value, state->intType, "");
+}
+
+// fmt_fixed, sqrt, len, char_at, substr and chr (LF3): the arguments are
+// lowered in order and converted to the builtin's parameter types (int ->
+// double for fmt_fixed and sqrt), ints widened to int64_t; the functions
+// that can panic also get the call's file and line.
+static NOINLINE LLVMValueRef lowerStringBuiltin(LLVMBackendState *state,
+                                                FunctionCall *call) {
+  LLVMValueRef values[3] = {NULL, NULL, NULL};
+  int count = 0;
+  for (ArgumentTail *argument = call->argument_tail;
+       argument != NULL && count < 3; argument = argument->next, count++) {
+    LLVMValueRef value = lowerExpression(state, argument->expression);
+    if (value == NULL) {
+      return NULL;
+    }
+    Type type = argument->expression->inferred_type;
+    if (type == TYPE_INT) {
+      int wantsDouble = count == 0 && (call->builtin == BUILTIN_FMT_FIXED ||
+                                       call->builtin == BUILTIN_SQRT);
+      value = wantsDouble ? convertValue(state, value, TYPE_INT, TYPE_DOUBLE)
+                          : intToRuntime(state, value);
+    }
+    values[count] = value;
+  }
+  LLVMValueRef file = NULL;
+  LLVMValueRef line = NULL;
+  panicLocation(state, call->location, &file, &line);
+  int isFloat = state->options.config->doubleBits == 32;
+
+  switch (call->builtin) {
+  case BUILTIN_FMT_FIXED: {
+    // A float is widened to double first, as C does for printf
+    LLVMValueRef value =
+        isFloat ? LLVMBuildFPExt(state->builder, values[0],
+                                 LLVMDoubleTypeInContext(state->context), "")
+                : values[0];
+    LLVMValueRef arguments[] = {value, values[1], file, line};
+    return callRuntime(state, RUNTIME_FMT_FIXED, arguments, 4);
+  }
+  case BUILTIN_SQRT: {
+    LLVMValueRef arguments[] = {values[0]};
+    return callRuntime(state, isFloat ? RUNTIME_SQRTF : RUNTIME_SQRT, arguments,
+                       1);
+  }
+  case BUILTIN_LEN: {
+    LLVMValueRef arguments[] = {values[0]};
+    return intFromRuntime(state,
+                          callRuntime(state, RUNTIME_STR_LEN, arguments, 1));
+  }
+  case BUILTIN_CHAR_AT: {
+    LLVMValueRef arguments[] = {values[0], values[1], file, line};
+    return intFromRuntime(
+        state, callRuntime(state, RUNTIME_STR_CHAR_AT, arguments, 4));
+  }
+  case BUILTIN_SUBSTR: {
+    LLVMValueRef arguments[] = {values[0], values[1], values[2], file, line};
+    return callRuntime(state, RUNTIME_SUBSTR, arguments, 5);
+  }
+  case BUILTIN_CHR:
+  default: {
+    LLVMValueRef arguments[] = {values[0], file, line};
+    return callRuntime(state, RUNTIME_CHR, arguments, 3);
+  }
+  }
+}
+
 // read_int(), read_all() and exit(n): calls into the runtime. exit (only a
 // statement: it is void) ends the block with `unreachable`; code after it is
 // dead and goes to a block without predecessors (ensureOpenBlock).
 static NOINLINE LLVMValueRef lowerBuiltinCall(LLVMBackendState *state,
                                               FunctionCall *call) {
   switch (call->builtin) {
+  case BUILTIN_FMT_FIXED:
+  case BUILTIN_SQRT:
+  case BUILTIN_LEN:
+  case BUILTIN_CHAR_AT:
+  case BUILTIN_SUBSTR:
+  case BUILTIN_CHR:
+    return lowerStringBuiltin(state, call);
   case BUILTIN_READ_INT: {
-    LLVMValueRef value = callRuntime(state, RUNTIME_READ_INT, NULL, 0);
-    // int64_t from the runtime, truncated to int.bits
-    return state->intType == state->i64Type
-               ? value
-               : LLVMBuildTrunc(state->builder, value, state->intType, "");
+    return intFromRuntime(state, callRuntime(state, RUNTIME_READ_INT, NULL, 0));
   }
   case BUILTIN_READ_ALL:
     return callRuntime(state, RUNTIME_READ_ALL, NULL, 0);

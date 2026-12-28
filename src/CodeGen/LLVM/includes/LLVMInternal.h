@@ -34,6 +34,13 @@ typedef enum {
   RUNTIME_READ_INT,
   RUNTIME_READ_ALL,
   RUNTIME_EXIT,
+  RUNTIME_FMT_FIXED, // LF3 string and number builtins
+  RUNTIME_SQRT,      // sa_sqrt (double.bits = 64)
+  RUNTIME_SQRTF,     // sa_sqrtf (double.bits = 32)
+  RUNTIME_STR_LEN,
+  RUNTIME_STR_CHAR_AT,
+  RUNTIME_SUBSTR,
+  RUNTIME_CHR,
   RUNTIME_PANIC,
   RUNTIME_FUNCTION_COUNT
 } RuntimeFunction;
