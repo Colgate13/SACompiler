@@ -160,6 +160,58 @@ static NOINLINE LLVMValueRef runtimeFunction(LLVMBackendState *state,
     type = LLVMFunctionType(state->i64Type, parameters, 2, 0);
     break;
   }
+  case RUNTIME_WRITE_INT:
+  case RUNTIME_EPRINT_INT: {
+    // void sa_write_int / sa_eprint_int(int64_t value)
+    LLVMTypeRef parameters[] = {state->i64Type};
+    name = which == RUNTIME_WRITE_INT ? "sa_write_int" : "sa_eprint_int";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_WRITE_DOUBLE:
+  case RUNTIME_EPRINT_DOUBLE: {
+    // void sa_write_double / sa_eprint_double(double value)
+    LLVMTypeRef parameters[] = {LLVMDoubleTypeInContext(state->context)};
+    name =
+        which == RUNTIME_WRITE_DOUBLE ? "sa_write_double" : "sa_eprint_double";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_WRITE_FLOAT:
+  case RUNTIME_EPRINT_FLOAT: {
+    // void sa_write_float / sa_eprint_float(float value), double.bits = 32
+    LLVMTypeRef parameters[] = {LLVMFloatTypeInContext(state->context)};
+    name = which == RUNTIME_WRITE_FLOAT ? "sa_write_float" : "sa_eprint_float";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_WRITE_STRING:
+  case RUNTIME_EPRINT_STRING: {
+    // void sa_write_string / sa_eprint_string(const char *value)
+    LLVMTypeRef parameters[] = {state->stringType};
+    name =
+        which == RUNTIME_WRITE_STRING ? "sa_write_string" : "sa_eprint_string";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    break;
+  }
+  case RUNTIME_READ_INT:
+    // int64_t sa_read_int(void)
+    name = "sa_read_int";
+    type = LLVMFunctionType(state->i64Type, NULL, 0, 0);
+    break;
+  case RUNTIME_READ_ALL:
+    // char *sa_read_all(void)
+    name = "sa_read_all";
+    type = LLVMFunctionType(state->stringType, NULL, 0, 0);
+    break;
+  case RUNTIME_EXIT: {
+    // _Noreturn void sa_exit(int64_t status)
+    LLVMTypeRef parameters[] = {state->i64Type};
+    name = "sa_exit";
+    type = LLVMFunctionType(voidType, parameters, 1, 0);
+    noReturn = 1;
+    break;
+  }
   case RUNTIME_PANIC:
   default: {
     // _Noreturn void sa_panic(const char *message, const char *file,
@@ -178,7 +230,9 @@ static NOINLINE LLVMValueRef runtimeFunction(LLVMBackendState *state,
   addFunctionAttribute(state, function, "nounwind");
   if (noReturn) {
     addFunctionAttribute(state, function, "noreturn");
-    addFunctionAttribute(state, function, "cold");
+    if (which == RUNTIME_PANIC) {
+      addFunctionAttribute(state, function, "cold");
+    }
   }
   state->runtime[which] = function;
   state->runtimeType[which] = type;
@@ -1118,19 +1172,23 @@ static NOINLINE int lowerPrint(LLVMBackendState *state, Statement *statement) {
   if (value == NULL) {
     return -1;
   }
+  // The int, double, float and string entry points of each statement are
+  // consecutive in RuntimeFunction
+  PrintKind kind = statement->print_statement->kind;
+  RuntimeFunction base = kind == PRINT_KIND_WRITE    ? RUNTIME_WRITE_INT
+                         : kind == PRINT_KIND_EPRINT ? RUNTIME_EPRINT_INT
+                                                     : RUNTIME_PRINT_INT;
   if (type == TYPE_STRING) {
     LLVMValueRef arguments[] = {value};
-    callRuntime(state, RUNTIME_PRINT_STRING, arguments, 1);
+    callRuntime(state, base + 3, arguments, 1);
   } else if (type == TYPE_INT) {
     LLVMValueRef arguments[] = {intToRuntime(state, value)};
-    callRuntime(state, RUNTIME_PRINT_INT, arguments, 1);
+    callRuntime(state, base, arguments, 1);
   } else {
-    // sa_print_float with double.bits = 32: never widened, so the digits
+    // the _float variant with double.bits = 32: never widened, so the digits
     // printed are those of the configured width
     LLVMValueRef arguments[] = {value};
-    callRuntime(state,
-                state->options.config->doubleBits == 32 ? RUNTIME_PRINT_FLOAT
-                                                        : RUNTIME_PRINT_DOUBLE,
+    callRuntime(state, base + (state->options.config->doubleBits == 32 ? 2 : 1),
                 arguments, 1);
   }
   return 0;
@@ -1521,6 +1579,9 @@ static NOINLINE void scanCall(FreeScan *scan, FunctionCall *call) {
        argument = argument->next) {
     scanExpression(scan, argument->expression);
   }
+  if (call->builtin != BUILTIN_NONE) {
+    return; // a runtime call: nothing to capture
+  }
   addFreeName(scan, call->identifier->name, call->declaration);
 }
 
@@ -1786,7 +1847,42 @@ static NOINLINE LLVMValueRef capturePointer(LLVMBackendState *state,
 
 // `f(args)`: each argument converted to its parameter type (int -> double),
 // then the callee's captures as seen from the function being lowered
+static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call);
+
+// read_int(), read_all() and exit(n): calls into the runtime. exit (only a
+// statement: it is void) ends the block with `unreachable`; code after it is
+// dead and goes to a block without predecessors (ensureOpenBlock).
+static NOINLINE LLVMValueRef lowerBuiltinCall(LLVMBackendState *state,
+                                              FunctionCall *call) {
+  switch (call->builtin) {
+  case BUILTIN_READ_INT: {
+    LLVMValueRef value = callRuntime(state, RUNTIME_READ_INT, NULL, 0);
+    // int64_t from the runtime, truncated to int.bits
+    return state->intType == state->i64Type
+               ? value
+               : LLVMBuildTrunc(state->builder, value, state->intType, "");
+  }
+  case BUILTIN_READ_ALL:
+    return callRuntime(state, RUNTIME_READ_ALL, NULL, 0);
+  case BUILTIN_EXIT:
+  default: {
+    LLVMValueRef status =
+        lowerExpression(state, call->argument_tail->expression);
+    if (status == NULL) {
+      return NULL;
+    }
+    LLVMValueRef arguments[] = {intToRuntime(state, status)};
+    LLVMValueRef result = callRuntime(state, RUNTIME_EXIT, arguments, 1);
+    LLVMBuildUnreachable(state->builder);
+    return result;
+  }
+  }
+}
+
 static LLVMValueRef lowerCall(LLVMBackendState *state, FunctionCall *call) {
+  if (call->builtin != BUILTIN_NONE) {
+    return lowerBuiltinCall(state, call);
+  }
   VariableBinding *binding =
       lookupBinding(&state->variables, call->identifier->name);
   if (binding == NULL || binding->function == NULL ||
@@ -2176,5 +2272,11 @@ void llvmLeaveFunction(LLVMBackendState *state, const FunctionContext *saved) {
 }
 
 int llvmLowerStatements(LLVMBackendState *state, Program *program) {
-  return lowerStatementList(state, program->statement_tail);
+  int status = lowerStatementList(state, program->statement_tail);
+  // A program that ends with exit(n) leaves the block terminated: the caller
+  // appends sa_main's `ret` to a (dead) open block
+  if (status == 0) {
+    ensureOpenBlock(state);
+  }
+  return status;
 }
