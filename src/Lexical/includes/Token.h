@@ -7,6 +7,8 @@
 #define TOKEN_TYPE_END_LINE 1002
 #define TOKEN_TYPE_IDENTIFIER 0
 #define TOKEN_TYPE_NUMBER 1
+// One of = < > ! + - * / %, or one of the pairs == != <= >= && ||
+// (a lone & or | is a lexical error)
 #define TOKEN_TYPE_OPERATOR 2
 #define TOKEN_TYPE_SEMICOLON 3
 #define TOKEN_TYPE_ASSIGN 4

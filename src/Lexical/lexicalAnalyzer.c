@@ -146,6 +146,9 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
       } else if (isOperator(currentChar)) {
         appendChar(lexicalAnalyzer, term, currentChar);
         currentState = 5;
+      } else if (isLogicalOperatorStart(currentChar)) {
+        appendChar(lexicalAnalyzer, term, currentChar);
+        currentState = 18;
       } else if (isSemicolon(currentChar)) {
         appendChar(lexicalAnalyzer, term, currentChar);
         currentState = 8;
@@ -209,6 +212,22 @@ Token nextStageState(LexicalAnalyzer *lexicalAnalyzer) {
         appendChar(lexicalAnalyzer, term, currentChar);
       } else {
         currentState = 6;
+      }
+      break;
+    case 18:
+      // && and ||: a lone & or | is not an operator
+      if (currentChar == term[0]) {
+        currentState = 7;
+        appendChar(lexicalAnalyzer, term, currentChar);
+      } else {
+        static char message[64];
+        snprintf(message, sizeof(message),
+                 "Error: Invalid character '%c' (did you mean '%c%c'?)",
+                 term[0], term[0], term[0]);
+        throwLexicalError(1, message, lexicalAnalyzer->lineCount,
+                          (int)lexicalAnalyzer->tokenStart,
+                          lexicalAnalyzer->line);
+        exit(1);
       }
       break;
     case 11:

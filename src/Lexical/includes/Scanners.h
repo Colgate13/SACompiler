@@ -15,6 +15,7 @@ unsigned short int isLeftParenthesis(char c);
 unsigned short int isLeftBrace(char c);
 unsigned short int isRightBrace(char c);
 unsigned short int isOperator(char c);
+unsigned short int isLogicalOperatorStart(char c);
 unsigned short int isSemicolon(char c);
 unsigned short int isComma(char c);
 unsigned short int isEOF(char c);
