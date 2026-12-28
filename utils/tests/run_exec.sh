@@ -32,6 +32,17 @@
 #   // expect-compile-error: <text>
 #                                compilation must fail with exit 1 and print <text>
 #                                (every such line, in this order); nothing is run
+#   // stdin-file: <path>        the program reads <path> as its stdin (default:
+#                                /dev/null)
+#   // expect-output-file: <path>
+#                                stdout must be byte for byte the content of <path>
+#                                (compared with cmp, a missing final newline
+#                                included); not together with expect-output
+#   // source: <path>            compile <path> instead of the case file; the
+#                                directives stay in the case file
+# A <path> is relative to the directory of the case file (or absolute). A path
+# that is missing or not a readable file, an empty path, and a second
+# directive of the same name fail the case.
 # Optimization levels: every case is compiled and run once per level of
 # SA_OPT_LEVELS (default "0 3"; the runner passes "-C opt.level=<n>" before the
 # case's own flags). Each run must match the directives, and the runs must
@@ -118,15 +129,15 @@ for pattern in open(sys.argv[2], encoding="utf-8").read().splitlines():
 PY
 }
 
-KNOWN_DIRECTIVES="expect-output expect-exit expect-stderr compile-flags check-ir expect-compile-error"
+KNOWN_DIRECTIVES="expect-output expect-exit expect-stderr compile-flags check-ir expect-compile-error stdin-file expect-output-file source"
 
-# Directive-like comments ("// expect-...:", "// check-...:", "// compile-...:")
-# whose name is not a known directive
+# Directive-like comments ("// expect-...:", "// check-...:", "// compile-...:",
+# "// stdin...:", "// source...:") whose name is not a known directive
 unknown_directives() { # file
   local name
   while IFS= read -r name; do
     [[ " $KNOWN_DIRECTIVES " == *" $name "* ]] || echo "$name"
-  done < <(sed -n -E 's#^[[:space:]]*// ((expect|check|compile)[a-z-]*):.*#\1#p' "$1")
+  done < <(sed -n -E 's#^[[:space:]]*// ((expect|check|compile|stdin|source)[a-z-]*):.*#\1#p' "$1")
 }
 
 # Directive-like comments that do not have the exact shape "// <name>:"
@@ -135,8 +146,8 @@ unknown_directives() { # file
 # otherwise be ignored, and an ignored expect-output means "empty stdout".
 malformed_directives() { # file
   sed -e 's/\r$//' "$1" |
-    grep -aiE '^[[:space:]]*//[[:space:]]*(expect|check|compile)[[:alnum:]_ -]*:' |
-    grep -avE '^[[:space:]]*// (expect|check|compile)[a-z-]*:( |$)' || true
+    grep -aiE '^[[:space:]]*//[[:space:]]*(expect|check|compile|stdin|source)[[:alnum:]_ -]*:' |
+    grep -avE '^[[:space:]]*// (expect|check|compile|stdin|source)[a-z-]*:( |$)' || true
 }
 
 # Prints the compile-flags words NUL-separated, split with POSIX shell rules
@@ -150,6 +161,33 @@ except ValueError as error:
     sys.exit(1)
 sys.stdout.write("".join(word + "\0" for word in words))
 '
+}
+
+# Resolves the path of a file directive (stdin-file, expect-output-file,
+# source) into CASE_PATH ("" when the directive is absent). Prints the reason
+# and returns 1 when the directive is repeated, empty, or names no readable
+# file.
+CASE_PATH=""
+directive_path() { # file name
+  local f="$1" name="$2" value count
+  CASE_PATH=""
+  has_directive "$f" "$name" || return 0
+  count="$(grep -cE "^[[:space:]]*// $name:" "$f")"
+  if [[ $count -gt 1 ]]; then
+    echo "more than one $name directive"
+    return 1
+  fi
+  value="$(directives "$f" "$name" | head -n1 | sed 's/[[:space:]]*$//')"
+  if [[ -z "$value" ]]; then
+    echo "$name: missing path"
+    return 1
+  fi
+  [[ "$value" == /* ]] || value="$(dirname "$f")/$value"
+  if [[ ! -f "$value" || ! -r "$value" ]]; then
+    echo "$name: no such readable file '$value'"
+    return 1
+  fi
+  CASE_PATH="$value"
 }
 
 run_case() { # file
@@ -168,6 +206,22 @@ run_case() { # file
   unknown="$(unknown_directives "$f" | tr '\n' ' ')"
   if [[ -n "$unknown" ]]; then
     report_fail "$name" "unknown directive(s): $unknown(known: $KNOWN_DIRECTIVES)"
+    return
+  fi
+  local directive
+  for directive in stdin-file source expect-output-file; do
+    if ! directive_path "$f" "$directive" >"$TMP/reason.txt"; then
+      report_fail "$name" "$(cat "$TMP/reason.txt")"
+      return
+    fi
+    case "$directive" in
+    stdin-file) CASE_STDIN="${CASE_PATH:-/dev/null}" ;;
+    source) CASE_SOURCE="${CASE_PATH:-$f}" ;;
+    expect-output-file) CASE_OUTPUT_FILE="$CASE_PATH" ;;
+    esac
+  done
+  if [[ -n "$CASE_OUTPUT_FILE" ]] && has_directive "$f" expect-output; then
+    report_fail "$name" "expect-output-file cannot be combined with expect-output"
     return
   fi
   if ! split_flags "$f" >"$TMP/flags.bin" 2>"$compile_out"; then
@@ -244,7 +298,7 @@ run_case_at() { # file label level checked
   mapfile -d '' -t flags <"$TMP/flags.bin"
 
   rm -f "$exe"
-  sa_compile "$COMPILER" "${EXEC_FLAGS[@]}" "${level_flags[@]}" "${flags[@]}" -o "$exe" "$f" >"$compile_out" 2>&1
+  sa_compile "$COMPILER" "${EXEC_FLAGS[@]}" "${level_flags[@]}" "${flags[@]}" -o "$exe" "$CASE_SOURCE" >"$compile_out" 2>&1
   local compile_code=$?
 
   if compile_timed_out "$compile_code"; then
@@ -282,7 +336,7 @@ run_case_at() { # file label level checked
   if [[ -z "$checked" ]] && has_directive "$f" check-ir; then
     local ir="$TMP/ir.ll" patterns="$TMP/patterns.txt" ir_out="$TMP/ir_result.txt"
     directives "$f" check-ir >"$patterns"
-    if ! sa_compile "$COMPILER" "${flags[@]}" --stop-after=codegen --dump=llvm "$f" >"$ir" 2>"$compile_out"; then
+    if ! sa_compile "$COMPILER" "${flags[@]}" --stop-after=codegen --dump=llvm "$CASE_SOURCE" >"$ir" 2>"$compile_out"; then
       report_fail "$name" "--dump=llvm failed" "$compile_out"
       return 1
     fi
@@ -298,9 +352,9 @@ run_case_at() { # file label level checked
     ASAN_OPTIONS="detect_leaks=1:abort_on_error=0:malloc_context_size=30" \
       LSAN_OPTIONS="suppressions=$ROOT/utils/tests/lsan_exec.supp:print_suppressions=0" \
       UBSAN_OPTIONS="print_stacktrace=1" \
-      timeout 10 "$exe" >"$stdout" 2>"$stderr"
+      timeout 10 "$exe" <"$CASE_STDIN" >"$stdout" 2>"$stderr"
   else
-    timeout 10 "$exe" >"$stdout" 2>"$stderr"
+    timeout 10 "$exe" <"$CASE_STDIN" >"$stdout" 2>"$stderr"
   fi
   local code=$?
   echo "$code" >"$TMP/code.txt"
@@ -312,14 +366,22 @@ run_case_at() { # file label level checked
   expect_exit="$(directives "$f" expect-exit | head -n1)"
   expect_exit="${expect_exit:-0}"
 
-  expected_output "$f" >"$expected"
+  if [[ -n "$CASE_OUTPUT_FILE" ]]; then
+    cp "$CASE_OUTPUT_FILE" "$expected"
+  else
+    expected_output "$f" >"$expected"
+  fi
   if [[ $code -eq 124 ]]; then
     report_fail "$name" "timed out after 10 s" "$stderr"
     return 1
   elif [[ "$code" != "$expect_exit" ]]; then
     report_fail "$name" "expected exit $expect_exit, got $code" "$stderr"
     return 1
-  elif ! diff -u "$expected" "$stdout" >"$TMP/diff.txt"; then
+  elif [[ -n "$CASE_OUTPUT_FILE" ]] && ! cmp "$expected" "$stdout" >"$TMP/diff.txt" 2>&1; then
+    diff -u "$expected" "$stdout" >>"$TMP/diff.txt"
+    report_fail "$name" "stdout differs from the expect-output-file bytes" "$TMP/diff.txt"
+    return 1
+  elif [[ -z "$CASE_OUTPUT_FILE" ]] && ! diff -u "$expected" "$stdout" >"$TMP/diff.txt"; then
     report_fail "$name" "stdout differs from the expect-output lines" "$TMP/diff.txt"
     return 1
   fi
