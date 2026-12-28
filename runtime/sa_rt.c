@@ -4,6 +4,7 @@
  */
 #include "include/sa_rt.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
@@ -130,6 +131,120 @@ void sa_print_float(float value) {
 }
 
 void sa_print_string(const char *value) { puts(orEmpty(value)); }
+
+void sa_write_int(int64_t value) { printf("%" PRId64, value); }
+
+void sa_write_double(double value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 0, buffer, sizeof buffer);
+  fputs(buffer, stdout);
+}
+
+void sa_write_float(float value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 1, buffer, sizeof buffer);
+  fputs(buffer, stdout);
+}
+
+void sa_write_string(const char *value) { fputs(orEmpty(value), stdout); }
+
+/* stderr lines come after everything printed to stdout before them. */
+static void eprintText(const char *text) {
+  fflush(stdout);
+  fprintf(stderr, "%s\n", text);
+}
+
+void sa_eprint_int(int64_t value) {
+  char buffer[SA_NUMBER_BUFFER];
+  snprintf(buffer, sizeof buffer, "%" PRId64, value);
+  eprintText(buffer);
+}
+
+void sa_eprint_double(double value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 0, buffer, sizeof buffer);
+  eprintText(buffer);
+}
+
+void sa_eprint_float(float value) {
+  char buffer[SA_NUMBER_BUFFER];
+  formatShortest(value, 1, buffer, sizeof buffer);
+  eprintText(buffer);
+}
+
+void sa_eprint_string(const char *value) { eprintText(orEmpty(value)); }
+
+int64_t sa_read_int(void) {
+  int c;
+  do {
+    c = getchar();
+  } while (c != EOF && isspace(c));
+  int negative = 0;
+  if (c == '+' || c == '-') {
+    int sign = c;
+    c = getchar();
+    if (c == EOF || !isdigit(c)) {
+      /* A sign without digits is not a number: only one character can be
+       * pushed back, so the sign stays consumed (like scanf) */
+      if (c != EOF) {
+        ungetc(c, stdin);
+      }
+      return 0;
+    }
+    negative = sign == '-';
+  }
+  if (c == EOF || !isdigit(c)) {
+    if (c != EOF) {
+      ungetc(c, stdin);
+    }
+    return 0;
+  }
+  /* Accumulated as a negative number, so INT64_MIN fits; saturates */
+  int64_t value = 0;
+  while (c != EOF && isdigit(c)) {
+    int digit = c - '0';
+    if (value < (INT64_MIN + digit) / 10) {
+      value = INT64_MIN;
+    } else {
+      value = value * 10 - digit;
+    }
+    c = getchar();
+  }
+  if (c != EOF) {
+    ungetc(c, stdin);
+  }
+  if (negative) {
+    return value;
+  }
+  return value == INT64_MIN ? INT64_MAX : -value;
+}
+
+char *sa_read_all(void) {
+  size_t capacity = 256;
+  size_t length = 0;
+  char *buffer = checkedMalloc(capacity);
+  size_t count;
+  while ((count = fread(buffer + length, 1, capacity - 1 - length, stdin)) >
+         0) {
+    length += count;
+    if (length == capacity - 1) {
+      char *grown = realloc(buffer, capacity * 2);
+      if (grown == NULL) {
+        free(buffer);
+        sa_panic("out of memory", "<runtime>", 0);
+      }
+      buffer = grown;
+      capacity *= 2;
+    }
+  }
+  buffer[length] = '\0';
+  return buffer;
+}
+
+_Noreturn void sa_exit(int64_t status) {
+  fflush(stdout);
+  exit((int)status);
+}
 
 char *sa_int_to_str(int64_t value) {
   char buffer[SA_NUMBER_BUFFER];

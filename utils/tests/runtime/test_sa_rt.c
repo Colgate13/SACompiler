@@ -85,7 +85,145 @@ static void expectPanic(const char *message, const char *file, int64_t line,
   }
 }
 
+// Runs `body` in a child process with `input` as stdin and both stdout and
+// stderr going to one pipe (so their order is visible); returns the exit
+// status and the combined output in `got`
+static int runChild(void (*body)(void), const char *input, char *got,
+                    size_t size) {
+  int inFds[2], outFds[2];
+  if (pipe(inFds) != 0 || pipe(outFds) != 0) {
+    perror("pipe");
+    exit(1);
+  }
+  // Small inputs fit in the pipe buffer: written before the child starts
+  if (write(inFds[1], input, strlen(input)) < 0) {
+    perror("write");
+    exit(1);
+  }
+  close(inFds[1]);
+  fflush(NULL);
+  pid_t pid = fork();
+  if (pid == 0) {
+    close(outFds[0]);
+    dup2(inFds[0], STDIN_FILENO);
+    dup2(outFds[1], STDOUT_FILENO);
+    dup2(outFds[1], STDERR_FILENO);
+    body();
+    fflush(stdout);
+    _exit(0);
+  }
+  close(inFds[0]);
+  close(outFds[1]);
+  size_t length = 0;
+  ssize_t count;
+  while ((count = read(outFds[0], got + length, size - 1 - length)) > 0) {
+    length += (size_t)count;
+  }
+  got[length] = '\0';
+  close(outFds[0]);
+  int status = 0;
+  waitpid(pid, &status, 0);
+  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void expectChild(const char *what, void (*body)(void), const char *input,
+                        const char *expected, int expectedStatus) {
+  checks++;
+  char got[512];
+  int status = runChild(body, input, got, sizeof got);
+  if (status != expectedStatus || strcmp(got, expected) != 0) {
+    failures++;
+    fprintf(stderr,
+            "FAIL %s: expected \"%s\" (exit %d), got \"%s\" (exit %d)\n", what,
+            expected, expectedStatus, got, status);
+  }
+}
+
+static void writeValues(void) {
+  sa_write_int(-5);
+  sa_write_double(2.5);
+  sa_write_float(0.1f);
+  sa_write_string("|");
+  sa_write_string(NULL);
+}
+
+// eprint flushes stdout first: "a" comes before "e" on the shared pipe
+static void eprintValues(void) {
+  sa_write_string("a");
+  sa_eprint_string("e");
+  sa_eprint_int(7);
+  sa_eprint_double(0.5);
+  sa_eprint_float(0.1f);
+  sa_eprint_string(NULL);
+}
+
+static void printReadInts(void) {
+  for (int i = 0; i < 7; i++) {
+    sa_write_int(sa_read_int());
+    sa_write_string(",");
+  }
+  sa_write_string(sa_read_all());
+}
+
+static void readAllTwice(void) {
+  char *first = sa_read_all();
+  char *second = sa_read_all();
+  sa_write_string("[");
+  sa_write_string(first);
+  sa_write_string("][");
+  sa_write_string(second);
+  sa_write_string("]");
+  free(first);
+  free(second);
+}
+
+static void readLargeInput(void) {
+  char *all = sa_read_all();
+  sa_write_int((int64_t)strlen(all));
+  free(all);
+}
+
+static void readExtremes(void) {
+  sa_write_int(sa_read_int());
+  sa_write_string(" ");
+  sa_write_int(sa_read_int());
+  sa_write_string(" ");
+  sa_write_int(sa_read_int());
+}
+
+static void exitAfterWrite(void) {
+  sa_write_string("kept");
+  sa_exit(3);
+}
+
+static void panicAfterWrite(void) {
+  sa_write_string("w");
+  sa_panic("boom", NULL, 0);
+}
+
 int main(void) {
+  expectChild("sa_write_*", writeValues, "", "-52.50.1|", 0);
+  expectChild("sa_eprint_* flushes stdout first", eprintValues, "",
+              "ae\n7\n0.5\n0.1\n\n", 0);
+  expectChild("sa_read_int", printReadInts, "  10 -2\n+3 -0 12abc",
+              "10,-2,3,0,12,0,0,abc", 0);
+  expectChild("sa_read_int: a sign without digits", printReadInts, "- 4",
+              "0,4,0,0,0,0,0,", 0);
+  expectChild("sa_read_all at end of input", readAllTwice, "x\ny", "[x\ny][]",
+              0);
+  expectChild("sa_read_int saturates", readExtremes,
+              "9223372036854775807 -9223372036854775808 99999999999999999999",
+              "9223372036854775807 -9223372036854775808 9223372036854775807",
+              0);
+  expectChild("sa_exit flushes stdout", exitAfterWrite, "", "kept", 3);
+  expectChild("sa_panic flushes write output", panicAfterWrite, "",
+              "wpanic: boom\n", SA_RT_PANIC_EXIT);
+  // Larger than the first read_all buffer (256 bytes): it grows
+  char large[1001];
+  memset(large, 'z', 1000);
+  large[1000] = '\0';
+  expectChild("sa_read_all grows its buffer", readLargeInput, large, "1000", 0);
+
   expectOwned("sa_int_to_str(0)", sa_int_to_str(0), "0");
   expectOwned("sa_int_to_str(-42)", sa_int_to_str(-42), "-42");
   expectOwned("sa_int_to_str(INT64_MAX)", sa_int_to_str(INT64_MAX),

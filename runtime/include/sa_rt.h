@@ -51,6 +51,38 @@ void sa_print_double(double value);
 void sa_print_float(float value); /* double.bits = 32 */
 void sa_print_string(const char *value);
 
+/* write(...) statements: write the value to stdout, without a newline. */
+void sa_write_int(int64_t value);
+void sa_write_double(double value);
+void sa_write_float(float value); /* double.bits = 32 */
+void sa_write_string(const char *value);
+
+/*
+ * eprint(...) statements: flush stdout, then write the value followed by a
+ * newline to stderr (so output of both streams keeps its order).
+ */
+void sa_eprint_int(int64_t value);
+void sa_eprint_double(double value);
+void sa_eprint_float(float value); /* double.bits = 32 */
+void sa_eprint_string(const char *value);
+
+/*
+ * read_int(): skips white space, then reads an optional sign and decimal
+ * digits from stdin, like scanf("%d") but saturated to the int64_t range.
+ * On end of input, or when no digit follows (a sign alone counts as no
+ * number), returns 0 and leaves the non-digit character unread.
+ */
+int64_t sa_read_int(void);
+
+/*
+ * read_all(): the rest of stdin as a heap-allocated string owned by the
+ * caller ("" at end of input). A NUL byte in the input ends the string.
+ */
+char *sa_read_all(void);
+
+/* exit(status): flushes stdout and ends the program with `status`. */
+_Noreturn void sa_exit(int64_t status);
+
 /* Conversions used by string concatenation ("a" + 1). */
 char *sa_int_to_str(int64_t value);
 char *sa_double_to_str(double value);
