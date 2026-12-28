@@ -1,0 +1,2 @@
+// expect: Argument 1 of 'len' expects 'string', got 'int'
+print(len(5));

@@ -1,0 +1,2 @@
+// expect: Function 'substr' expects 3 argument(s), got 2
+print(substr("abc", 1));

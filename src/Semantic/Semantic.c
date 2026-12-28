@@ -24,14 +24,24 @@ typedef struct {
   const char *name;
   BuiltinFunction which;
   Type returnType;
-  int parameterCount; // 0 or 1
-  Type parameterType; // of the only parameter, when there is one
+  int parameterCount;     // 0 to 3
+  Type parameterTypes[3]; // the first parameterCount are used
 } BuiltinInfo;
 
 static const BuiltinInfo builtins[] = {
-    {"read_int", BUILTIN_READ_INT, TYPE_INT, 0, TYPE_UNKNOWN},
-    {"read_all", BUILTIN_READ_ALL, TYPE_STRING, 0, TYPE_UNKNOWN},
-    {"exit", BUILTIN_EXIT, TYPE_VOID, 1, TYPE_INT},
+    {"read_int", BUILTIN_READ_INT, TYPE_INT, 0, {TYPE_UNKNOWN}},
+    {"read_all", BUILTIN_READ_ALL, TYPE_STRING, 0, {TYPE_UNKNOWN}},
+    {"exit", BUILTIN_EXIT, TYPE_VOID, 1, {TYPE_INT}},
+    {"fmt_fixed", BUILTIN_FMT_FIXED, TYPE_STRING, 2, {TYPE_DOUBLE, TYPE_INT}},
+    {"sqrt", BUILTIN_SQRT, TYPE_DOUBLE, 1, {TYPE_DOUBLE}},
+    {"len", BUILTIN_LEN, TYPE_INT, 1, {TYPE_STRING}},
+    {"char_at", BUILTIN_CHAR_AT, TYPE_INT, 2, {TYPE_STRING, TYPE_INT}},
+    {"substr",
+     BUILTIN_SUBSTR,
+     TYPE_STRING,
+     3,
+     {TYPE_STRING, TYPE_INT, TYPE_INT}},
+    {"chr", BUILTIN_CHR, TYPE_STRING, 1, {TYPE_INT}},
 };
 
 static const BuiltinInfo *findBuiltin(const char *name) {
@@ -904,14 +914,16 @@ Type inferFunctionCallType(SymbolTable *stack, FunctionCall *functionCall) {
                     "Function '%s' expects %d argument(s), got %d", name,
                     builtin->parameterCount, received);
     }
-    if (builtin->parameterCount == 1) {
-      ArgumentTail *argument = functionCall->argument_tail;
+    int index = 0;
+    for (ArgumentTail *argument = functionCall->argument_tail;
+         argument != NULL && index < builtin->parameterCount;
+         argument = argument->next, index++) {
+      Type expected = builtin->parameterTypes[index];
       Type argumentType = inferExpressionType(stack, argument->expression);
-      if (!isAssignable(builtin->parameterType, argumentType)) {
+      if (!isAssignable(expected, argumentType)) {
         semanticError(argument->location,
-                      "Argument 1 of '%s' expects '%s', got '%s'", name,
-                      typeToString(builtin->parameterType),
-                      typeToString(argumentType));
+                      "Argument %d of '%s' expects '%s', got '%s'", index + 1,
+                      name, typeToString(expected), typeToString(argumentType));
       }
     }
     functionCall->builtin = builtin->which;

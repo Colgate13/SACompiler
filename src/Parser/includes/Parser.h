@@ -40,9 +40,15 @@ typedef enum {
 // predeclared names that are not keywords and cannot be redeclared (SEM#023)
 typedef enum {
   BUILTIN_NONE = 0,
-  BUILTIN_READ_INT, // read_int() -> int
-  BUILTIN_READ_ALL, // read_all() -> string
-  BUILTIN_EXIT      // exit(int) -> void
+  BUILTIN_READ_INT,  // read_int() -> int
+  BUILTIN_READ_ALL,  // read_all() -> string
+  BUILTIN_EXIT,      // exit(int) -> void
+  BUILTIN_FMT_FIXED, // fmt_fixed(double, int) -> string
+  BUILTIN_SQRT,      // sqrt(double) -> double
+  BUILTIN_LEN,       // len(string) -> int
+  BUILTIN_CHAR_AT,   // char_at(string, int) -> int
+  BUILTIN_SUBSTR,    // substr(string, int, int) -> string
+  BUILTIN_CHR        // chr(int) -> string
 } BuiltinFunction;
 
 enum EStatementsType {

@@ -126,6 +126,27 @@ cJSON *AstConsumerArgumentTail(ArgumentTail *at) {
   return jsonAt;
 }
 
+// Return type of a builtin function (the table lives in Semantic.c)
+static Type builtinReturnType(BuiltinFunction builtin) {
+  switch (builtin) {
+  case BUILTIN_READ_INT:
+  case BUILTIN_LEN:
+  case BUILTIN_CHAR_AT:
+    return TYPE_INT;
+  case BUILTIN_SQRT:
+    return TYPE_DOUBLE;
+  case BUILTIN_READ_ALL:
+  case BUILTIN_FMT_FIXED:
+  case BUILTIN_SUBSTR:
+  case BUILTIN_CHR:
+    return TYPE_STRING;
+  case BUILTIN_EXIT:
+  case BUILTIN_NONE:
+  default:
+    return TYPE_VOID;
+  }
+}
+
 cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
   if (fc == NULL) {
     printf("FunctionCall without function_call\n");
@@ -144,10 +165,7 @@ cJSON *AstConsumerFunctionCall(FunctionCall *fc) {
     addType(jsonFc, "ReturnType", fc->declaration->type);
   } else if (fc->builtin != BUILTIN_NONE) {
     cJSON_AddBoolToObject(jsonFc, "Builtin", 1);
-    addType(jsonFc, "ReturnType",
-            fc->builtin == BUILTIN_READ_INT   ? TYPE_INT
-            : fc->builtin == BUILTIN_READ_ALL ? TYPE_STRING
-                                              : TYPE_VOID);
+    addType(jsonFc, "ReturnType", builtinReturnType(fc->builtin));
   }
   cJSON_AddItemToObject(jsonFc, "Location", checkLocation(fc->location));
 

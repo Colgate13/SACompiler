@@ -1,0 +1,7 @@
+// expect-types: string double int int string string
+print(fmt_fixed(1.5, 2));
+print(sqrt(2));
+print(len("ab"));
+print(char_at("ab", 1));
+print(substr("ab", 0, 1));
+print(chr(65));

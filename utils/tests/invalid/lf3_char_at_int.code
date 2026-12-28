@@ -1,0 +1,2 @@
+// expect: Argument 1 of 'char_at' expects 'string', got 'int'
+print(char_at(1, 0));

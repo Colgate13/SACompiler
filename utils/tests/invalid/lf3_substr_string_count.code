@@ -1,0 +1,2 @@
+// expect: Argument 3 of 'substr' expects 'int', got 'string'
+print(substr("abc", 0, "1"));
